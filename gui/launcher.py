@@ -60,6 +60,16 @@ def _selftest() -> int:
     import time
     import traceback
 
+    # 自检必须与用户配置隔离。0.4.0 起偏好会持久化到
+    # `%LOCALAPPDATA%\huoban\prefs.json`：里面若把输出目录指到别处，自检就会把
+    # 「自检.epub」写进那个用户目录；同一台机器第二次跑还会撞上上一次的成品，
+    # 走「同名覆盖」分支 —— 那个 payload 没有 `name` 字段，s_pipeline 直接
+    # KeyError。这里用与 tests/ 同一对开关把落点钉在自检自己的临时目录里
+    # （gui/prefs.py 与 gui/workdir.py 都是调用时读环境变量）。
+    _sandbox = tempfile.TemporaryDirectory(prefix="huoban-selftest-env-")
+    os.environ["HUOBAN_PREFS_PATH"] = str(Path(_sandbox.name) / "prefs.json")
+    os.environ["HUOBAN_WORK_ROOT"] = str(Path(_sandbox.name) / "work")
+
     report: dict = {"frozen": bool(getattr(sys, "frozen", False)), "steps": []}
 
     def step(name: str, fn):
@@ -172,9 +182,9 @@ def _selftest() -> int:
                 "epub_bytes": ep["size_bytes"],
                 "epub_entries": ep["entries"],
             }
-            # 顺手验一下 AZW3：打包版里 spawn 外部进程最容易出问题的地方
-            # （PATH、CREATE_NO_WINDOW、frozen 下的 cwd）。没装 Calibre 不算失败 ——
-            # 那是可选依赖，只如实记 available: false。
+            # 顺手验一下 AZW3：打包版里最容易出问题的是「自研 KF8 在 frozen
+            # 环境里能不能写盘」。2026-11-28 起不依赖外部 Calibre，也不再是
+            # 可选能力；`exe` 字段保留给老的自检脚本读，值是引擎名 `kf8`。
             from huoban.azw3 import available as azw3_available
             from huoban.azw3 import convert as convert_azw3
 

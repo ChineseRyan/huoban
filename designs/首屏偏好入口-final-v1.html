@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活板 · 首屏偏好入口 · final v1（竖排悬停字）</title>
+<style>
+:root{
+  /* 印的形状：gui/assets/pref_seal_mask_96.png（96×96，只含 alpha）原样内嵌。
+     file:// 下 CSS 蒙版写相对路径会被当跨源挡掉（实测：<img> 能加载、mask 不出图、
+     base64 正常），所以内嵌 —— 与关于页 .ab-mark 同一套做法。 */
+  --seal-mask:url(data:image/png;base64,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);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:#E6E3DA;color:#1B1D1E;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:36px 24px 56px;
+}
+.wrap{max-width:1120px;margin:0 auto}
+header{margin-bottom:10px}
+h1{font-size:20px;font-weight:600;margin:0 0 6px;letter-spacing:.04em}
+.sub{font-size:12.5px;color:#5A5E61;line-height:1.85}
+h2{font-size:13.5px;font-weight:600;margin:34px 0 6px;letter-spacing:.06em}
+p.one{font-size:12px;color:#5A5E61;margin:0 0 12px;line-height:1.8}
+.row{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+figure{margin:0}
+figcaption{font-size:11px;color:#6B6F72;margin-top:6px;letter-spacing:.05em}
+
+/* ---------- 真窗口舞台：1040×760（gui/app.py 的真实窗口尺寸） ---------- */
+.stage{
+  position:relative;width:1040px;height:760px;overflow:hidden;
+  background:var(--paper);color:var(--ink);
+  font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+  transform-origin:0 0;
+  --inset:48px;   /* 2026-11-23 判：裁切线由 40 让到 48（印底边原本离线只剩 2px） */
+}
+.stage.d40{--inset:40px}
+.stage.light{--paper:#F1EFE8; --ink:#1B1D1E; --ink-2:#6B675C; --ink-3:#928C7E; --seal:#A83A2E;}
+.stage.dark {--paper:#15181D; --ink:#E8E4DA; --ink-2:#A8A296; --ink-3:#77726A; --seal:#D65E4D;}
+
+.shot{position:relative;width:520px;height:380px;overflow:hidden;border:1px solid rgba(0,0,0,.10)}
+.shot .stage{position:absolute;left:0;top:0;transform:scale(.5)}
+
+/* ---------- 首屏本身（照 gui/ui.html 的实测值抄） ---------- */
+.stage .title{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:30px;letter-spacing:.1em;line-height:1.25;color:var(--ink);
+}
+.stage .title span{position:relative;left:.05em}
+.stage .marks{position:absolute;inset:var(--inset);pointer-events:none}
+.stage .marks i{position:absolute;width:20px;height:20px;border:0 solid var(--ink-3)}
+.stage .marks i:nth-child(1){top:0;left:0;border-top-width:1px;border-left-width:1px}
+.stage .marks i:nth-child(2){top:0;right:0;border-top-width:1px;border-right-width:1px}
+.stage .marks i:nth-child(3){bottom:0;left:0;border-bottom-width:1px;border-left-width:1px}
+.stage .marks i:nth-child(4){bottom:0;right:0;border-bottom-width:1px;border-right-width:1px}
+.stage .about{
+  position:absolute;right:28px;bottom:14px;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:11px;letter-spacing:.16em;line-height:1;color:var(--ink-3);
+  padding:4px 4.24px 4px 6px;
+}
+
+/* ---------- 角上那一行：印 + 日/月 ----------
+   2026-11-23 判：两枚同为 28×28、间距 8px，印在左；日/月图标放到 20px。
+   位置仍是 .chrome 的 上 10、右 12。 */
+.stage .corner{
+  position:absolute;right:12px;top:10px;
+  display:flex;align-items:center;gap:8px;
+}
+.stage .pref{
+  width:28px;height:28px;padding:0;border:0;flex:none;
+  background:var(--seal);cursor:pointer;
+  -webkit-mask:var(--seal-mask) center/contain no-repeat;
+  mask:var(--seal-mask) center/contain no-repeat;
+}
+.stage .theme{
+  width:28px;height:28px;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  color:var(--ink-3);
+}
+.stage .theme svg{display:block;width:20px;height:20px;flex:none}
+.stage.ic15 .theme svg{width:15px;height:15px}
+
+/* ---------- 悬停字：印的左边 ----------
+   竖排：writing-mode:vertical-rl + text-orientation:upright（中文竖排正字，
+   不是把横排字转 90°）。两个字含字距约 27px 高，与 28px 的印几乎等高。 */
+.stage .pref-label{
+  position:absolute;top:10px;right:84px;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12px;letter-spacing:.12em;line-height:1;color:var(--ink-2);
+  opacity:0;transition:opacity 140ms linear;
+  writing-mode:vertical-rl;
+  text-orientation:upright;
+}
+.stage.is-hover .pref-label{opacity:1}
+/* 对照用的横排：与印同一水平线 */
+.stage.hl .pref-label{
+  writing-mode:horizontal-tb;text-orientation:mixed;
+  line-height:28px;white-space:nowrap;text-align:right;
+}
+
+/* ---------- 2× 放大：角上那一片 ---------- */
+.crop{position:relative;overflow:hidden;border:1px solid rgba(0,0,0,.10);width:360px;height:160px}
+.crop .stage{position:absolute;transform:scale(2);left:-1720px;top:0}
+
+/* ---------- 说明 ---------- */
+.note{margin-top:40px;padding-top:16px;border-top:1px solid rgba(0,0,0,.12);
+  font-size:12.5px;line-height:1.95;color:#4E5255}
+.note h3{font-size:12.5px;margin:20px 0 6px;color:#33373A;letter-spacing:.04em}
+.note ul{margin:0;padding-left:20px}
+.note li{margin:5px 0}
+.note ol{margin:0;padding-left:22px}
+.note code{font-size:11.5px}
+.verdict{background:rgba(168,58,46,.06);border-left:2px solid rgba(168,58,46,.5);
+  padding:10px 14px;margin:14px 0 0;font-size:12.5px;line-height:1.9}
+table{border-collapse:collapse;margin:8px 0;font-size:12px}
+th,td{border:1px solid rgba(0,0,0,.12);padding:4px 10px;text-align:left;vertical-align:top}
+th{background:rgba(0,0,0,.03);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>活板 · 首屏偏好入口 · final v1</h1>
+  <div class="sub">
+    已判三条：日/月图标 <strong>20px</strong>、裁切线让到 <strong>48px</strong>、印在<strong>日/月的左边</strong>。
+    这一稿只解决第四件：悬停字改<strong>竖排</strong>。竖排是主案（四帧 + 2×），横排留一条对照给你比。
+  </div>
+</header>
+
+<h2>一、主案 · 竖排 · 四帧</h2>
+<p class="one">「偏」「好」两字竖着排在印的左边，自上而下，与印同高；平时不出现，悬停才显形。</p>
+<div class="row" id="main4"></div>
+
+<h2>二、竖排 · 2× 放大</h2>
+<p class="one">整屏帧是 0.5 倍；这一条按真实比例的 2 倍给。注意竖排那一列的高度与印几乎一样。</p>
+<div class="row" id="zoom-v"></div>
+
+<h2>三、对照 · 横排（v2 的写法）</h2>
+<p class="one">同一处、同一位置，只把字改成横排。你比一眼就知道要哪个。</p>
+<div class="row" id="zoom-h"></div>
+
+<div class="note">
+  <h3>一、竖排做得到，而且我认为它比横排好</h3>
+  <ul>
+    <li><strong>不占横向空间。</strong>横排要把「偏好」两个字在印的左边横着铺开，占掉约 27px 宽，等于往版面里挤了一行字；竖排只占一个字的宽（12px），整个缩在角上，像书口上的一条注记。</li>
+    <li><strong>高度天然对齐。</strong>两个字竖排、含字距约 27px 高，与 28px 的印几乎等高 —— 一眼就是「这枚印的名字」。横排是跟印同一水平线的一行字，读起来更像贴在旁边的标签。</li>
+    <li><strong>语汇对。</strong>竖排是这套纸墨语言里本来就有的东西：书脊、书口、牌记，都是竖着写的。横排小字飘在右上角，那是网页 tooltip 的语汇。</li>
+    <li>技术上就是 <code>writing-mode:vertical-rl</code> 加 <code>text-orientation:upright</code>（中文竖排正字，不是把横排字转 90 度）。没有额外资产，不新增 DOM。</li>
+  </ul>
+
+  <h3>二、这一稿的完整口径（落地就照这个）</h3>
+  <table>
+    <tr><th>项</th><th>值</th></tr>
+    <tr><td>这一行</td><td>印 28×28 + 日/月 28×28，间距 8px，<code>right:12px; top:10px</code></td></tr>
+    <tr><td>日/月图标</td><td>20×20（原 15）；按钮 26→28</td></tr>
+    <tr><td>裁切线</td><td>inset <strong>48px</strong>（原 40），臂长 20px；点击热区 <code>#drop-hot</code> 同步到 48</td></tr>
+    <tr><td>印</td><td>28×28，<code>mask-image</code> + <code>var(--seal)</code>；浅 <code>#A83A2E</code> / 深 <code>#D65E4D</code></td></tr>
+    <tr><td>悬停字</td><td>「偏好」12px <code>--ink-2</code>，<strong>竖排</strong>，右边缘贴印左 8px，与印顶对齐</td></tr>
+    <tr><td>让位</td><td>拖入时与日/月一起退到 0.3（现有规则，印进 <code>.chrome</code> 即自动生效）</td></tr>
+  </table>
+
+  <h3>三、还没定的两条</h3>
+  <ol>
+    <li><strong>竖排的方向</strong>：现在自上而下（「偏」在上）。中文竖排本来就是这个方向，自下而上没有先例，我不建议。</li>
+    <li><strong>竖排还是横排</strong>：这是这一稿要你判的唯一一件事。</li>
+  </ol>
+
+  <div class="verdict">
+    <strong>我的建议</strong>：用<strong>竖排</strong>。<br>
+    理由一句话：横排是「把字贴在旁边」，竖排是「给这枚印写个款」—— 同一句话，后一种才像这本书的工具。
+  </div>
+
+  <h3>四、看图须知</h3>
+  <ul>
+    <li>整屏帧 <strong>0.5 倍</strong>，2× 条是真实比例的 2 倍。</li>
+    <li>坐标照 <code>gui/ui.html</code> 抄：裁切线臂长 20px、主句 30px 字距 0.1em、「关于」11px <code>right:28/bottom:14</code>、窗口 1040×760。</li>
+    <li>本稿没有动 <code>gui/ui.html</code>，也没有动任何资产。</li>
+  </ul>
+</div>
+</div>
+
+<script>
+var SUN = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">'
+  + '<path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/>'
+  + '<circle cx="8" cy="8" r="2.9"/></svg>';
+
+/* o: {theme, hover, horizontal, d40} */
+function stage(o){
+  var cls = 'stage ' + o.theme
+    + (o.horizontal ? ' hl' : '')
+    + (o.d40 ? ' d40' : '')
+    + (o.hover ? ' is-hover' : '');
+  return '<div class="' + cls + '">'
+    + '<div class="title"><span>把书拖到这里</span></div>'
+    + '<div class="marks"><i></i><i></i><i></i><i></i></div>'
+    + '<div class="corner">'
+    +   '<button class="pref" type="button" aria-label="偏好"></button>'
+    +   '<span class="theme">' + SUN + '</span>'
+    + '</div>'
+    + '<span class="pref-label">偏好</span>'
+    + '<span class="about">关于</span>'
+    + '</div>';
+}
+
+function shot(o, cap){
+  return '<figure><div class="shot">' + stage(o) + '</div>'
+    + '<figcaption>' + cap + '</figcaption></figure>';
+}
+
+function crop(o, cap){
+  return '<figure><div class="crop">' + stage(o) + '</div>'
+    + '<figcaption>' + cap + '</figcaption></figure>';
+}
+
+document.getElementById('main4').innerHTML =
+    shot({theme:'light', hover:false}, '浅色 · 平时')
+  + shot({theme:'light', hover:true }, '浅色 · 悬停（竖排）')
+  + shot({theme:'dark',  hover:false}, '深色 · 平时')
+  + shot({theme:'dark',  hover:true }, '深色 · 悬停（竖排）');
+
+document.getElementById('zoom-v').innerHTML =
+    crop({theme:'light', hover:true}, '竖排 · 浅色 2×')
+  + crop({theme:'dark',  hover:true}, '竖排 · 深色 2×');
+
+document.getElementById('zoom-h').innerHTML =
+    crop({theme:'light', hover:true, horizontal:true}, '横排 · 浅色 2×')
+  + crop({theme:'dark',  hover:true, horizontal:true}, '横排 · 深色 2×');
+</script>
+</body>
+</html>

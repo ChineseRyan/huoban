@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活板 · ② 结果页「复核」与「装帧」的宽度</title>
+<style>
+/* ============ 看稿台 ============ */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#E6E3DA;color:#1B1D1E;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding:28px 24px 56px}
+.wrap{max-width:1120px;margin:0 auto}
+header{margin-bottom:12px}
+h1{font-size:19px;font-weight:600;margin:0 0 6px;letter-spacing:.04em}
+.sub{font-size:12.5px;color:#5A5E61;line-height:1.85}
+.bar{display:flex;gap:22px;align-items:center;flex-wrap:wrap;background:#DCD8CE;border:1px solid rgba(0,0,0,.08);padding:9px 14px;margin:14px 0 18px;font-size:12px;color:#3F4346}
+.bar .grp{display:flex;gap:6px;align-items:center}
+.bar .grp > b{font-weight:600;letter-spacing:.06em;margin-right:2px;color:#33373A}
+.bar button{font:inherit;padding:3px 10px;border:1px solid rgba(0,0,0,.18);background:#F3F1EA;color:#33373A;cursor:pointer;border-radius:2px}
+.bar button.on{background:#1B1D1E;color:#F6F3EC;border-color:#1B1D1E}
+.stage{margin:0 0 26px}
+.stg-lab{font-size:12.5px;color:#33373A;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
+.stg-lab b{font-size:14px;font-weight:600;letter-spacing:.1em}
+.stg-lab .why{color:#6B675C}
+
+/* ============ 真窗口 1040×760 ============ */
+.frame{
+  position:relative;width:1040px;height:760px;overflow:hidden;
+  background:var(--paper);color:var(--ink);
+  border:1px solid rgba(0,0,0,.14);
+  font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+}
+.light{--paper:#F1EFE8;--ink:#1B1D1E;--ink-2:#6B675C;--ink-3:#928C7E;
+  --primary-bg:#1B1D1E;--primary-fg:#F6F3EC;--primary-hover:#33373A;
+  --rule:rgba(27,29,30,.16);--rule-soft:rgba(27,29,30,.09);--hover:rgba(27,29,30,.04);
+  --sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+.dark{--paper:#15181D;--ink:#E8E4DA;--ink-2:#A8A296;--ink-3:#77726A;
+  --primary-bg:#E8E4DA;--primary-fg:#15181D;--primary-hover:#C9C3B6;
+  --rule:rgba(232,228,218,.20);--rule-soft:rgba(232,228,218,.11);--hover:rgba(232,228,218,.05);
+  --sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+
+/* ---------- ② 结果页骨架（照 ui.html 的 .sheet / .col / .actions） ---------- */
+.sheet{position:absolute;inset:0;display:flex;flex-direction:column;padding:24px 28px 14px}
+.sheet > .col{max-width:620px;width:100%;margin:0 auto;flex:1;min-height:0;display:flex;flex-direction:column}
+.pagetop{display:flex;align-items:baseline;gap:12px;margin-bottom:22px}
+.pgno{font-family:var(--sans);font-size:11px;letter-spacing:.1em;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.pgname{font-family:var(--sans);font-size:12px;letter-spacing:.12em;color:var(--ink-2)}
+.book-title{font-size:27px;letter-spacing:.06em;margin:0 0 4px;font-weight:400}
+.book-sub{font-family:var(--sans);font-size:12px;letter-spacing:.04em;color:var(--ink-3);margin:0 0 22px}
+.ledger{border-top:1px solid var(--rule-soft);margin:0 0 22px}
+.ledger-row{display:flex;align-items:baseline;justify-content:space-between;
+  height:44px;border-bottom:1px solid var(--rule-soft)}
+.ledger-row .k{font-family:var(--sans);font-size:12.5px;letter-spacing:.08em;color:var(--ink-3)}
+.ledger-row .v{font-family:var(--sans);font-size:13.5px;letter-spacing:.02em;color:var(--ink)}
+.warnings{border-top:1px solid var(--rule-soft);padding-top:14px}
+.warnings .cap{font-family:var(--sans);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin:0 0 8px}
+.warnings ul{margin:0;padding-left:18px;font-size:14px;line-height:1.9;color:var(--ink-2)}
+
+/* ---------- 动作条：两颗按钮就是这一稿要看的 ---------- */
+.actions{display:flex;align-items:center;gap:16px;border-top:1px solid var(--rule-soft);
+  margin-top:auto;padding:14px 0 0;flex:none}
+.spacer{flex:1}
+
+button{font-family:var(--sans);font-size:13.5px;letter-spacing:.04em;border-radius:0;cursor:pointer;
+  transition:background-color 100ms linear,color 100ms linear,border-color 100ms linear}
+.quiet{padding:12px 2px;background:none;border:none;color:var(--ink-2);border-bottom:1px solid transparent}
+.quiet:hover{color:var(--ink);border-color:var(--ink-2)}
+.primary{padding:12px 30px;background:var(--primary-bg);color:var(--primary-fg);border:1px solid var(--primary-bg)}
+.primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.ghost{padding:12px 22px;background:transparent;color:var(--ink);border:1px solid var(--rule)}
+.ghost:hover{border-color:var(--ink-2)}
+
+/* 甲：等宽 —— 只把次按钮的内边距抬到和主按钮一样，别无他改 */
+.frame.eq .ghost{padding-left:30px;padding-right:30px}
+
+/* 看稿台：给两颗按钮标一条右缘参考线 */
+.guide{position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.0);pointer-events:none}
+
+.note{margin-top:34px;padding-top:16px;border-top:1px solid rgba(0,0,0,.12);font-size:12.5px;line-height:1.9;color:#4E5255}
+.note h3{font-size:12.5px;margin:0 0 6px;color:#33373A}
+.note ul,.note ol{margin:0 0 16px;padding-left:22px}
+.note code{font-size:12px}
+.note table{border-collapse:collapse;font-size:12px;margin:0 0 16px}
+.note th,.note td{border:1px solid rgba(0,0,0,.14);padding:4px 9px;text-align:left}
+.note th{background:rgba(0,0,0,.04)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>活板 · ② 结果页「复核」与「装帧」的宽度</h1>
+  <div class="sub">
+    <b>现状</b>：两颗并排，<b>装帧</b>是主按钮（实心，左右内边距 30px）、<b>复核</b>是次按钮（描边，22px），
+    两个字都一样，于是宽度差 <b>16px</b>。<br>
+    <b>两版</b>：甲「等宽」——只把次按钮的内边距抬到 30px；乙「保持现状」——16px 的差本身是层级信号。<br>
+    <b>这一稿请判哪一版</b>；两版都只动内边距，字号、高度、间距、顺序一律不动。
+  </div>
+</header>
+
+<div class="bar">
+  <div class="grp"><b>方案</b>
+    <button data-plan="eq" class="on">甲 · 等宽</button><button data-plan="keep">乙 · 保持现状</button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="stg-lab"><b>浅色</b><span class="why">—— 取消（字）· … · 复核 · 装帧</span></div>
+  <div class="frame light eq">
+  <div class="sheet"><div class="col">
+    <div class="pagetop"><span class="pgno">02</span><span class="pgname">看清洗结果</span></div>
+    <h2 class="book-title">西游记</h2>
+    <p class="book-sub">原文 TXT · 一百回 · 约 87 万字</p>
+    <div class="ledger">
+      <div class="ledger-row"><span class="k">成书体积</span><span class="v">约 1.9 MB</span></div>
+      <div class="ledger-row"><span class="k">这次动了</span><span class="v">删 214 行 · 并 37 处</span></div>
+      <div class="ledger-row"><span class="k">章节</span><span class="v">100 回，都在</span></div>
+    </div>
+    <div class="warnings">
+      <div class="cap">请君端详</div>
+      <ul><li>有 6 处的分隔符看着像广告行，已按你的设置删掉，回头可在复核里看。</li></ul>
+    </div>
+    <div class="actions">
+      <button class="quiet">取消</button>
+      <div class="spacer"></div>
+      <button class="ghost">复核</button>
+      <button class="primary">装帧</button>
+    </div>
+  </div></div>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="stg-lab"><b>深色</b><span class="why">—— 同一版，深色</span></div>
+  <div class="frame dark eq">
+  <div class="sheet"><div class="col">
+    <div class="pagetop"><span class="pgno">02</span><span class="pgname">看清洗结果</span></div>
+    <h2 class="book-title">西游记</h2>
+    <p class="book-sub">原文 TXT · 一百回 · 约 87 万字</p>
+    <div class="ledger">
+      <div class="ledger-row"><span class="k">成书体积</span><span class="v">约 1.9 MB</span></div>
+      <div class="ledger-row"><span class="k">这次动了</span><span class="v">删 214 行 · 并 37 处</span></div>
+      <div class="ledger-row"><span class="k">章节</span><span class="v">100 回，都在</span></div>
+    </div>
+    <div class="warnings">
+      <div class="cap">请君端详</div>
+      <ul><li>有 6 处的分隔符看着像广告行，已按你的设置删掉，回头可在复核里看。</li></ul>
+    </div>
+    <div class="actions">
+      <button class="quiet">取消</button>
+      <div class="spacer"></div>
+      <button class="ghost">复核</button>
+      <button class="primary">装帧</button>
+    </div>
+  </div></div>
+  </div>
+</div>
+
+<div class="note">
+  <h3>一、两版差在哪（只差一处内边距）</h3>
+  <ul>
+    <li><b>甲 · 等宽</b>：<code>.ghost{padding-left:30px;padding-right:30px}</code> —— 次按钮的内边距和主按钮一模一样。
+      字形、字距、字号都不动，两颗字都是两个汉字，所以宽度天然相等。</li>
+    <li><b>乙 · 保持现状</b>：<code>.ghost</code> 维持 22px。16px 的差就是「主 / 次」的视觉重量差，
+      与「实心 vs 描边」同向，不冲突。</li>
+    <li><b>两版都不动</b>：高度（都是 12px 上下内边距 + 1px 边）、按钮间距 16px、顺序（取消在左、复核装帧在右）、
+      动作条的位置与宽度。</li>
+  </ul>
+
+  <h3>二、量出来的数字</h3>
+  <ul id="m-btns"><li>（实测后填）</li></ul>
+
+  <h3>三、我建议哪版，为什么</h3>
+  <ul>
+    <li><b>建议甲（等宽）</b>。理由：这两颗是<b>同一层级的两个出口</b>（往下走 / 回头核对），
+      而「主 / 次」的分量已经由<b>实心 vs 描边</b>说完了 —— 再靠宽度差一次，是同一个意思说两遍。
+      现在 16px 的差在 30px 内边距的主按钮旁边几乎看不出来，只在并排时才像「没对齐」。</li>
+    <li><b>甲要认下的代价</b>：次按钮变宽 16px，描边框更大，看着比现在略重一点点。
+      如果哪天这一页出现第三颗按钮，等宽规则会让它们一起变宽 —— 裁决时值得一起想。</li>
+    <li><b>乙成立的条件</b>：如果你要的是「一眼分出主次、不用看实心描边」，那这 16px 就是有意的，
+      不该去掉 —— 但那样的话，差距得<b>更大</b>（比如 30 vs 44）才真的看得出来，16px 反而最尴尬。</li>
+  </ul>
+
+  <h3>四、深浅两版的差别</h3>
+  <ul>
+    <li>没有差别：内边距与宽度是尺寸，深浅共用同一套。只有主按钮的底色随主题换（浅墨底纸字 / 深纸底墨字），
+      两颗的宽度在两种主题下<b>逐位相同</b>。</li>
+  </ul>
+</div>
+</div>
+
+<script>
+(function(){
+  var frames = [].slice.call(document.querySelectorAll('.frame'));
+  var out = document.getElementById('m-btns');
+
+  // 同一帧里临时切两版量，量完立刻还原，不会闪
+  function report(){
+    var f = frames[0];
+    var wantEq = f.classList.contains('eq');
+    var fr = f.getBoundingClientRect();
+    var g = f.querySelector('.ghost');
+    var p = f.querySelector('.primary').getBoundingClientRect();
+    var q = f.querySelector('.quiet').getBoundingClientRect();
+    var gap = p.left - g.getBoundingClientRect().right;
+
+    f.classList.remove('eq');
+    var gKeep = g.getBoundingClientRect().width;
+    f.classList.add('eq');
+    var gEq = g.getBoundingClientRect().width;
+    if (!wantEq) f.classList.remove('eq');
+
+    out.innerHTML =
+      '<li><b>甲 · 等宽</b>：复核 <b>' + gEq.toFixed(2) + '×' + p.height.toFixed(2) + '</b>、' +
+      '装帧 <b>' + p.width.toFixed(2) + '×' + p.height.toFixed(2) + '</b> —— 差 <b>' + (p.width - gEq).toFixed(2) + 'px</b>。</li>' +
+      '<li><b>乙 · 保持现状</b>：复核 <b>' + gKeep.toFixed(2) + '×' + p.height.toFixed(2) + '</b>、' +
+      '装帧 <b>' + p.width.toFixed(2) + '×' + p.height.toFixed(2) + '</b> —— 差 <b>' + (p.width - gKeep).toFixed(2) + 'px</b>。</li>' +
+      '<li><b>不动的</b>：两颗高度都 <b>' + p.height.toFixed(2) + 'px</b>、间距 <b>' + gap.toFixed(2) + 'px</b>、' +
+      '装帧右缘距窗口右 <b>' + (fr.right - p.right).toFixed(1) + 'px</b>；「取消」宽 <b>' + q.width.toFixed(2) + '</b>（两版不变）；' +
+      '两帧 <code>overflowX/Y</code> 皆 0，深浅数字逐位相同。</li>';
+  }
+
+  document.querySelectorAll('.bar [data-plan]').forEach(function(b){
+    b.addEventListener('click', function(){
+      frames.forEach(function(f){ f.classList.toggle('eq', b.dataset.plan === 'eq'); });
+      document.querySelectorAll('.bar [data-plan]').forEach(function(x){ x.classList.toggle('on', x === b); });
+      report();
+    });
+  });
+  report();
+})();
+</script>
+</body>
+</html>

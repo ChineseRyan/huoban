@@ -9,7 +9,7 @@
 |---|---|---|
 | [gui-design.md](gui-design.md) | 桌面界面的设计权威 | 要改 `gui/` 下任何东西之前读它 |
 | [release-package.md](release-package.md) | 发试用包的流程：打包步骤、发出去之前的自查（2026-11-17 起包内与 `dist/` 都不带说明文件） | 准备发版/打包给别人的时候 |
-| [licenses/](licenses/README.md) | 两个内嵌字体的许可证原文（OFL 1.1 + Hanazono Font License）与来源说明 | 改字体、发版、或有人问「这字库能商用吗」的时候 |
+| [licenses/](licenses/README.md) | 三份内嵌字体的许可证原文（OFL 1.1 三份 + Hanazono Font License 一份，共四份文本）与来源说明 | 改字体、发版、或有人问「这字库能商用吗」的时候 |
 | [project-framework.md](project-framework.md) | 架构树、入口、运行方式、测试怎么跑、环境 | 改代码或跑测试之前读它 |
 | [bugfix-workflow.md](bugfix-workflow.md) | 修 bug 的流程：怎么定位、怎么定版本、修完怎么算完、决策笔记什么时候写 | 接到一个 bug、或修完一个 bug 的时候 |
 | [design-workflow.md](design-workflow.md) | 设计需求的流程：需求边界、三稿对比、开发者评判、定稿留痕、落地验收、设计资产同步 | 接到一个设计需求、或出稿/落地的时候 |

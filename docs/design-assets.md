@@ -1,6 +1,8 @@
 # 设计资产
 
-本文件回答三个问题：**有哪些资产、哪段程序在用它、新资产放哪并怎么登记。**
+本文件是**资产目录**，只回答三件事：**有哪些资产、每个是干什么用的、母版与生成关系**。
+**判词、取舍过程与实测结论不写在这里**——它们在私有笔记（`docs/notes/` 对应篇）或稿本身，本文件只留指向；
+只有描述「这份稿长什么样」绕不开的具体值才随条目保留。
 起因：重设计「关于」页时，肥鱼找不到应用图标母版，自己另画了一枚。根因是资产没有清单、母版不在仓库里。
 
 ## 资产放在哪
@@ -13,7 +15,7 @@
 | `design/` | 封面 / 动效的候选稿现场；`03-终稿` 只由开发者挪 | 不进（`.gitignore`） |
 | `_shot/` | 截图与原型中间产物；只放行 `build.js` | 不进（`.gitignore`） |
 | `promo/` | 宣传片现场 | 不进（`.gitignore`） |
-| `fonts/` | 思源宋体 + 花园明朝，57 MB | 不进（`.gitignore`，见 `docs/notes/fonts-57mb-not-in-git.md`） |
+| `fonts/` | 思源宋体 + 花园明朝 + 霞鹜文楷（楷体） | 不进（`.gitignore`，见 `docs/notes/fonts-57mb-not-in-git.md`） |
 
 ## 成品清单（`gui/assets/`）
 
@@ -21,14 +23,13 @@
 
 | 文件 | 用在哪 |
 |---|---|
-| `huoban.ico` | 窗口图标（`gui/app.py`、`gui/launcher.py` 里的 `_resource("assets/huoban.ico")`）、exe 图标 |
+| `huoban.ico` | 窗口图标（`gui/app.py`、`gui/launcher.py`）、exe 图标 |
 | `icon_light_1024.png` / `icon_dark_1024.png` | 浅底 / 深底两套 1024 方图 |
-| `icon_tile_1024.png` | tile 方案：**复用浅底方图**。`tools/make_icon.py` 有意以同一印色、同一蒙版输出（注释「与浅色同版（打包商店图用的方版）」，自 0.2.1 起如此，不是漏生成）；2026-11-14 核实与 `icon_light_1024.png` 逐字节相同 |
+| `icon_tile_1024.png` | tile 方案：**有意复用浅底方图**（`tools/make_icon.py` 同印色同蒙版输出，不是漏生成；2026-11-14 核实与 `icon_light_1024.png` 逐字节相同） |
 | `icon_mask_264.png` | **母版**：264×264 的印面蒙版，生成上面四件用 |
 
-**母版 → 生成物**：`tools/make_icon.py` 读母版，出 `huoban.ico`（8 档尺寸）+ 上面三张 1024 PNG。
-注意：脚本现在读的是 `_shot/about_mock/mask_264.png`（该目录被 `.gitignore` 忽略）。
-仓库里那份同源副本是 `gui/assets/icon_mask_264.png`，两者逐字节相同 —— **母版丢了就用它**，别重画。
+**母版 → 生成物**：`tools/make_icon.py` 读母版，出 `huoban.ico`（8 档尺寸）+ 三张 1024 PNG。
+脚本现在读 `_shot/about_mock/mask_264.png`（被 `.gitignore` 忽略）；仓库里那份同源副本是 `gui/assets/icon_mask_264.png`，两者逐字节相同 —— **母版丢了就用它**，别重画。
 
 ### 纸质底纹（`gui/assets/textures/`）
 
@@ -44,7 +45,7 @@
 | 碑 / 夜 | ink（墨洇） |
 | 印 | cloth（布） |
 
-质检不合格、**故意不入库**的两张：`cloth_light`（浅底文字带对比度不足）、`light_03`（景物压上方 60%，与大字留白冲突）。
+质检不合格、**故意不入库**的两张：`cloth_light`（浅底文字带对比度不足）、`light_03`（景物压上方，与大字留白冲突）。
 
 ### 整幅背景（`gui/assets/backgrounds/`）
 
@@ -58,7 +59,7 @@
 | `light_05` | 云雾 | 浅 | 中央·中 |
 | `dark_01` | 山影 | 深 | 上方·中 |
 | `dark_02` | 水波 | 深 | 上方·左 |
-| `dark_03` | 松枝 | 深 | 上方·左（限宽 55%） |
+| `dark_03` | 松枝 | 深 | 上方·左（限宽） |
 | `dark_04` | 夜梅 | 深 | 上方·中 |
 | `dark_05` | 暗云 | 深 | 中央·中 |
 
@@ -68,64 +69,110 @@
 
 | 文件 | 是什么 |
 |---|---|
-| `seal_plate_615x576.png` | **封底**右下角那枚印的印面，`gui/cover.py` 的 `_BACK_PLATE` 读它 |
-| `about_seal_light.png` / `about_seal_dark.png` | **关于页**印面（浅 / 深） |
-| `about_seal_mask.png` | 关于页印面蒙版；与 `gui/ui.html` 里内嵌的 base64 蒙版逐字节相同 |
+| `seal_plate_615x576.png` | **封底**右下角那枚印的印面（`gui/cover.py` 的 `_BACK_PLATE`） |
+| `about_seal_light.png` / `about_seal_dark.png` | **关于页**印面（浅 / 深），由母版 alpha 着色导出 |
+| `about_seal_mask.png` | 关于页印面的**母版**；与 `gui/ui.html` 内嵌的 base64 蒙版逐字节相同 |
+| `pref_seal_mask.svg` | **偏好页入口印的母版（矢量）**：书形印，颜色走 `currentColor`。追踪方式与精度档见 `docs/notes/prefs-page-plan.md` 的「印的资产」一节 |
+| `pref_seal_mask_96.png` | 同一枚印的**位图母版**（只含 alpha 的 96×96 版，给小尺寸位图用途） |
+| `pref_seal_light.png` / `pref_seal_dark.png` | 同一枚印的**着色导出**（浅 / 深），由 `tools/make_pref_seal.py` 从位图母版着色，形状不重画 |
 
-关于页那三张目前**没有被代码引用**：`gui/ui.html` 用的是内嵌 base64（264×264），底色吃 `var(--seal)`
-运行时染色，浅 `#A83A2E`、深 `#E07A6C`；三张 PNG 是独立素材与依据留存，色值以下面这段为准。
+**关于页那三张没有被代码引用**：`gui/ui.html` 用的是内嵌 base64 + `var(--seal)` 运行时染色。
+深色印色 2026-11-12 已由旧值更新为 `#D65E4D`（浅色不变），但**现役代码的深色 `--seal` 还是旧值** ——
+改了资产不等于改代码。色值与作废口径见 `docs/notes/about-seal-dark-color.md`。
 
-**深色资产印色（2026-11-12 开发者定）**：`about_seal_dark.png` 已由现行 `#E07A6C` 更新为
-**新版 `#D65E4D`**（v2 候选稿 `designs/about-final-v2.html` 的深色朱砂），仍由母版 alpha 着色导出、
-形状与做旧边缘不变。浅色 `about_seal_light.png` 保持 `#A83A2E` 不变。
-注意**现役 `gui/ui.html` 的深色 `--seal` 仍是 `#E07A6C`**，运行时引用未改；
-后续落地 v2 时要同步改代码里的深色变量，别以为改了资产就自动生效。
-决策记录见 `docs/notes/about-seal-dark-color.md`。
+**三枚「印」不是同一份**：图标母版（`icon_mask_264.png`）、关于页印面（`about_seal_mask.png`）、
+偏好页入口印（`pref_seal_*`）墨迹各不相同，别互相替代。
 
-**两枚「印」不是同一份**：图标母版 `_shot/about_mock/mask_264.png`（= `gui/assets/icon_mask_264.png`）
-与关于页的 `about_seal_mask.png` 墨迹不同，别互相替代。
+**偏好页入口印**：用在首屏「用户偏好」入口（**摆位尚未定**）；颜色不进资产（SVG 写 `currentColor`，
+深浅随主题染色，不要为深浅各做一份矢量）；`pref_seal_light/dark` 只作依据留存、不是运行时引用，
+改印色要重跑 `python -B tools/make_pref_seal.py`，别手改 PNG。
+母版来源（AI 位图 → OpenCV 追踪）、不可微调的原因与原始位图位置，见
+`docs/notes/prefs-page-plan.md` 的「印的资产」一节。
 
 ### 二维码（爱发电）
 
 | 文件 | 是什么 |
 |---|---|
-| `about_qr_light.png` | 关于页「请喝杯茶」悬停二维码的**浅色**版：透明底 + 印色 `#A83A2E` 模块，含 4 模组透明静区，2× 尺寸（360px，界面显示 180px） |
-| `about_qr_dark.png` | **深色**版：纸签 `#C9C3B6` + 墨色 `#1B1D1E` 模块，4 模组静区，2× 尺寸（360px，界面显示 180px） |
+| `about_qr_light.png` | 关于页「请喝杯茶」悬停二维码的**浅色**版（透明底 + 印色模块，带透明静区） |
+| `about_qr_dark.png` | **深色**版（纸签底 + 墨色模块，带静区） |
 
-**母版 → 生成物**：`tools/make_qr_card.py` 里写死的 **37×37 模组网格就是母版**（2026-11-14 从爱发电官方卡片
-逐格提取，逐模组比对零差异；解码结果指向 `afdian.com` 的爱发电主页）。脚本生成上两件并做 OpenCV 解码核验，
-`--verify` 只核验不写文件。**二维码图案即链接，别改网格、别做「美化」**。
-深色为什么必须有一块浅底：反白二维码实测解不出，见 `docs/notes/afdian-qr-card.md`。
-两张成品**尚未接进 `gui/ui.html`**，落地时按 `about_seal_*` 先例以 base64 内嵌。
+**母版是 `tools/make_qr_card.py` 里写死的模组网格，不是图片**：图案即链接，**别改网格、别做「美化」**。
+两张成品已以 base64 内嵌进 `gui/ui.html`（`qr-light` / `qr-dark`）。
+色值、静区、尺寸与解码核验见 `docs/notes/afdian-qr-card.md`。
 
 ## 设计稿
 
-- `designs/about-redesign.html` —— 关于页重设计的候选稿合集，敲定的是「乙 · 终稿一 · 朱印细框」。已入库。
-- `designs/about-final.html` —— **关于页最终视觉稿**：乙1 敲定版，一页并列浅色 / 深色两版；
-  按钮文案定为「请喝杯茶」（不带审核中），印面沿用现役 112px 蒙版与 `var(--seal)` 染色，不重画。已入库。
-- `designs/about-final-v2.html` —— **精修对比稿**：基于最终稿，按开发者 2026-11-12 的三梯队 8 条意见调整
-  （版本号 `--ink-3` 压深 + `tabular-nums`、深色朱砂 `#E07A6C → #D65E4D`、按钮收窄到 120px、
-  footer 留白 24/32、禁用态退后、箭头改 CSS 伪元素、响应式兜底；
-  2026-11-12 修订：两链接分隔恢复竖线、按钮 `margin-left:auto` 全局生效使窄屏换行后仍保持右下角），
-  一页并列浅色 / 深色，供与最终稿对比；**不改产品源码**。已入库。
-- `designs/爱发电卡片-方向稿.html` —— 关于页「请喝杯茶」悬停二维码卡片的**方向稿**（三方向 × 浅色 / 深色），
-  2026-11-14 出，**待开发者判**；二维码取自开发者提供的爱发电官方卡片，按 37×37 模组逐格重排，
-  与原图逐模组比对零差异、OpenCV 解码结果一致（链接不变）。已入库。
-- `designs/爱发电卡片-方向稿-v2.html` —— 同上的 **v2**：上一轮被否在「像白底弹窗」，v2 三个方向都去掉容器，
-  浅色把二维码直接印在纸底（墨色 / 印色两种），深色只能用浅底纸签（反白二维码解不出，实测）；
-  可扫性以 OpenCV 解码为证。2026-11-14 出，**待开发者判**。已入库。
-- `designs/爱发电卡片-方向稿-v3.html` —— 定下「朱印」方向后的 **v3**：浅色朱印直接印在纸底；
-  深色按开发者「别这么白」的要求给三个纸签色调（#E0DACD / #D8D3C6 配朱印色，#C9C3B6 配墨码），
-  三档均经 OpenCV 解码核验。2026-11-14 出，**待开发者判**。已入库。
-- `designs/爱发电卡片-final-v1.html` —— **终稿 v1（2026-11-14 开发者定：以这份为准）**：
-  浅色朱印（`#A83A2E` 印在 `#F1EFE8` 纸底，无容器）+ 深色灰纸签（`#C9C3B6` 底、`#1B1D1E` 墨码）；
-  成品见上文「二维码（爱发电）」一节，可扫性以 OpenCV 解码为证。已入库。
-- `designs/拖拽五色-方向稿.html` —— 0.2.3 拖拽交互的**定稿 v2**（2026-11-17 开发者逐条判过）：
-  拖文件进首屏时一团跟手的墨、颜色每次拖拽随机抽一支（朱/青/黛/赭/墨，四支取自封面色板），
-  标题「请松手」；松手不补判。深浅两版并列，含色值表、随机策略、交接与测试影响。已入库。
-- `designs/错误页逐屏清单.md` —— 出错页（`#view-error`）逐屏重审的**问题清单 + 开发者判词**
-  （2026-11-17 逐条判过：1–4 改、5 按方案 A、6 不改），含实测数字与取证截图名。
-  入口是 `huoban-notes/todo/archive-0.3.0.md` 的「【设计】出错页逐屏重审」，条目里只写「清单第几条」。已入库。
+> 每行只记「是什么、状态、生成关系」；判词与取舍过程见私有笔记，本文不重抄。
+
+**关于页**
+
+- `designs/about-redesign.html` —— 关于页重设计的候选稿合集；**已定案**（乙 · 终稿一 · 朱印细框）。已入库。
+- `designs/about-final.html` —— 关于页最终视觉稿（浅 / 深并列）。已入库。
+- `designs/about-final-v2.html` —— 精修对比稿，按开发者 8 条意见调整、供与原稿对比；**不改产品源码**。
+  其中深色印色一条见 `docs/notes/about-seal-dark-color.md`。已入库。
+
+**爱发电卡片**
+
+- `designs/爱发电卡片-方向稿.html` —— 卡片方向稿（三方向 × 浅 / 深）；**全被否，留档**。已入库。
+- `designs/爱发电卡片-方向稿-v2.html` —— 去掉容器版；**过渡稿，已被 v3 取代**。已入库。
+- `designs/爱发电卡片-方向稿-v3.html` —— 朱印方向的三档纸签；**深色取其中丙那档**（最终进定稿）。已入库。
+- `designs/爱发电卡片-final-v1.html` —— **定稿（以这份为准）**，成品见「二维码（爱发电）」一节。
+  判词与色值见 `docs/notes/afdian-qr-card.md`。已入库。
+
+**拖拽与出错页**
+
+- `designs/拖拽五色-方向稿.html` —— 拖拽迎宾态的**定稿 v2**（深浅两版，含色值表与交接说明）。
+  口径见 `docs/notes/drag-welcome-five-colors.md`。已入库。
+- `designs/错误页逐屏清单.md` —— 出错页逐屏重审的**问题清单 + 开发者判词**（判词：1–4 改、5 按方案 A、6 不改）。
+  入口是 `huoban-notes/todo/archive-0.3.0.md` 的「【设计】出错页逐屏重审」。已入库。
+
+**偏好页入口（首屏）**
+
+- `designs/首屏偏好入口-方向稿.html` —— v1 三稿（单枚印摆三个角）；**全被否，留档作证据**。已入库。
+- `designs/首屏偏好入口-方向稿-v2.html` —— v2（印与深浅切换并排）；**过渡稿，已被 final-v1 取代**。已入库。
+- `designs/首屏偏好入口-final-v1.html` —— **定稿（以这份为准）**。摆位与尺寸见
+  `docs/notes/prefs-page-plan.md` 的「摆位」一节。已入库。
+
+**偏好页本体**
+
+- `designs/偏好页-方向稿.html` —— v1 可点原型（三版式 × 三转场）；**版式定甲，乙丙撤掉**。已入库。
+- `designs/偏好页-方向稿-v2.html` —— v2，按开发者当日八条判词改。已入库。
+- `designs/偏好页-方向稿-v3.html` —— v3，甲转场补「按压」，改勾选态。已入库。
+- `designs/偏好页-方向稿-v4.html` —— v4，只做减法（删两处文案、勾位与内边距微调）。已入库。
+- `designs/偏好页-方向稿-v5.html` —— 「是／否」控件三版对照；**过渡稿，已被 v7 的勾定稿取代**。已入库。
+- `designs/偏好页-方向稿-v6.html` —— 勾的做法三版候选；**过渡稿，已被 v7 取代**。已入库。
+- `designs/偏好页-方向稿-v7.html` —— **勾的定稿（判丙）**。已入库。
+- `designs/偏好页-final-v1.html` —— **定稿（以这份为准）**：一页并列浅 / 深两版，可点；
+  版面与控件口径见 `docs/notes/prefs-page-plan.md`。已入库。
+- `designs/偏好页-final-v2.html` —— 完整原型（首屏 → 甲转场 → 偏好页本体 → 返回）。
+  由 `_shot/` 的 `gen_full.py` 生成。已入库。
+
+**「输出到」长路径**
+
+- `designs/偏好页-长路径-甲.html` —— **定案稿（中间截断）**；由 `_shot/` 的 `gen_longpath.py` 生成。
+  做法、量法与箭头对齐见 `docs/notes/prefs-page-plan.md` 的「『输出到』长路径」一节。已入库。
+- `designs/偏好页-长路径-乙.html` / `-丙.html` —— **未采用、备查，勿用于落地**：
+  乙 右侧渐隐；丙 尾部省略 + 悬停浮出纸底浮层显全文。已入库。
+
+**同名覆盖：拒绝写入（三稿都不是弹窗）**
+
+- `designs/拒绝写入-甲.html` / `-丙.html` / `-乙.html` —— **未采用、备查**（开发者判「要弹窗」，
+  这三稿都不是弹窗；乙 整屏还被判「太丑」）。三稿差别只在打断程度。由 `_shot/` 的 `gen_reject.py` 生成。已入库。
+
+**同名覆盖：弹窗**
+
+- `designs/拒绝写入-弹窗-甲.html` —— **已定案（这一问唯一的交付物）**，认的是 50,192 字节、
+  sha256 `AE14F511…` 那一版。两套动作与文案口径见 `docs/notes/reject-write-dialog.md`。已入库。
+- `designs/拒绝写入-弹窗-乙.html` / `-丙.html` —— **未采用、备查，勿用于落地**；
+  由 `_shot/` 的 `gen_modal.py` 生成。已入库。
+- `designs/覆盖弹窗-甲.html` / `-乙.html` / `-丙.html` —— **未采用、留档备查**，不删、不再改。
+  这一问以 `designs/拒绝写入-弹窗-甲.html` 为准；由 `_shot/` 的 `gen_modal2.py` 生成。已入库。
+- `designs/覆盖旧产物-弹窗-甲.html` —— **定稿（甲、乙两套文案并排，之后不再改）**：
+  48,398 字节、sha `512D4428…`。由 `_shot/` 的 `gen_overwrite.py` 起稿。口径见 `docs/notes/overwrite-dialog.md`。已入库。
+- `designs/覆盖旧产物-弹窗-乙.html` —— **未采用、留档**（正文带文件名那版）。已入库。
+- `designs/覆盖弹窗-文案对照.html` —— **未采用、备查**（旧候选用词已被否）。
+  由 `_shot/overwrite-text-20261127/build.py` 生成。已入库。
+
 - `design/` —— 封面与动效的候选稿（不进仓库）。`03-终稿` 只由开发者挪，肥鱼不动。
 
 ## 新增或替换资产时必须做的
@@ -133,5 +180,6 @@
 1. **放进 `gui/assets/` 对应子目录**，不要散落在别处。
 2. **在本文档登记一行**：文件名、用途、被哪段程序读、由什么生成。
 3. **有母版的一并入库存档**（同一份字节），别只留在 `_shot/` 这类被忽略的目录里。
-4. 改完跑对应测试：`python -B tests/test_cover.py`（封面）/ `python -B tests/test_gui.py`（界面），
+4. **判词、尺寸、实测不写进本文档**：写进 `docs/notes/` 的对应篇，这里只留一句指向。
+5. 改完跑对应测试：`python -B tests/test_cover.py`（封面）/ `python -B tests/test_gui.py`（界面），
    再 `python -B tools/smoke_test.py`。逐个直跑。

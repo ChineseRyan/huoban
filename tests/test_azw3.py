@@ -1,16 +1,19 @@
-"""azw3 模块的用例。
+"""azw3 模块的用例：自研 KF8 写入器（不依赖外部 Calibre）。
 
-两条线：
-  1. 不依赖 Calibre 的（找 exe、参数校验、错误路径）—— 任何时候都跑；
-  2. 真转换 —— 只有本机装了 Calibre 才跑，没装就跳过（分母照算）。
+2026-11-28 起 `huoban/azw3.py` 不再调用 `ebook-convert`，而是走
+`huoban/kf8.py`。这里的用例只钉这一层薄壳的契约：
 
-真转换那组**不比对字节**：AZW3 不可复现（见 huoban/azw3.py 模块文档），
-比对字节会得到一条永远红的用例。要比对确定性请去 tests/test_epub.py。
+1. `available()` 恒可用（AZW3 是内置能力）；
+2. `convert()` 产出能被 `kf8.parse_header` 读出的 KF8；
+3. 输入/输出校验与失败一律抛 `Azw3Error`（不漏 `Kf8Error`）；
+4. 源码里不许再出现子进程/`ebook-convert`（防回退到 Calibre 委派）。
+
+**不比对 AZW3 字节**：它不可复现（时间戳），比对字节会得到一条永远红的用例。
+要比对确定性请去 tests/test_epub.py。
 """
 
 from __future__ import annotations
 
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -20,11 +23,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from huoban import azw3  # noqa: E402
+from huoban import kf8  # noqa: E402
 from huoban.clean import clean_bytes  # noqa: E402
 from huoban.epub import write_epub  # noqa: E402
-
-# 本机有没有 Calibre。有才跑真转换那一组。
-_HAVE = azw3.available() is not None
 
 
 def _tmpdir() -> Path:
@@ -43,237 +44,116 @@ def _make_epub(dirpath: Path) -> Path:
     return out
 
 
-# ---------------------------------------------------------------------------
-# 一、找 exe
-# ---------------------------------------------------------------------------
+def case_available_is_always_available():
+    """AZW3 是内置能力：`available()` 不再探测外部程序，恒返回非空。"""
+    got = azw3.available()
+    assert got is not None and got != "", f"available() 返回 {got!r}"
+    assert isinstance(got, str), got
 
-def case_available_env_override_missing_returns_none():
-    """环境变量指到不存在的路径 → 返回 None，**不回落**到 PATH。
 
-    回落到 PATH 会让用户以为自己的配置生效了，实际跑的是另一个 Calibre。
-    """
-    old = os.environ.get(azw3.ENV_VAR)
-    os.environ[azw3.ENV_VAR] = str(Path(tempfile.gettempdir()) / "no_such_ebook_convert.exe")
+def case_convert_produces_a_readable_kf8():
+    """convert() 产出的文件是合法 KF8：头能解析、有文本记录与索引指针。"""
+    tmp = _tmpdir()
+    src = _make_epub(tmp)
+    dst = tmp / "book.azw3"
+    result = azw3.convert(src, dst)
+    assert dst.is_file(), "产物没出现"
+    assert result.path == dst, (result.path, dst)
+    assert result.size_bytes == dst.stat().st_size, (result.size_bytes, dst.stat().st_size)
+    assert result.seconds >= 0, result.seconds
+    info = kf8.parse_header(dst.read_bytes())
+    assert info["mobi"]["file_version"] == 8, info["mobi"]["file_version"]
+    assert info["palmdoc"]["text_record_count"] > 0, info["palmdoc"]
+    assert info["mobi"]["ncx_index"] not in (0, kf8.NONE_U32), info["mobi"]
+
+
+def case_convert_creates_the_parent_directory():
+    """输出目录不存在时自动建（与旧实现同一条契约）。"""
+    tmp = _tmpdir()
+    src = _make_epub(tmp)
+    dst = tmp / "deep" / "nested" / "book.azw3"
+    azw3.convert(src, dst)
+    assert dst.is_file(), "没有建出父目录"
+
+
+def case_convert_refuses_missing_input():
+    """输入不存在 → Azw3Error（人话），不是 FileNotFoundError。"""
+    tmp = _tmpdir()
     try:
-        assert azw3.available() is None, "环境变量指错了不该回落到 PATH"
-    finally:
-        if old is None:
-            os.environ.pop(azw3.ENV_VAR, None)
-        else:
-            os.environ[azw3.ENV_VAR] = old
-
-
-def case_available_env_override_existing_returns_it():
-    """环境变量指到一个真实存在的文件 → 原样返回它。"""
-    d = _tmpdir()
-    fake = d / "fake_ebook_convert.exe"
-    fake.write_bytes(b"not really an exe")
-    old = os.environ.get(azw3.ENV_VAR)
-    os.environ[azw3.ENV_VAR] = str(fake)
-    try:
-        assert azw3.available() == str(fake), azw3.available()
-    finally:
-        if old is None:
-            os.environ.pop(azw3.ENV_VAR, None)
-        else:
-            os.environ[azw3.ENV_VAR] = old
-
-
-def case_available_is_none_or_path():
-    """不带环境变量时只可能两种结果：None 或一个存在的路径。"""
-    old = os.environ.pop(azw3.ENV_VAR, None)
-    try:
-        got = azw3.available()
-    finally:
-        if old is not None:
-            os.environ[azw3.ENV_VAR] = old
-    if got is not None:
-        assert Path(got).is_file(), f"available() 返回了不存在的路径：{got}"
-
-
-# ---------------------------------------------------------------------------
-# 二、参数与错误路径（不需要 Calibre）
-# ---------------------------------------------------------------------------
-
-def case_convert_unavailable_raises():
-    """找不到 exe → Azw3Unavailable（不是 Azw3Error，两者含义不同）。
-
-    注意两点：
-      1. 输入必须先存在。convert 的顺序是「先校验本地参数，再问工具在不在」——
-         文件都不对的时候先说文件，比先说"装个 Calibre"更能让人知道下一步做什么。
-      2. 不能用 `exe=""` 来表达"没有工具"：空字符串是 falsy，会回落到 available()
-         自动探测（这是有意的，`exe=None`/`""` 都表示"没显式指定"）。
-         要造"没有工具"只能用环境变量指到不存在的路径。
-    """
-    d = _tmpdir()
-    src = d / "a.epub"
-    src.write_bytes(b"x")
-    old = os.environ.get(azw3.ENV_VAR)
-    os.environ[azw3.ENV_VAR] = str(d / "no_such_ebook_convert.exe")
-    try:
-        azw3.convert(src, d / "a.azw3")
-    except azw3.Azw3Unavailable as exc:
-        assert azw3.ENV_VAR in str(exc), f"提示里该告诉人怎么配：{exc}"
-        return
-    finally:
-        if old is None:
-            os.environ.pop(azw3.ENV_VAR, None)
-        else:
-            os.environ[azw3.ENV_VAR] = old
-    raise AssertionError("没有 exe 时应该抛 Azw3Unavailable")
-
-
-def case_convert_missing_input_raises():
-    d = _tmpdir()
-    try:
-        azw3.convert(d / "nope.epub", d / "o.azw3", exe=sys.executable)
+        azw3.convert(tmp / "不存在.epub", tmp / "out.azw3")
     except azw3.Azw3Error as exc:
         assert "不存在" in str(exc), str(exc)
-        return
-    raise AssertionError("输入不存在时应该抛 Azw3Error")
+    else:
+        raise AssertionError("输入不存在却成功了")
 
 
-def case_convert_refuses_output_equal_input():
-    """输出指到输入本身 —— 本项目最容易犯的自杀操作，必须在写盘前挡住。"""
-    d = _tmpdir()
-    same = d / "same.epub"
-    same.write_bytes(b"x")
+def case_convert_refuses_overwriting_the_input():
+    """输出与输入是同一个文件 → 拒绝（铁律：永不改输入）。"""
+    tmp = _tmpdir()
+    src = _make_epub(tmp)
     try:
-        azw3.convert(same, same, exe=sys.executable)
+        azw3.convert(src, src)
     except azw3.Azw3Error as exc:
-        assert "拒绝写入" in str(exc), str(exc)
-        return
-    raise AssertionError("输出等于输入时应该拒绝")
+        assert "相同" in str(exc), str(exc)
+    else:
+        raise AssertionError("覆盖了输入文件")
 
 
-def case_convert_bad_exe_raises_oserror_wrapped():
-    """exe 路径不存在 → OSError 被包成 Azw3Error，不把裸 OSError 抛给调用方。"""
-    d = _tmpdir()
-    src = d / "a.epub"
-    src.write_bytes(b"x")
+def case_convert_wraps_kf8_errors():
+    """坏 EPUB（不是 ZIP）→ Azw3Error，不许把 Kf8Error 漏给调用方。"""
+    tmp = _tmpdir()
+    bad = tmp / "假的.epub"
+    bad.write_text("这不是 zip", encoding="utf-8")
     try:
-        azw3.convert(src, d / "a.azw3", exe=str(d / "no_such.exe"))
-    except azw3.Azw3Error as exc:
-        assert "启动" in str(exc), str(exc)
-        return
-    raise AssertionError("exe 起不来时应该抛 Azw3Error")
+        azw3.convert(bad, tmp / "out.azw3")
+    except azw3.Azw3Error:
+        pass
+    except Exception as exc:  # noqa: BLE001
+        raise AssertionError(f"漏出了别的异常：{type(exc).__name__}: {exc}") from exc
+    else:
+        raise AssertionError("坏输入却成功了")
 
 
-def case_convert_nonzero_exit_raises():
-    """用 python 自己当"转换器"：给它一个必然失败的脚本参数，返回码非 0。"""
-    d = _tmpdir()
-    src = d / "a.epub"
-    src.write_bytes(b"x")
-    # sys.executable 收到 (src, dst, --no-inline-toc) 会当成脚本名去执行 → rc != 0
-    try:
-        azw3.convert(src, d / "a.azw3", exe=sys.executable)
-    except azw3.Azw3Error as exc:
-        assert "返回" in str(exc) or "产物没出现" in str(exc), str(exc)
-        return
-    raise AssertionError("返回码非 0 时应该抛 Azw3Error")
+def case_module_no_longer_shells_out_to_calibre():
+    """代码里不许再有子进程 / Calibre 环境变量（防回退到委派）。
 
-
-def case_convert_timeout_raises():
-    """超时必须抛 Azw3Error，且不能留下半截产物当成功。"""
-    d = _tmpdir()
-    src = d / "a.epub"
-    src.write_bytes(b"x")
-    # 0.001 秒必然超时（连进程都起不来就超了）
-    try:
-        azw3.convert(src, d / "a.azw3", exe=sys.executable, timeout=0.001)
-    except azw3.Azw3Error as exc:
-        assert "超时" in str(exc) or "返回" in str(exc) or "产物" in str(exc), str(exc)
-        return
-    raise AssertionError("超时应该抛 Azw3Error")
-
-
-def case_creates_missing_parent_dir():
-    """输出目录不存在时要自己建 —— 界面传进来的目录可能还没建。"""
-    if not _HAVE:
-        print("skip 没装 Calibre")
-        return
-    d = _tmpdir()
-    epub = _make_epub(d)
-    nested = d / "a" / "b" / "c"
-    result = azw3.convert(epub, nested / "out.azw3")
-    assert nested.is_dir(), "父目录应该被建出来"
-    assert result.path.is_file()
-
-
-# ---------------------------------------------------------------------------
-# 三、真转换（需要 Calibre）
-# ---------------------------------------------------------------------------
-
-def case_convert_produces_azw3():
-    """真转一次：产物存在、大小合理、耗时为正。"""
-    if not _HAVE:
-        print("skip 没装 Calibre")
-        return
-    d = _tmpdir()
-    epub = _make_epub(d)
-    result = azw3.convert(epub, d / "out.azw3")
-    assert result.path.is_file(), "产物没生成"
-    assert result.size_bytes > 1024, f"产物太小：{result.size_bytes}"
-    assert result.seconds > 0, "耗时应为正"
-    assert result.size_bytes == result.path.stat().st_size
-
-
-def case_convert_accepts_pubdate():
-    """--pubdate 两种写法都要被 Calibre 接受（我们传的是 _resolve_modified 的 Z 结尾格式）。"""
-    if not _HAVE:
-        print("skip 没装 Calibre")
-        return
-    d = _tmpdir()
-    epub = _make_epub(d)
-    for value in ("2020-01-01T00:00:00Z", "2020-01-01T00:00:00+00:00"):
-        result = azw3.convert(epub, d / f"{abs(hash(value)) % 1000}.azw3", pubdate=value)
-        assert result.size_bytes > 1024, value
-
-
-def case_convert_twice_same_size():
-    """同一输入两次：体积相同（这是**能**保证的），但字节不同（AZW3 不可复现）。
-
-    这条用例的价值在于把"不可复现"钉成事实 —— 将来有人想给 AZW3 加字节比对，
-    会在这里看到为什么不行。
+    模块文档里会提到 `ebook-convert` 作为历史说明，那是允许的；禁的是
+    **可执行代码**里的子进程调用与环境变量。
     """
-    if not _HAVE:
-        print("skip 没装 Calibre")
-        return
-    d = _tmpdir()
-    epub = _make_epub(d)
-    a = azw3.convert(epub, d / "a.azw3", pubdate="2020-01-01T00:00:00Z")
-    b = azw3.convert(epub, d / "b.azw3", pubdate="2020-01-01T00:00:00Z")
-    assert a.size_bytes == b.size_bytes, f"同输入体积该相同：{a.size_bytes} vs {b.size_bytes}"
+    src = (ROOT / "huoban" / "azw3.py").read_text(encoding="utf-8")
+    for banned in ("subprocess", "CREATE_NO_WINDOW", "HUOBAN_EBOOK_CONVERT"):
+        assert banned not in src, f"azw3.py 里还有 {banned}（Calibre 委派未删干净）"
+    assert "kf8" in src, "azw3.py 没走自研 KF8"
+
+
+# ---------------------------------------------------------------------------
+
+_CASES = [
+    case_available_is_always_available,
+    case_convert_produces_a_readable_kf8,
+    case_convert_creates_the_parent_directory,
+    case_convert_refuses_missing_input,
+    case_convert_refuses_overwriting_the_input,
+    case_convert_wraps_kf8_errors,
+    case_module_no_longer_shells_out_to_calibre,
+]
 
 
 def main() -> int:
-    cases = [
-        case_available_env_override_missing_returns_none,
-        case_available_env_override_existing_returns_it,
-        case_available_is_none_or_path,
-        case_convert_unavailable_raises,
-        case_convert_missing_input_raises,
-        case_convert_refuses_output_equal_input,
-        case_convert_bad_exe_raises_oserror_wrapped,
-        case_convert_nonzero_exit_raises,
-        case_convert_timeout_raises,
-        case_creates_missing_parent_dir,
-        case_convert_produces_azw3,
-        case_convert_accepts_pubdate,
-        case_convert_twice_same_size,
-    ]
-    if not _HAVE:
-        print("skip 没装 Calibre：真转换 4 条会跳过（分母照算）")
-
     failed = 0
-    for c in cases:
+    for case in _CASES:
         try:
-            c()
-            print(f"ok   {c.__name__}")
-        except AssertionError as e:
+            case()
+        except AssertionError as exc:
             failed += 1
-            print(f"FAIL {c.__name__}: {e}")
-    print(f"\n{len(cases) - failed}/{len(cases)} passed")
+            print(f"FAIL {case.__name__}: {exc}")
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print(f"ERROR {case.__name__}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"ok   {case.__name__}")
+    total = len(_CASES)
+    print(f"\n{total - failed}/{total} passed")
     return 1 if failed else 0
 
 

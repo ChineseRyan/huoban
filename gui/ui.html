@@ -24,6 +24,13 @@
     --ink-2: #6B675C;
     --ink-3: #928C7E;
     --seal: #A83A2E;
+    --seal-rgb: 168, 58, 46;
+    /* 同名覆盖弹窗（第二批）：遮罩与投影，照 designs/覆盖旧产物-弹窗-甲.html */
+    --scrim: rgba(27, 29, 30, 0.34);
+    --dlg-shadow: 0 20px 48px -10px rgba(20, 22, 26, 0.34), 0 2px 8px rgba(20, 22, 26, 0.10);
+    /* 偏好页「AZW3」那块印绑的黛色（设计定：浅 #35577D / 深 #8FB0D6）。 */
+    --dai: #35577D;
+    --dai-rgb: 53, 87, 125;
     /* 拖放墨团的五支色不在这里：它们挂在 #drop-area 自己的 --tone-l/--tone-d 上
        （见「拖放：一团墨跟手」一节），因为每次拖拽要随机换一支。 */
     /* 背景残字的颜色：比 ink-3 还淡一档。只在处理中页的背景里用。 */
@@ -70,6 +77,11 @@
     --ink-2: #A8A296;
     --ink-3: #77726A;
     --seal: #D65E4D;
+    --seal-rgb: 214, 94, 77;
+    --scrim: rgba(4, 6, 9, 0.60);
+    --dlg-shadow: 0 24px 56px -8px rgba(0, 0, 0, 0.62), 0 2px 10px rgba(0, 0, 0, 0.35);
+    --dai: #8FB0D6;
+    --dai-rgb: 143, 176, 214;
     --faint: #565248;
     --rule: rgba(232, 228, 218, 0.20);
     --rule-soft: rgba(232, 228, 218, 0.11);
@@ -120,6 +132,7 @@
   body[data-view="meta"] #view-meta,
   body[data-view="done"] #view-done,
   body[data-view="about"] #view-about,
+  body[data-view="prefs"] #view-prefs,
   body[data-view="error"] #view-error { display: block; }
 
   .view { display: none; height: 100%; }
@@ -139,6 +152,10 @@
     top: 0; right: 0;
     padding: 10px 12px;
     z-index: 30;
+    /* 印 + 日/月并排：两枚同为 28×28、间距 8px，印在左（设计 2026-11-23 判）。 */
+    display: flex;
+    align-items: center;
+    gap: 8px;
     pointer-events: none;
     transition: opacity 200ms linear;
   }
@@ -147,13 +164,13 @@
 
   /* 主题按钮：一个图标，没有框，没有底。三态（跟随系统/深/浅）点一下换一个。
      贴在窗口右上角之后，它的视觉重量必须低于任何一个正文元素 ——
-     14px 的线图标、--ink-3、悬停才升到 --ink。 */
+     20px 的线图标、--ink-3、悬停才升到 --ink。 */
   .theme-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: none;
     background: none;
@@ -165,7 +182,7 @@
 
   .theme-btn:hover { color: var(--ink); background: var(--hover); }
 
-  .theme-btn svg { display: block; }
+  .theme-btn svg { display: block; width: 20px; height: 20px; }
 
   /* 页面顶部的那一行：左边是第几步，右边是文件名。
      步骤指示原来在顶栏里，和主题按钮、版本号挤在一起 —— 三件小事并排，
@@ -971,6 +988,24 @@
     padding-top: 8px;
   }
 
+  /* ② 结果页的动作条挂到窗口层（甲版，2026-11-28 设计定稿）：
+     left/right 28、bottom 14 与 ④ 页 .sheet 的内边距同数，所以「装帧」的右缘
+     与「付梓」重合。近端祖先都没有 position，绝对定位相对视口 —— 动作条因此
+     脱离 880px 的内容栏。 */
+  #view-result .actions {
+    position: absolute;
+    left: 28px;
+    right: 28px;
+    bottom: 14px;
+  }
+
+  /* 两页主按钮等宽：复核与装帧都是两个字、同一套字号字距，内边距同为 30px
+     → 各 90.09×46（设计稿表里逐位相同）。.ghost 的 22px 是别处用的旧档，不动。 */
+  #view-result .ghost {
+    padding-left: 30px;
+    padding-right: 30px;
+  }
+
   /* 书名：这一页最大的字，也是唯一告诉用户"打开的是哪本"的东西。
      不显示路径（决定14）—— 路径他刚给过，书名他还没有。
      26px 而不是 34px：它是页眉不是主角，主角是下面那栏账。 */
@@ -1670,14 +1705,6 @@
     margin-bottom: auto;
   }
 
-  .meta-facts {
-    font-family: var(--sans);
-    font-size: 12px;
-    color: var(--ink-3);
-    letter-spacing: 0.03em;
-    margin-top: 32px;
-  }
-
   /* 更多选项：默认收起。summary 里带着当前输出目录，
      所以"收起来"不等于"藏起来" —— 一眼能看出成品会落在哪。
 
@@ -1685,15 +1712,13 @@
      而它要陪左边四百高的封面站到底，中间必然要空出一截 —— 空在哪决定了
      它读作什么：夹在书名的输入框和作者的输入框之间，读起来像漏了一块；
      放在"这本书是谁"和"我要对它做什么"之间，读起来是换气。
-     上面那条发丝线就是这条分界，它同时也是展开态的边界（展开后 auto
-     margin 归零，线仍把「操作区」和「信息区」隔开）。
+     2026-11-28 定稿把原来那条发丝线也删了：留白自己就是分界，不再画线。
 
      ★ 别再往右栏里塞东西去填这截白。填了就变成"这一页很满"，
        而这一页要的恰恰是"就这些东西"。 */
   .more {
     margin-top: auto;
     padding-top: 22px;
-    border-top: 1px solid var(--rule-soft);
   }
 
   .more > summary {
@@ -1760,22 +1785,53 @@
 
   .check-row input { margin-top: 2px; accent-color: var(--ink); }
 
-  .outdir-row {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    margin-top: 16px;
+  /* ④ 页那个 AZW3 勾的「已勾、但归偏好页管」态（docs/gui-design.md 的
+     「④ 页控件的「已定、不由这一页改」态」一节）。
+     **不许用 disabled**：Chromium 原生 disabled 会把它画成灰底白勾
+     （最深像素 #1B1D1E → #CBC9C5），一眼看过去像没勾上，意思正好说反 ——
+     这一项是要执行的，不是"不可用"。所以勾与字色一律不动，只做两件事：
+     吃点击（JS 侧）、鼠标换成普通箭头。这是唯一允许的暗示。 */
+  .check-row.is-fixed {
+    cursor: default;
+  }
+  .check-row.is-fixed input {
+    cursor: default;
+    pointer-events: none;
   }
 
-  .outdir-row label { flex: 0 0 auto; margin-bottom: 0; }
+  /* 「输出到」这一行（2026-11-28 定稿）：行高先定死 29px，叉出现/消失都不顶高
+     这一行（设计量过：min-height 那版会让整排下沉 2.5px）。路径 → 叉 → 选目录
+     是一组，两侧间距都是 6px。 */
+  .outdir-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 29px;
+    margin-top: 16px;
+    /* 与上面两个勾同一条左缘：勾带浏览器默认 4px 左边距，这一行是纯文字，
+       不加就比勾靠左 4px（2026-11-28 实测）。补在整行、不补在 label 上 ——
+       只挪 label 会把输入框与「选目录」的右缘一起带跑。 */
+    padding-left: 4px;
+  }
+
+  /* 固定高度下每个子项都自己居中，叉多一个也只是多个同样居中的兄弟。 */
+  .outdir-row > * { align-self: center; }
+
+  .outdir-row label { flex: 0 0 auto; margin-right: 4px; margin-bottom: 0; }
 
   .outdir-row input[type="text"] {
+    /* 4 倍截图：路径字比行高中线高 0.88px，整套下移 1px 才和「选目录」齐。 */
+    position: relative;
+    top: 1px;
     flex: 1 1 auto;
     min-width: 0;
     border: none;
     border-bottom: 1px solid var(--rule-soft);
     background: transparent;
-    padding: 3px 0 6px;
+    /* 上下和必须保持 9px：输入框总高 26px 不变，下划线位置才不会动。
+       4/5 比 3/6 让内容盒整体下移 1px，把「跟随偏好」的墨迹中线落到
+       「输出到」与「选目录」那根线上（2026-11-28 4 倍截图实测差 1.1px）。 */
+    padding: 4px 0 5px;
     color: var(--ink-2);
     font-family: var(--sans);
     font-size: 11.5px;
@@ -1785,21 +1841,51 @@
   }
 
   .outdir-row input[type="text"]:focus { outline: none; border-bottom-color: var(--ink); }
+  /* 跟偏好时这一行只淡一档墨：提示字「跟随偏好」，不是值。 */
+  .outdir-row input::placeholder { color: var(--ink-3); opacity: 1; }
 
+  /* 「选目录」去掉下划线，悬停也不出（定稿七条之⑤）。 */
   .outdir-row .quiet {
     flex: 0 0 auto;
     font-family: var(--sans);
     font-size: 11.5px;
-    padding: 0 0 3px;
+    padding: 0;
     border: none;
     background: none;
     color: var(--ink-2);
-    border-bottom: 1px solid var(--rule);
     cursor: pointer;
     letter-spacing: 0.04em;
   }
 
-  .outdir-row .quiet:hover { color: var(--ink); border-bottom-color: var(--ink); }
+  .outdir-row .quiet:hover { color: var(--ink); border-bottom: none; }
+
+  /* 清空叉：与偏好页同一枚（视觉 11、热区 26、印色）。悬停不铺底、不缩放，
+     只把笔画从 1.5 加粗到 1.9；点它退回「跟随偏好」。 */
+  .dd-clear {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: 2px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--seal);
+  }
+
+  .dd-clear svg { display: block; width: 11px; height: 11px; position: relative; top: 1px; }
+  .dd-clear svg path {
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    fill: none;
+    transition: stroke-width 120ms linear;
+  }
+  .dd-clear:hover svg path { stroke-width: 1.9; }
+  .dd-clear[hidden] { display: none; }
 
   /* ---------- ⑤ 完成 ----------
 
@@ -1883,7 +1969,7 @@
     word-break: break-word;
   }
 
-  /* 作者、篇幅、另存 —— 都带标签。上一版是"甘草 · 893 章 · 203,826 段"
+  /* 作者、篇幅 —— 都带标签。上一版是"甘草 · 893 章 · 203,826 段"
      一行三节，读起来像一行小字报；而且段数是 ③ 页已经删掉的指标，
      跑到最后一页又冒出来一次。 */
   .done-kv {
@@ -1895,8 +1981,6 @@
   }
 
   .done-kv:first-of-type { margin-top: 26px; }
-
-  .done-kv[hidden] { display: none; }
 
   .done-kv dt {
     font-family: var(--sans);
@@ -1912,8 +1996,6 @@
     line-height: 1.6;
     word-break: break-word;
   }
-
-  .done-kv dd.muted { color: var(--ink-3); }
 
   /* 告警（决定31/32）：同类合并成一句带计数的短话，按"丢了 / 会跳错 / 只是难看"
      三级排。级别不写成"数据丢失级"这种词 —— 左边那根竖线就是级别：
@@ -2128,11 +2210,642 @@
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--thumb); }
   ::-webkit-scrollbar-thumb:hover { background: var(--thumb-hover); }
+  /* =====================================================================
+     偏好页（0.4.0 · 照 designs/偏好页-final-v1.html 与 -v2 落地）
+     ---------------------------------------------------------------------
+     版式甲「账本」：左标签、右控件、行间一道发丝线。
+     五项 = 输出格式 / 内嵌字体 / 只留成书 / 输出到 ─ 隔断 ─ 删去原稿。
+     勾的墨迹对齐、印块至少点亮一块、长按 1000ms 灌色，全照定稿，不自创。
+     ===================================================================== */
+
+  #view-prefs { position: relative; }
+
+  .pf-sheet {
+    position: absolute;
+    inset: 0;
+    padding: 56px 40px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .pf-col { width: 560px; }
+
+  .pf-back {
+    position: absolute;
+    top: 0; left: 0;
+    margin: 12px 14px;
+    padding: 6px;
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    color: var(--ink-3);
+    cursor: pointer;
+    border-radius: 3px;
+    transition: color 140ms linear, background-color 140ms linear;
+    z-index: 5;
+  }
+
+  .pf-back:hover { color: var(--ink); background: var(--hover); }
+  .pf-back svg { width: 20px; height: 20px; display: block; }
+
+  .pf-title {
+    font-size: 26px;
+    letter-spacing: 0.2em;
+    color: var(--ink);
+    margin: 0 0 26px;
+  }
+
+  .pf-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 60px;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .pf-row.last { border-bottom: none; }
+
+  .pf-lab {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: 0.1em;
+    color: var(--ink-2);
+  }
+
+  .pf-ctl {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  /* ---------- 输出格式：两块印（124×40），选中整块盖下去 ----------
+     EPUB 绑朱、AZW3 绑黛。至少点亮一块：点最后一块亮着的不动（JS 守）。 */
+  .pf-fmt {
+    width: 124px;
+    height: 40px;
+    padding: 0;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--sans);
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    line-height: 1;
+    color: var(--ink-3);
+    background: transparent;
+    border: 1px solid rgba(var(--crgb), 0.45);
+    cursor: pointer;
+    border-radius: 2px;
+    transition: background-color 160ms linear, color 160ms linear,
+                border-color 160ms linear, transform 80ms linear;
+  }
+
+  .pf-fmt:active { transform: scale(0.985); }
+  .pf-fmt.epub { --c: var(--seal); --crgb: var(--seal-rgb); }
+  .pf-fmt.azw3 { --c: var(--dai); --crgb: var(--dai-rgb); }
+  .pf-fmt.on { background: var(--c); border-color: var(--c); color: var(--paper); }
+  .pf-fmt:hover:not(.on) { border-color: var(--c); }
+
+  /* ---------- 勾：16px 实心印底（2026-11-23 判丙，与 ④ 页同一枚） ---------- */
+  .pf-chk {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border-radius: 3px;
+    margin-right: -8px;
+    transition: background-color 140ms linear;
+  }
+
+  .pf-chk:hover { background: var(--hover); }
+
+  .pf-chk .box {
+    position: relative;
+    top: 1px;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border: 1px solid var(--rule);
+    border-radius: 1px;
+    background: transparent;
+    transition: background-color 160ms linear, border-color 160ms linear;
+  }
+
+  .pf-chk .box svg {
+    position: absolute;
+    inset: -1px;
+    width: 16px;
+    height: 16px;
+    display: block;
+    overflow: visible;
+  }
+
+  .pf-chk .box svg path {
+    fill: none;
+    stroke: var(--paper);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+    transition: opacity 140ms linear;
+  }
+
+  .pf-chk:hover .box { border-color: var(--ink-2); }
+  .pf-chk.on .box { background: var(--seal); border-color: var(--seal); }
+  .pf-chk.on .box svg path { opacity: 1; }
+  .pf-chk.on:hover .box { border-color: var(--seal); }
+
+  /* ---------- 输出到 ----------
+     长路径按甲方案：文字由 JS 换成「头…尾」，这里只给一个确定的宽度，
+     `fitMiddle()` 靠 scrollWidth/clientWidth 二分。不复用全站的 shortDir()。 */
+  .pf-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    font-size: 15px;
+    color: var(--ink);
+    cursor: pointer;
+    letter-spacing: 0.02em;
+    max-width: 420px;
+  }
+
+  .pf-pick .v {
+    display: block;
+    /* flex 子项默认 min-width:auto = 不收缩到内容宽以下，
+       那样 fitMiddle() 永远觉得"放得下"，长路径就不会省略。 */
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  .pf-pick .chev {
+    flex: none;
+    color: var(--ink-3);
+    font-size: 13px;
+    line-height: 1;
+    transition: transform 160ms linear;
+  }
+
+  .pf-pick:hover .chev { transform: translateX(3px); }
+
+  .pf-pick .v.pf-pth {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    color: var(--ink-2);
+    letter-spacing: 0;
+  }
+
+  /* 清空叉（2026-11-28 定稿）：视觉 11×11、热区 26×26、离箭头 10px、印色。
+     叉是 .pf-pick 外面的兄弟节点 —— 所以「无目录」只是把叉藏起来，箭头常驻。
+     悬停不铺底、不缩放（开发者口径，盖过稿里的 10% 印色底那一版）。 */
+  .pf-pick2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .pf-clear {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: 2px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--seal);
+  }
+
+  .pf-clear svg { display: block; width: 11px; height: 11px; }
+  .pf-clear svg path { stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; fill: none; }
+  .pf-clear[hidden] { display: none; }
+
+  /* ---------- 删去原稿：整列宽按钮，按住 1000ms 印色由左向右灌满 ---------- */
+  .pf-cut {
+    height: 1px;
+    background: var(--rule-soft);
+    margin: 34px 0 0;
+  }
+
+  .pf-danger { padding-top: 30px; }
+
+  .pf-del {
+    position: relative;
+    width: 100%;
+    height: 54px;
+    padding: 0 16px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    font-family: var(--sans);
+    font-size: 14px;
+    letter-spacing: 0.16em;
+    line-height: 1;
+    color: var(--ink);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    transition: color 220ms linear, border-color 220ms linear, background-color 220ms linear;
+  }
+
+  .pf-del:hover:not(.armed) { border-color: var(--ink-2); }
+
+  .pf-del .fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: rgba(var(--seal-rgb), 0.16);
+  }
+
+  .pf-del.filling .fill { width: 100%; transition: width 1000ms linear; }
+  .pf-del.retract .fill { transition: width 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+
+  .pf-del .cap {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* letter-spacing 在末字后面也留一段字距（0.16em＝2.24px）。不扣掉它，
+     居中的是盒子、墨迹会偏左约 1.1px；扣掉，居中的才是我们看见的那块东西。 */
+  .pf-del .t { margin-right: -0.16em; }
+
+  .pf-del .tick {
+    position: relative;
+    top: 1px;
+    flex: none;
+    width: 0;
+    height: 16px;
+    margin-right: 0;
+    border: 0 solid var(--seal);
+    border-radius: 1px;
+    opacity: 0;
+    overflow: hidden;
+    background: var(--seal);
+    transition: width 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                margin-right 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                opacity 160ms linear;
+  }
+
+  .pf-del .tick svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  .pf-del .tick svg path {
+    fill: none;
+    stroke: var(--paper);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .pf-del.armed {
+    background: rgba(var(--seal-rgb), 0.07);
+    border-color: var(--seal);
+    color: var(--seal);
+  }
+
+  .pf-del.armed .fill { width: 100%; background: none; }
+  .pf-del.armed .tick { width: 16px; margin-right: 8px; border-width: 1px; opacity: 1; }
+
+  /* 浮字常驻：勾上后一直在，只有再点一下撤销才收起。 */
+  .pf-note {
+    margin: 14px 0 0;
+    text-align: center;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    color: var(--seal);
+    opacity: 0;
+    transition: opacity 200ms linear;
+  }
+
+  .pf-danger.show-note .pf-note { opacity: 1; }
+
+  /* 极轻提示：偏好存不下时角落一行小字，不弹错误页。 */
+  .pf-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    margin: 0;
+    text-align: center;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
+  }
+
+  /* ---------- 首屏右上那枚印（入口）：热区只认印本身 ----------
+     悬停出竖排「偏好」，平时不出现。印只在首屏显示，其余页只留日/月。
+     转场走甲「盖印」：按下去先压深到 .80，压到底才换页。 */
+  .seal-btn {
+    display: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    flex: none;
+    background: var(--seal);
+    cursor: pointer;
+    -webkit-mask: url(data:image/png;base64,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) center / contain no-repeat;
+    mask: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAZrklEQVR4nM1de5ClV1HvM6/dndnd7G4ekPcSiFGTEBICGEAjoghSwQIEBAlaCKlIomIZJUiIRQmKVYDlH6gEEx+AvAIoJqJSqIGASCSpvIAixLzIQnY3+5yd99y2+ubXN7/bc875vjszm9mu+ure+93vvLr79Onu06e/JGsAqprwNdGn1op0H0pJW9abhabyawHVDq8GAClDfCul1FmFupSJ16bOXF+6FYSyqjpUYApdbWKuCgEC5/H3oZTSQqHMRhE5TkSOEpFhETEkLOC71TEnIrMiMi8iB0VkT4sZMCoiEyKyTkQOoA5tIhIRRvFcI3JVdXilDLUiAnCnmzqgqs8VkWeLyPEicrKInCQiTxaRbSKygbhtEXU6MuZxb1JEfgCkPiAid4vIV4DsnxKRp4jIKSCmXWMishcE8H5aXTtF5EERmRGRe0TkmyDs/aG/20XkNBHZjVvrUMdDInLI+sFEyszMVkQcmABoqHullBYDNwxj4IZY48StIvJMEblIRH4a93pFgNhFcD6Lk9ynDW4k9HcPEGNEENTjdSmeZ6Q4k/g9a3u/iDwiIv8qIp8TEWOU54jI+ZidMyjr3G5EnUK5r4vIf4vInSmlb2dw1S3DeFoRAazCgPQTReQXRORCEXkqOmli5WggZgMIYjBNCHCRMDRAHxiBicrbPR5grJO50AnEdfr99fg+hrIzEIdxLRjGPX/O2t4HAl6PWfZDEflOSukQM21JSjQOnitQVeOqc0XkVSLyShHZjg4tUkdd5jtyvNMlTSc19SEzQ/he07h8RjgBnIDeRwcXe/691g+vUzC+DXTPiGci7WYR+UxK6d+7BVSHckQYZAa8WETeJSLnYXovYpH0enhgbetODc8xkkvI7y2yDfUYdwqJk9iPtn3iOpm4XtZniBPx0yJyZUrp/6IUiQ1LQRUz2f0HIvIOVDpLg27qKD/DXNN2kIMCtxHv28xkbSeuMw6D9IuJwOWdKAqxbDPiRSmle+JMaCOC3g3kT4J7fDHk6cgd4mnmA87J5HQYiFAjQOxXhOX0x9saQ/2u9rIIs5m3CSLptSml75tYdy0pVTjfVMQ/w0I7CsS7jh4HrLSYxToX0YkoVzsZZJSQMIhIyAFrR7k60wqIYBJhF8Z+Au4dCqJuATPhqyLycy5FjAg5AoyY8aSqhvy3UmVOmEiABXCAPfM9EflPEbkX5U4XkV+GSjcVOrWuMihGGKuXOfA+5RZqXmxz6m6sI5bLPcuMZYvvJ0XkjbA/TIV9J9bJ6TDeORDh8pTSB3096Kvc5ZOqvl5ErsksrpGLF0B5M1iMYB9MKe0PdT4dnTwdnXJD699E5DZwzamkMZlBtRmzbhSEGpc6sIqZ6PsiEZK/R6THcfZZ8wUidNC/u0wV93GrqvX3ShG5GjOfmWAITPqTKaU9XVGUQf6bReRDKMyLVSSADcga+3vTjmyVRz0spkzWzavqmZgZ4/jPXAtnpZTc0mSCbSB3wnpw1vGQo+OwpE/B7zEYfMcBGd7uJrJFRkj9ZKNqSdOEKJ5tbizGtcxnp/XpdhH59ZTSNwmPnxCR19BMUJoFv4lZMNKt0BcFVd0GM38bcSSDc4lzvnHxS1C2q5pGE5xE2hUi8qewIifQuRvITeD+moGdXKo6AQK4hrMR/TsaxFDMqnX4fBI+N6HcMSjjRHZFI8Ftsp7cIlHldSKYRX1JSunzYEJzZdyKNl31tDqsr9enlF6D9ba38Nrnlaq6qKoHVXWWrjn6PqWqRuHbVHWrEY8cUznkJFzbVPUe1G1t/AO3nXl+iK5hXCO4hv2/QYnVQEird1xVN6vqUaq6RVXPU9X3qOp+4zJVPaSq0+GaJBxdQPV9BmUmgTcb+4yq3oGZ/rgnU1WPVdUdqGQ6EICvGXTiuezzcCQVBuYE/piqLqAj37FBch9WgDgnWiTecOFyIvrVSEgQ4jYiwgwux8kkGPMWVd2EflyG5w+gzCSufap6ltVrDTvSfhaONF44IixgSn00pfQ1iB1f8J6J8jmEdhEjIjfh9zzk+tP8/+Ugvle5qXP9VwfXYuFaCL87BUI6MU2Mmjh5oYjcARxEY24U6uX5cD4a/A88uO636jaDde206P94ccU6dHB5/RFHMuS/NfprkLnZ8pDtO0kbWS8iW1aDAKsFGUI6MW3WjprmIiJXVOwFx6UZXPZ9NxQOZ3JeP7b6honJY1tELiB/fF+/8NkB5e+A+ijo2BbovhdCG+EyEZhzZkAQ7vgRC9DmTHf/ooh8KSyukUEvUtXTYfvE2SJMgBH6sYVW+Ry4KnejuVpVdQxq1bkQP+Yrf7iEUMwY39hYB9XtHl5DfKyZtotbg033MUPTKm0lej2fgEWb+9+t3j+ED2gr2T8MZzABtqGQI7nUuHX+7iDjX43yB8k7GqE7nVXVOp3Q7t6Uks2Cww6Z3SvW53OeXIfuWsK/8fl1cLfJ/UjQYRDhIvjPbEb0ti9jA06ATZDJM5mOxEKH8IyJLqv4TDI0DsYybnKrqnXo5eAGK/98Vf0C9GebEXtwzWDhWsQMc7f3HgxmBr/d8eWbI5OwMQ6RMTULMek7akYML1caXw38WdsW3YGNKN/2ZOigPcNrt1n6dLF1gAlwDJnwJZXMZ8cppDWcAE0mwSHVZ9mC20w1m8Bewnpwjs+Cn2/RrsMCLt/K9MXcnYRzQP4UWa+mTjsHdplEVXeCUcbw3E6Iz4OEKKvTyn08pfSgG6ouziCC78fYo3z3700bUccwAY6nwiUR5IP8XTRuOz2/CqvSEDNFHeztLIH7XyoizyCXtsPBTOdKXso4uGhzGHEngsuAx7MQ9oo13MuN/XWqapv+B2hcvgNoM1cq/WcNk59LOQLwhnkJvGHzw3wUUQVngOs20o5TrjNnF1Tc0YqHMtYRB5JzqkWvZw4Bc/Tbr1zf7PuPiMiJ5miDGOP6pjNtxH7HsXFbE0yArkXaAoZBhAm4XqfIcNsZCMWd20b/RYQOZaZp037vcvz2ubpzCPJPN55KbhYTW03QizXK9PeHTICab75UqcvyNh0qxQ2lCvdxp9mNvFL/T83Xz+06AWLfvUxbDS43EwwODSqCYqVOCI6zKUGOo4fC/zkjMHodfcFeqeGWc7NHRlDgZazQp5GW7ZRgI1cSG2kDkXtqBMiGJwJ8ERxkFq42LAR9XTIxqNJyvHHmlmCICbAceRrltmk4JahtgoxCx79ORL5GGxg8wxIQ5Jsu/skbLdzWKCHIrW/uN/fnR0Xk9XCjzFZcMRHGKkpCSfVk2Nl2GnFHUmVze77S4WiQsLGyH5s6/ytrBKp6DbZNz6bwFRa1OdhQq5LKl5SL+5gAg8jU0qJSWxxHKgS42pAP31I1jnIFUOLi7hZlSum7qnop3OU8PrfGcxD7mltDYlvMvB1GTMmHU4LcFKsRYH9GPg5jcDdBx15YSZj3cgGbKNb+nYicPp00nJwW5BAJ0yTGfQ/ZDcCHGWk7woPx8vu5xtjyK8F8xWocaTmAwwmOFEaqrz9DLWZAru+ldSCBIe/KrQHaYL3lKnMo7gsXynWwQL4hpfQ7tuGhqmuxN2C7Xbaf+2MIj5kNBCiNy/c+ahCJYESzvZd/hit+yAmQk3Nx8Wji0NqCnuOiYbR7ue21ppQsvGUtwJA/Af/9BtKE3HNZUqFZbW47exPq/xhCV4Ydae5GXgnUOJdnVc7Yus42vXFIYjKIPfdsepzSOD49hn89iOmWecnV4JfLdBv7BJyEb0I0m9XJG0PzlUU4jqGNGBqBx/hWLzfCvunDKIdL7oZE8ve3ReQt4BBfrPyMAXOic948aVLdRdwHRfLZ6/G1hh1qIyDmRjw/E2ax19NkiJV8Pf4ff9+AuKtd8K52RsiPU6NiTY3TyixKwXOY+y/hcg72yDolo4rDDr29aDnn1D/+Hh2BiXwy8QgUz8ASAZosZe6vj8Vw9G7aJOrNAH4wIqbkLo4Os5q7IfqacgQdLjjc2N8UoaRl5D6X41Vd8h8dsOA9lNosYIXj1pTSzdx3FkEzGZO9BrHzixUEjQ7ALU0eS2lh+ueYpVZfyXiKZ9Aks5fBs6Wpr7O8u8YEMKPgUVC1F6fZYIpHWK6bWMNgo9jwZ6J5H9XkEhc2cXlJ1XRxWFJDc3Xmghq473uxa9g7JeME8OOaJ2HVz22cpBUQYK7Bzax0UnEtIMbyC8ntknpd0o5qs9yCEPpw6ZECtm87X6mwjXbkGzI1URDrVRBuFAevv0T7xu4R3YDB7iEtxv1GHK3sGyhxRnhdw7RW+U6XBRW8DFuPUQR7H2MaA98bdqddGxE5AiL3yX+DEarQw01KleQQysieqpQ7KlNeaYF6c0rpr2UNQFX/WET+RkR+McyEJYYYhfGnsI2bW2Oii/xRRI70/ee68aK7R5fpClhoMOZyGz6K++8w5EMtW9Vw8xZgCN2rqpeIyLNE5Nig8pYs4VE6G5yzbUqG4BLcsu57byjUBFGOl0SYZDQJn5a7RMSR3401lScYEDi2U1X/y8JQQhjhSGG7thfoVZjVkrlnwVz7QthOH8exCMl5LavjaCDc+kKnDpl8h0bwRDvhHu/MYyIlrmGdCgE8s4t/Lxl//r/BV8FgfYv9SEWGtyVCTVX1OjZn7i3Ao3iKqt5FMZWNsNIDHZkwG0Py8yk/BIugnB3gKnPTmun12O8vZ/7r843sowL+YJtVvijfwkC9TibAhIi8DYbJQu6AxABx/Mu5bBNIcarxbPihonGZI8AYZnXMPcH48/GuR5ob14A6pRngQa1ttB8ZwGL0geSIMo3wPzME35dSci2hCpkFm4O72I/P3ByNuvVQPy/FWeYp4CO6Y0rQ9B+LsqJB5w0KDDF26Za4uqSKtjHEcjbCjIj8viEBMaez4WjoOvTT9feEe+ywc2XCXdajdGqf++e/O9BiTgY388n2NgYoMxxb4LlnFxAHuh047sMrzwD3B01UVvNch5zj2mzKx+cSyk/BKLK40zbALouc3s1iMfpruMxiOMHfRpx6uSiucpBAAHN7n6Oq3wjnxZb4v2NCo5yDLDc7tMEZVwu6SnSYmrcDua0S1P7P6ePxf2+71rfSDGC/T8RNDl6YUrrGggD4JjcekR9dwqUBuTVbi2hwVS7XuSFZPrR1k/izsQ819Vkh0nKaWSxX68cwGMvOjZ2TUrrdD6/HwU/iiotVkyakLQjQhkuXA4OUz42jpkIvcUjS+YdOwfUiGbGXaM15OzyhXY3PG+k+iLwNjwQ/d6yMG+DvqcGbuRiQ4GtBkrWH0gzwCIaJgi8ot8Z4fVrQ+Mzx92lVPdnd0j0kIAnfqZTbxxtp2hNI0HL2VQbU1kP6RAHP2pIV65ZwjwABoW4H5MrmZp373F4Bu6N30x84ExsyixkCeGU5cIsxt+/L7RwuBHYqItC5MT5Xuu8uBr/cXvBxMoyEc2tcPmbn4gXfNM2LLTepiTImwHktdeDcILOzhJxO46vI/VqZZXyAzxETD/Z5KLovsIww35vwlJujnKvIxQbquZPylo5TxPZ4ZnYwE3cQiWF5lHrZDw1eFPFXqIAr4v/7nFYkL/m45iCgATF8P6rMzgBxjWkDTpBpfO7FWjhO2XWFcz1gXJZN7F+g4cyg/AwkieVcel7BVnCGPUdEPj+Cykz+n5U581qbETUfCEMtvK/G2ZyAyfPOeT1+NphhBv3vntjEmrSPckjvxfcpaHsH8b8pH7uwLWsI25dSOsCqokEvyd7jnweQrDWCRXpfj0jrc2mLN8I42wFnYDMiWoXSEsHzFNwVgfOLtgHF1LZc0d8Asp+NHagZTG+LYr4Wn1PYbdoNLpyFa2EypTRo1HcPWFXMpTfIZGL3vo/iHPEficg/FrRGcYnhBDDtp9vWMuS0AkmlvG4lKzkHHdRliH9dSqm7SYSUZx+H78Y46rMpJRtgI1AuoJIysUSNzJx3XgL4b8m4kLgpYX/7XiQW5/1mb9/G0rvpeXuafCDZvtSIBqOljZ9f8WmDershHxHTJgosnO9ykrfPsfT3uQxauHqu7EzuoIVwdfMF0dUnagZGxmPljHiTSO4dzxcLrylOgFqamUFN/f6b/ckxahazYkZ+3yLI/NAG5aS4GQuiff9x855CRmsOiWv8towuE9h6UMjq2JM+cVpEaHJBeB0LJTsAiIjIKKmRQ1hLLMlGt8PEkfb7Rogou3eJ5XZDSM2RYNwxOAPcU9k5ayRAyQiLKqAvwn0HlwMHNh09UjLojvU8Cpl+3U5tnoYNlVL/jwSYqTgyu+tHTVfOcW5p83ysRSbcWt0a9okjYr38/VAfPbS8KUPXWgO/RCL2sSsx/M/SIhmRndP9FZbj5ooGsqdQtwbiuP/FQiRz0FUvsQ6s86xTRyABvD8n0iIcN466BxcdQbXcbbmdplwGXTvwzHXy91sHDOE4rsGo8wG5qFrLBbcGduKSgcc/xwj6bovKIpdFl7JZfRG8sRsrcTQOfK8v/zTBSEhFzC+QOJLA7QPLKCMFMfQo/3E3+S1yHsYahw2FxnrGCTQU24C4BYnuxukIUicjhkbhMviP0K53fDOdETNYtqV7uICS1D4dmSjnCgmhdjPyHoJfxN/nxcCIyoET7UxVPT5mKURn7PfbEH86EYjQQd2zcDNYXuXvhTdNsPW4iVzFS5J/HwFgoY7Wt1/B2ugzn3HS6REAAzVn1AcoUixyp4eK5CBBDT0amWW7nej9+RgSzTLcgRRnDyBF5joSY6Pw9Zjh8q5MKmG3bM8h98kkcpgeMWsA4kwtv6hFd1xML6bLbWB1110e6HWgSl/YBJB7Q9gvjuDa0JuAqJir087EGhHsDMBPiMifYN2ZgjpmTrX3isgLUkoPZ14O5y4CDx9cB5X0Tv9f1hjgMjGRa3lC/5Zy6UUbwHH1uN0EX4px2dVINr2fMqibT+YMVb0W/03B4WTXPF2WodDg4pCIldvpEdCyh6vq0yzDrFm0dD+KL/ftnG0RdKpq4eRG0L8otXO4IeaVpgTox6nqFyljekx8Pk1JvB9XWrwyfL8K2cBtoOaS/Qrun0Hp1z1rOBPAfhsHPIBU9dn08qV09womyN3H56fQzm4M5MLVJkBAbC5lfjHTuqq+VlXvIyb1tP+Mn2ng1NIU9G9SsQfRNhTwoFHLFsSuu9pewgDuyzUwD8IYfBjP97ijMNgh5/DCM115r6ovR927QeQv1IJ3C0jNIbZ1+vpQp83eJ2FW/gZxfQ03c/jP4AbvWy8wy7cPbYC2VYY35S3An/0Ck2sppffZTLDXdUB2x9h5TxnwRgvDSyl9GANc8sLPgpMu9+YN03z+3Dc74KzzvQCrO2pKbHHGdtu8jXUrrqORjv9EervGcZDtT4HSYKLTxacf7KjNSB/z/WCeXq6I3gNBjfQF2V5E8DkM/gNIVe8H5YYzHk1bYP4S3sr3O0JzrzgpRT4D+duRWeQEKAGmwv6WvbsAjzfuM2As66ESbgFS7dPDcLbCot4CZD6ZXmWSey2XhM3+ydyeeMEJ5/d+ADz3V055nl+NFF5TKGQD/1BK6VIg6JXYEhyHShWp7lxnA7BXlfwe1FB+yU8ndLJLbEqLbLPuGmwWHcIAjcuehTfSTQBRG/Dpr8fdhvAaQ+x2cOxGCrLa2OA4dMTmgq5qe+O1vRRX50fwFiV7WcaOJWVowXsvreTTkF3Gka+gZ1+GNYKfm8ms+gY25d6qqt03bNRAVZ9q7zCj9cS1Ll/0LXv7P6nqt1T1EVXdQ7K1Bh1ap3xMfPlrW+YyV+11LnHMpXfvGI4MLmNcl2bAu/AeLI+bd9FiruDLUkqfwvPPQ56dn6FULxwSouAofxPfgziqcxOlCBsDl9oJlZfgRRDHkJ7Mr8XydSAXps4+pujCKHEm/24bA5XbXPKZ7Dp+BOf+XbCDbNevG2O6ROeG0fQMbIyzIcGDuhYiqWsI4Z1ZvwSLmX3g3rgfaOBEqDNwSI1C9noE2hyMP68nIoZFV2mjvYS8CMt14sWFvbTpwt9tfG9JKf0Vu1lyercj75NA6iSdpPHBb4TH0naovo2YovPpOE4ukMrLex1DVK9zclczCIg90jydUjnKlfu+CHy9J6V0VePbVGkWmPp3CxY1TuPlHYjZbmcriIuxMfFeKmz2HInIr6nP/F8Hs9m0q/enlK5o/T5hIsJL4dcYJxGSS1aUqydn3JSClIbCc2uJ/Kb1o8n35GE4/h7Mv0NKtO7Mj2p4sRFakO2Vgx+hGHc2NnKihusu1d/kPBuSI4Oza2tMbl+bDxaagvFZexl2Smm6FOhV5TIiwgXw51tCCwEhXI4zoiP35P7jDZhEv+Nga4MfZHbEZ3NaTKfCRPw9MkYnk5FlGoh/Z0qpm3+jFmXXxpfi4sgafxXO1fqb4mpHNzmymS+GBVp4B4VIbOZAv88LvDOMq9W+6K/GbPPg32+JyFVuqUPX70XbyXI5KS4eqvoGpHvcCqvzJHpzqT9nqqU37BHJswj9/jLC9nbBOj0V7oZt8LNsxA7dNGyCrSg7jPVoG6a5B4TN4bff87B7f92ta1uzQaubBeIegs2ziKDgHfhvCv3ZjKCD7ajf39ZkrhlTxc25dl9KqftWDEo+0rhP0XoqezRwXMXxn7sDum+HAyKMKB3o+7uAUEPUgUGjlpUYgBxm7otyAmxAu+4a8Td9n0g+nUnsRPnb7QzBhxDH2aYfzmAzJeRGNbMJBtY0KCy7J78HjcNs8OF36CRK12d0uOM8yflYinvibIlchp9fVj/TYRhAru4+G2AZBEuZ23Fx93s1TSy3ALfqT+zDajHF/wNg7uoPde395wAAAABJRU5ErkJggg==) center / contain no-repeat;
+    transition: transform 120ms ease, opacity 160ms linear;
+  }
+
+  body[data-view="drop"] .seal-btn { display: inline-flex; }
+  .seal-btn:active { transform: scale(0.80); }
+  /* 甲「盖印」：按下去先压深到 .80，压到底才换页 */
+  .seal-btn.pressing { transform: scale(0.80); }
+
+  .seal-label {
+    position: absolute;
+    top: 10px;
+    right: 84px;
+    opacity: 0;
+    z-index: 10;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    line-height: 1;
+    color: var(--ink-2);
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    transition: opacity 140ms linear;
+    pointer-events: none;
+  }
+
+  body[data-view="drop"] .seal-btn:hover ~ .seal-label { opacity: 1; }
+
+  /* 偏好页不留窗框（它有自己的返回箭头） */
+  body[data-view="prefs"] .chrome { display: none; }
+  body[data-view="prefs"] #view-prefs { animation: pf-fade-in 200ms linear; }
+
+  @keyframes pf-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* =====================================================================
+     同名覆盖弹窗（第二批 · 照 designs/覆盖旧产物-弹窗-甲.html）
+     ---------------------------------------------------------------------
+     一个模子、两套文案：kind=source 用「文件覆盖，当心！／删去原稿／
+     原稿送进回收站…」，kind=product 用「发现同名文件，要覆盖吗？／覆盖旧的／
+     旧书送进回收站…」。文案由 JS 按后端给的 kind 切，界面不自己判。
+     遮罩 40（在 .chrome 的 30 之上）；浮字 50，且**不在遮罩里** —— 关窗不收它。
+     ===================================================================== */
+
+  .ovl-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: var(--scrim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 120ms linear, visibility 0s linear 120ms;
+  }
+
+  .ovl-scrim.is-open {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 200ms linear, visibility 0s;
+  }
+
+  .ovl-dlg {
+    width: 396px;
+    padding: 26px 28px 24px;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    box-shadow: var(--dlg-shadow);
+    transform: translateY(6px);
+    transition: transform 120ms cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  .ovl-scrim.is-open .ovl-dlg {
+    transform: none;
+    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  /* 标题前那道 2px 朱线：弹窗里唯一的一处朱色 */
+  .ovl-line {
+    display: grid;
+    grid-template-columns: 2px minmax(0, 1fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .ovl-line .ovl-mark { background: var(--seal); }
+
+  .ovl-line p {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.6;
+    letter-spacing: 0.06em;
+    color: var(--ink);
+  }
+
+  .ovl-exits {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+    margin-top: 24px;
+  }
+
+  /* 左那颗：与偏好页「删去原稿」同一套按住动作，只缩到弹窗尺寸
+     （13px 字、42px 高、定宽 124px、16px 勾、1000ms）。
+     定宽是为了出勾时不把旁边的「换个位置」挤跳。 */
+  .ovl-hold {
+    position: relative;
+    width: 124px;
+    height: 42px;
+    padding: 0 14px;
+    overflow: hidden;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 1px;
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    color: var(--ink);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    transition: color 220ms linear, border-color 220ms linear, background-color 220ms linear;
+  }
+
+  .ovl-hold:hover:not(.armed) { border-color: var(--ink-2); }
+
+  .ovl-hold .fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: rgba(var(--seal-rgb), 0.16);
+  }
+
+  .ovl-hold.filling .fill { width: 100%; transition: width 1000ms linear; }
+  .ovl-hold.retract .fill { transition: width 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+
+  .ovl-hold .cap {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* 字距在末字后面也留一份（0.14em），不扣掉的话居中居的是盒子、墨迹偏左 */
+  .ovl-hold .t { margin-right: -0.14em; }
+
+  .ovl-hold .tick {
+    position: relative;
+    top: 1px;
+    flex: none;
+    width: 0;
+    height: 16px;
+    margin-right: 0;
+    border: 0 solid var(--seal);
+    border-radius: 1px;
+    opacity: 0;
+    overflow: hidden;
+    background: var(--seal);
+    transition: width 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                margin-right 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                opacity 160ms linear;
+  }
+
+  .ovl-hold .tick svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  .ovl-hold .tick svg path {
+    fill: none;
+    stroke: var(--paper);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .ovl-hold.armed {
+    background: rgba(var(--seal-rgb), 0.07);
+    border-color: var(--seal);
+    color: var(--seal);
+  }
+
+  .ovl-hold.armed .fill { width: 100%; background: none; }
+  .ovl-hold.armed .tick { width: 16px; margin-right: 8px; border-width: 1px; opacity: 1; }
+
+  /* 右那颗：点一下关窗。**两颗都描边，没有墨底主按钮**（定案稿硬要求）。 */
+  .ovl-ok {
+    height: 42px;
+    padding: 0 22px;
+    border: 1px solid var(--ink-2);
+    border-radius: 1px;
+    background: none;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    cursor: pointer;
+    transition: border-color 140ms linear, background-color 140ms linear;
+  }
+
+  .ovl-ok:hover { background: var(--hover); }
+
+  /* 浮字：灌满那一下出、之后**常驻**（不限时、关窗也不收）、只有撤销才收。
+     不在遮罩里：它是屏底那一层，z-index 比遮罩高一档。 */
+  .ovl-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 26px;
+    z-index: 50;
+    margin: 0;
+    transform: translate(-50%, 6px);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    color: var(--seal);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 120ms linear, transform 120ms cubic-bezier(0.3, 0, 0.2, 1),
+                visibility 0s linear 120ms;
+  }
+
+  .ovl-toast.is-shown {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+    transition: opacity 200ms linear, transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1),
+                visibility 0s;
+  }
+
 </style>
 </head>
 <body data-view="drop">
 
 <div class="chrome">
+  <!-- 偏好入口：热区只认这枚印本身（28×28），悬停才出竖排「偏好」。 -->
+  <button class="seal-btn" id="btn-prefs" type="button" aria-label="偏好"></button>
+  <span class="seal-label">偏好</span>
   <button class="theme-btn" id="btn-theme" type="button" aria-label="主题">
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none"
          stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
@@ -2291,8 +3004,6 @@
                 </div>
               </div>
 
-              <div class="meta-facts" id="m-facts"></div>
-
               <details class="more" id="more-options">
                 <summary>
                   <span>更多选项</span>
@@ -2300,16 +3011,21 @@
                 </summary>
                 <div class="more-body">
                   <label class="check-row">
-                    <input type="checkbox" id="m-fonts" checked>
-                    <span title="正文思源宋、标题思源黑；关掉后正文用阅读器自己的字体">内嵌字体（约 2 MB，关掉包更小）</span>
+                    <input type="checkbox" id="m-fonts">
+                    <span>内嵌字体</span>
                   </label>
-                  <label class="check-row">
+                  <label class="check-row" id="m-azw3-row">
                     <input type="checkbox" id="m-azw3">
-                    <span id="m-azw3-label">同时导出 AZW3（Kindle 用）</span>
+                    <span id="m-azw3-label">导出 AZW3</span>
                   </label>
                   <div class="outdir-row">
                     <label for="m-outdir">输出到</label>
-                    <input type="text" id="m-outdir" spellcheck="false" autocomplete="off">
+                    <input type="text" id="m-outdir" spellcheck="false" autocomplete="off"
+                           placeholder="跟随偏好">
+                    <button class="dd-clear" id="m-outdir-clear" type="button"
+                            aria-label="清空，跟随偏好" hidden>
+                      <svg viewBox="0 0 11 11" aria-hidden="true"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></svg>
+                    </button>
                     <button class="quiet" id="btn-outdir" type="button">选目录</button>
                   </div>
                 </div>
@@ -2368,10 +3084,6 @@
               <dl class="done-kv">
                 <dt>篇幅</dt>
                 <dd id="d-length"></dd>
-              </dl>
-              <dl class="done-kv" id="d-azw3-row" hidden>
-                <dt>另存</dt>
-                <dd id="d-azw3"></dd>
               </dl>
 
               <!-- 打包期才知道的毛病（决定30/31/32）：此刻改不了，
@@ -2464,6 +3176,90 @@
   </footer>
 </div>
 
+<!-- 偏好（0.4.0）：首屏右上那枚印进来。版式甲「账本」，照 designs 定稿。 -->
+<div class="view" id="view-prefs">
+  <button class="pf-back" id="pf-back" type="button" aria-label="返回">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+         stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+  </button>
+  <div class="pf-sheet">
+    <div class="pf-col">
+      <h2 class="pf-title">偏好</h2>
+
+      <div class="pf-row">
+        <span class="pf-lab">输出格式</span>
+        <div class="pf-ctl">
+          <button class="pf-fmt epub" id="pf-fmt-epub" type="button" data-fmt="epub">EPUB</button>
+          <button class="pf-fmt azw3" id="pf-fmt-azw3" type="button" data-fmt="azw3">AZW3</button>
+        </div>
+      </div>
+
+      <div class="pf-row">
+        <span class="pf-lab">内嵌字体</span>
+        <div class="pf-ctl">
+          <button class="pf-chk" id="pf-fonts" type="button" role="checkbox" aria-checked="false">
+            <span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pf-row">
+        <span class="pf-lab">只留成书</span>
+        <div class="pf-ctl">
+          <button class="pf-chk" id="pf-single" type="button" role="checkbox" aria-checked="false">
+            <span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pf-row last">
+        <span class="pf-lab">输出到</span>
+        <div class="pf-ctl">
+          <span class="pf-pick2">
+            <button class="pf-pick" id="pf-outdir" type="button">
+              <span class="v" id="pf-outdir-v">与书稿放在一起</span><span class="chev" id="pf-chev">›</span>
+            </button>
+            <button class="pf-clear" id="pf-outdir-clear" type="button"
+                    aria-label="清空输出目录" hidden>
+              <svg viewBox="0 0 11 11" aria-hidden="true"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></svg>
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <div class="pf-cut"></div>
+
+      <div class="pf-danger" id="pf-danger">
+        <button class="pf-del" id="pf-del" type="button">
+          <span class="fill"></span>
+          <span class="cap"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span><span class="t">删去原稿</span></span>
+        </button>
+        <p class="pf-note" id="pf-note">原稿送进回收站，能捡回来</p>
+      </div>
+    </div>
+  </div>
+  <!-- 极轻提示：偏好存不下时只在角落闪一行，不弹错误页。 -->
+  <p class="pf-hint" id="pf-hint" hidden></p>
+</div>
+
+<!-- 同名覆盖弹窗（第二批）：一个模子，两套文案按后端给的 conflict.kind 切。
+     点遮罩 / Esc / 「换个位置」都只关窗，不重试、不重写任何东西。 -->
+<div class="ovl-scrim" id="ovl">
+  <div class="ovl-dlg" role="dialog" aria-modal="true" aria-labelledby="ovl-line">
+    <div class="ovl-line"><span class="ovl-mark"></span>
+      <p id="ovl-line">文件覆盖，当心！</p></div>
+    <div class="ovl-exits">
+      <button class="ovl-hold" id="ovl-hold" type="button">
+        <span class="fill"></span>
+        <span class="cap"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span><span class="t" id="ovl-hold-label">删去原稿</span></span>
+      </button>
+      <button class="ovl-ok" id="ovl-ok" type="button">换个位置</button>
+    </div>
+  </div>
+</div>
+<!-- 浮字在遮罩外面：关窗不收它，只有撤销才收。 -->
+<p class="ovl-toast" id="ovl-toast">原稿送进回收站，能捡回来</p>
+
 <!-- 右键菜单：只有书名 / 作者 / 输出目录三个框会亮出它（见「右键菜单」一段）。
      放在所有视图外面：它是浮在所有屏之上的那一层。 -->
 <div class="ctx-menu" id="ctx-menu" hidden>
@@ -2480,8 +3276,9 @@
   var pendingPath = null;   // 桥还没好时拖进来的文件先存这儿
   var currentJob = null;
   var currentPayload = null;
-  // 用户在 ④ 页手动动过「内嵌字体」这个勾没有。动过之后 renderMeta 就不再拿
-  // 默认值覆盖他的选择（重进 ④ 页、校定、重跑都会重画这一页）；换一本书时清回 false。
+  // 用户在 ④ 页手动动过「内嵌字体」这个勾没有：动过 = 送 true/false 覆盖这一本；
+  // 没动过 = 送 null，让后端按偏好页。动过之后 renderMeta 也不再写初值覆盖他的
+  // 选择（重进 ④ 页、校定、重跑都会重画这一页）；换一本书时清回 false。
   var fontsTouched = false;
   var pollTimer = null;
 
@@ -2515,17 +3312,6 @@
 
   function num(n) {
     return (n === null || n === undefined || n === "") ? "—" : Number(n).toLocaleString("zh-CN");
-  }
-
-  // 文件大小：按量级换单位。
-  // 「0.00 MB」对小文件是废信息 —— 一本 200KB 的短篇会显示成"0.00 MB"，
-  // 看上去像没读到文件。阈值放在 1 KB / 1 MB 两档，其余保留一位小数。
-  function bytes_human(n) {
-    if (n === null || n === undefined || isNaN(n)) { return "—"; }
-    var b = Number(n);
-    if (b < 1024) { return b + " B"; }
-    if (b < 1024 * 1024) { return (b / 1024).toFixed(b < 10240 ? 1 : 0) + " KB"; }
-    return (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + " MB";
   }
 
   // ---------- 与后端说话 ----------
@@ -3203,7 +3989,8 @@
 
   function startImport(path) {
     if (!path) { return; }
-    // 新的一本书：忘掉上一次「用户动过字体勾」，默认值按这本来书重算。
+    // 新的一本书：忘掉上一次「用户动过字体勾」，初值重新按偏好刷新
+    // （上一本的临时覆盖不许带到下一本）。
     // 重置会话不用单独清 —— 回首页之后要再进 ④ 页只能靠下一次 startImport。
     fontsTouched = false;
     var a = api();
@@ -3817,32 +4604,50 @@
     if (rv.sel >= 0) { rvEnsureDetail(rv.key, rv.sel); }
   }
 
+  // ④ 页那个 AZW3 勾的状态（0.4.0 格式三档）。
+  //
+  // `azw3Tick` 是启动时从 app_info().azw3_tick 拿到的 {checked, locked}；
+  // 拿不到就退回 {checked:false, locked:false}（老后端 = 老行为，不会坏）。
+  //
+  // 「已勾但不可取消」**不用 disabled**（设计定死，docs/gui-design.md 的
+  // 「④ 页控件的「已定、不由这一页改」态」一节）：
+  //   · 勾照旧 checked、实心墨色，逐像素与正常已勾一致（disabled 会画成灰底白勾，
+  //     看着像没勾上，意思说反）；
+  //   · 字色不动、不加删除线、不降不透明度；
+  //   · 不可改只体现在**不响应**：点击不改状态、不发请求、不弹不闪不给话；
+  //   · 唯一暗示是 cursor: default（普通箭头），不是手型。
+  // 机器没能力（app_info().azw3 === false）是另一件事，走下面那段老办法置灰。
+  var azw3Tick = { checked: false, locked: false };
+
+  function applyAzw3Tick() {
+    var box = el("m-azw3");
+    var row = el("m-azw3-row");
+    if (!box) { return; }
+    // 能力缺失时以置灰为准（下面那个分支接手），这里只管"已定但归偏好页管"。
+    if (box.disabled) { return; }
+    box.checked = !!azw3Tick.checked;
+    var locked = !!azw3Tick.locked;
+    if (row) { row.classList.toggle("is-fixed", locked); }
+    box.setAttribute("aria-disabled", locked ? "true" : "false");
+  }
+
   function renderMeta(payload) {
     var meta = payload.meta || {};
     el("m-title").value = meta.title || "";
     el("m-author").value = meta.author || "";
     el("m-lang").value = meta.language || "zh-CN";
 
-    // 这一页的主语是书名和封面，不是统计表。字数是 ② 页那个最大的数字，
-    // 已经看过一遍了；这里只留两个"会不会包错书"的凭据：章级结构对不对、
-    // 原文是什么编码。不带"这次要打包的是"这种起句 —— 一行字据不需要主谓宾。
-    var stats = payload.stats || {};
-    var facts = [];
-    facts.push(num(stats.chapters || 0) + " 章");
-    facts.push(num(stats.paragraphs || 0) + " 段");
-    // 编码只对 TXT 有意义：EPUB 里每个 XHTML 自带编码声明，不存在"猜"这回事，
-    // 显示"原始编码 utf-8"会让人以为我们做了一次探测（其实没做）。
-    if (payload.kind === "epub") {
-      facts.push("来自 EPUB " + ((payload.import || {}).epub_version || ""));
-    } else {
-      facts.push("编码 " + ((payload.encoding || {}).chosen || "—"));
-    }
-    text(el("m-facts"), facts.join(" · "));
+    // 「原文 TXT · 一百回 · 已校定」那一行已按 2026-11-28 定稿整行删掉：
+    // 这一页的主语是书名和封面，章数/段数/编码在 ② 页已经看过一遍，
+    // 放在这里只是把版权页撑成报表。别再往回加。
 
     // 输出目录预填成这次会话的产物目录 —— 用户可以改，也可以点「选目录」。
     // 它收在「更多选项」里，所以 summary 那一行必须带着当前值（syncMoreNote），
     // 否则"收起来"就变成了"藏起来"。
-    el("m-outdir").value = payload.outdir || "";
+    // 「输出到」**留空**：空 = 听偏好页那一档，用户真填了才算单本覆盖。
+    // 旧实现预填会话产物目录，等于每本都单独指定，偏好里的输出目录永远不生效。
+    el("m-outdir").value = "";
+    syncOutdirClear();
     syncMoreNote();
 
     // 封面：默认直接出一张自动封面（不是空着）。
@@ -3863,17 +4668,33 @@
       requestCoverPreview();
     }
     markCoverButtons();
-    // 字体默认：只有原书真的带字体（EPUB 导入时 meta.source_fonts 是数字且 > 0）
-    // 才勾。TXT 那条路没有这个键，按老规矩仍默认勾上；打包照读复选框。
-    // 只在用户没动过这个勾时才写默认值 —— 他改过就听他的：重进 ④ 页、
-    // 校定、重跑都会再走一遍这里，不能把他的选择冲回默认。
+    // 字体初值：**跟偏好页走**（开发者 2026-11-27 定的口径：④ 页保留这个勾，
+    // 但「不碰它就听偏好页的」）。旧做法按「原书带没带字体」猜，会让 ④ 页
+    // 永远盖住偏好页 —— 用户在偏好页关掉内嵌字体，转出来照样带，那一项白设。
+    // 只在用户没动过这个勾时才写 —— 他改过就听他的：重进 ④ 页、校定、
+    // 重跑都会再走一遍这里，不能把他的选择冲回初值。
+    // 这个初值只是给用户看的；实际生效值看 startBuild 送的是 null 还是布尔。
     if (!fontsTouched) {
-      var sf = meta.source_fonts;
-      el("m-fonts").checked = (sf === undefined || sf === null)
-        ? true : (typeof sf === "number" && sf > 0);
+      el("m-fonts").checked = !!prefState.fonts;
     }
-    // AZW3 默认不勾：多一道转换就多一份等待，用户没要就不做。
-    el("m-azw3").checked = false;
+    // AZW3 那个勾**每次进 ④ 页都按当前偏好重算**：偏好页改过格式后要跟着变。
+    // 早先只在启动时从 app_info().azw3_tick 取一次，用户在偏好页把格式改成
+    // 「EPUB+AZW3」再回来仍不勾（开发者 2026-11-28 报的真 bug）。
+    // 规则仍只在 gui/prefs.py 的 azw3_checkbox() 一处实现，界面只摆值。
+    var a3 = api();
+    if (a3 && a3.app_info) {
+      a3.app_info().then(function (info) {
+        if (info && info.azw3_tick) {
+          azw3Tick = {
+            checked: !!info.azw3_tick.checked,
+            locked: !!info.azw3_tick.locked
+          };
+        }
+        applyAzw3Tick();
+      }).catch(function () { applyAzw3Tick(); });
+    } else {
+      applyAzw3Tick();
+    }
 
     setView("meta");
     // 量字号必须在视图显示之后：display:none 里 clientWidth 是 0，量什么都是 0。
@@ -3928,6 +4749,14 @@
     var dir = el("m-outdir").value.trim();
     note.textContent = dir ? "输出到 " + shortDir(dir) : "";
     note.title = dir || "";
+  }
+
+  // ④ 页「输出到」的清空叉：有值才出，空 = 跟随偏好（不动偏好文件）。
+  function syncOutdirClear() {
+    var inp = el("m-outdir");
+    var clear = el("m-outdir-clear");
+    if (!inp || !clear) { return; }
+    clear.hidden = inp.value.trim() === "";
   }
 
   function showCoverImage(dataUrl) {
@@ -4079,26 +4908,6 @@
     var len = payload.chapters ? (num(payload.chapters) + " 章") : "";
     text(el("d-length"), len || "—");
 
-    // AZW3：要了才显示。成功说清给了个什么，失败说清"EPUB 已经好了"。
-    var row = el("d-azw3-row");
-    var extra = el("d-azw3");
-    if (payload.azw3) {
-      row.hidden = false;
-      if (payload.azw3.error) {
-        extra.className = "muted";
-        // 失败只报"为什么 + 有没有伤到 EPUB"，不重复三遍"EPUB 已经好了"——
-        // 左边那本书就摆着，说多了是同一种心虚。
-        extra.textContent = payload.azw3.error + "（EPUB 不受影响）";
-      } else {
-        extra.className = "";
-        extra.textContent = payload.azw3.name + "（" +
-          bytes_human(payload.azw3.size_bytes) + "，Kindle 用）";
-      }
-    } else {
-      // 没要 AZW3 就整行不出现。"只要了 EPUB" 是句废话。
-      row.hidden = true;
-    }
-
     // 封面：这次真打进包里的那一张，不是又一版预览。
     var frame = el("d-frame");
     frame.innerHTML = "";
@@ -4140,7 +4949,7 @@
 
   // 打包要十几秒（字体子集化那一步最慢），复用处理中那一屏，
   // 但换个说法：这一步不是在清洗，是在排版与打包。
-  function startBuild() {
+  function startBuild(opts) {
     var a = api();
     if (!a || !currentJob) { return; }
     var meta = {
@@ -4148,9 +4957,16 @@
       author: el("m-author").value.trim(),
       language: el("m-lang").value.trim() || "zh-CN",
       outdir: el("m-outdir").value.trim(),
-      fonts: el("m-fonts").checked,
+      // 「没碰过」= null（这一层没表态），后端 prefs.resolve() 才用偏好页那一档。
+      // 一送 checked，④ 页就永远盖住偏好页 —— 本批修的就是这个毛病。
+      fonts: fontsTouched ? el("m-fonts").checked : null,
       azw3: el("m-azw3").checked
     };
+    // 覆盖确认（第二批两段式）：用户在弹窗里按住左按钮之后才带这个标记
+    // 重新发起。后端只认它来跳过「先问一句」，别处不读。
+    if (opts && opts.confirm_overwrite) {
+      meta.confirm_overwrite = true;
+    }
     // 封面模式一起送过去。不给 cover_mode 就是"无封面"——
     // 打包层据此完全不碰 cover_path 参数（docs/gui-design.md 的「`gui/cover.py` 接口」一节：不给 build_epub 加新参数）。
     if (coverState.mode === "auto" && coverState.look) {
@@ -4166,13 +4982,22 @@
     stopPolling();
     // 打包可以从 ③ 也可以从 ④ 发起，取消之后就回发起的那一屏。
     var back = document.body.getAttribute("data-view") || "result";
-    busyEnter("build", meta.title || metaTitle(), back);
+    // 顺序（2026-11-29 开发者定）：点「付梓」→ 界面**不动**（还留在 ④ 页）→
+    // 撞车就弹窗 → 用户确认 → 这时才切到处理页。所以忙态必须等这次调用的回包：
+    // 后端撞了同名文件会**同步**回 `needs_confirm`（它一个字节都没写），这里直接
+    // 在 ④ 页上弹窗；只有拿到 job_id（真开始打包）才进忙态。
+    // 早先是先 busyEnter 再发请求，弹窗浮上来时背景已经是处理页了。
     a.build_epub(currentJob, meta).then(function (res) {
+      if (res && res.needs_confirm) {
+        openOverwrite(res.conflict);
+        return;
+      }
       if (!res || !res.job_id) {
         showError("没能开始打包", (res && res.error) || "后端没有给出任务号。",
           { step: 4, stepName: "确认书名与封面", back: { view: "meta", label: "回上一步" } });
         return;
       }
+      busyEnter("build", meta.title || metaTitle(), back);
       activeJobId = res.job_id;
       pollBuild(res.job_id);
     }).catch(function (err) {
@@ -4193,6 +5018,7 @@
         { step: 4, stepName: "确认书名与封面", back: { view: "meta", label: "回上一步" },
           detail: "job_poll 返回了空值。" }); return; }
       if (res.error) {
+        // 浮字**不收**：它说的是「原稿在回收站」，构建失败这句也成立。
         // 打包失败是最需要「退回去改改」的那种错：书名、封面、输出目录都在 ④ 页，
         // 一颗「换一个文件」会把这三样全扔了。
         showError(res.error_title || "打包失败", res.error, {
@@ -4203,7 +5029,25 @@
         });
         return;
       }
-      if (res.done) { stopPolling(); renderDone(res.payload); return; }
+      if (res.done) {
+        stopPolling();
+        // 两段式：撞了同名文件，后端**一个字节都没写**，只回一个确认请求。
+        // 弹窗问人；用户不确认就永远不会有第二次调用。
+        //
+        // 兜底（竞态）：正常撞车在 startBuild 的回包那一刻就弹完了，根本到不了
+        // 这里；能走到这一步只可能是「同步预检之后、worker 动手之前文件才冒
+        // 出来」。那时已经进了忙态 —— 先退回 ④ 页再弹，别让弹窗浮在处理页上。
+        if (res.payload && res.payload.needs_confirm) {
+          busyLeave();
+          setView("meta");
+          openOverwrite(res.payload.conflict);
+          return;
+        }
+        // 浮字也不收：它常驻在页底，只有撤销才收（定案稿四条之一）。
+        // ⑤ 页那行字正好当告知——「原稿进回收站了」。
+        renderDone(res.payload);
+        return;
+      }
       pollTimer = setTimeout(function () { pollBuild(jobId); }, 300);
     }).catch(function (err) {
       if (jobId !== activeJobId) { return; }
@@ -4231,6 +5075,367 @@
         { step: 1, stepName: "拖进一本书", detail: String(err) });
     });
   });
+
+  // ---------- 偏好（0.4.0）----------
+  // 五项读写全走 gui/prefs.py：这一层只显示与收集，规则不在界面上再判一遍。
+  // 写失败静默降级：内存值照常生效，只给角落一行小字，不弹错误页。
+  var prefState = {
+    // 与 gui/prefs.py 的 DEFAULTS 一致（single_file 自 2026-11-27 起默认开）。
+    // 这里只是 app_info 回来之前的占位，真实值随后端下发。
+    delete_source: false, outdir: "", format: "epub", fonts: true, single_file: true
+  };
+  var prefHintTimer = null;
+  var delArmed = false;
+
+  function prefHint(msg) {
+    var n = el("pf-hint");
+    if (!n) { return; }
+    window.clearTimeout(prefHintTimer);
+    if (!msg) { n.hidden = true; return; }
+    n.textContent = msg;
+    n.hidden = false;
+    prefHintTimer = window.setTimeout(function () { n.hidden = true; }, 3200);
+  }
+
+  // 两块印 ↔ 后端三档。至少点亮一块由调用方守：最后一块亮着的不动。
+  function prefTicks(fmt) {
+    return { epub: fmt !== "azw3", azw3: fmt === "azw3" || fmt === "epub+azw3" };
+  }
+
+  function setPrefChk(id, on) {
+    var b = el(id);
+    if (!b) { return; }
+    b.classList.toggle("on", !!on);
+    b.setAttribute("aria-checked", on ? "true" : "false");
+  }
+
+  // 长路径甲方案：先试全文，放不下就「头…尾」——头保留到能放下为止，
+  // 末两级固定。**不复用全站 shortDir()**（那条是 ④ 页的短法，定稿另算）。
+  function fitMiddle(node, full) {
+    // 量文字节点自己：它 overflow:hidden —— scrollWidth 是「内容要多宽」，
+    // clientWidth 是「盒子给多宽」，两者一分就能判。量父级不行：父级的
+    // scrollWidth 被 overflow 裁成和 clientWidth 一样，永远「放得下」。
+    var fits = function () { return node.scrollWidth <= node.clientWidth + 0.5; };
+    node.textContent = full;
+    if (fits()) { return; }
+    var segs = full.split("\\");
+    var tailN = Math.min(2, segs.length - 1);
+    var tail = segs.slice(segs.length - tailN).join("\\");
+    var lo = 1, hi = segs.length - tailN - 1, best = -1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      node.textContent = segs.slice(0, mid).join("\\") + "\\…\\" + tail;
+      if (fits()) { best = mid; lo = mid + 1; }
+      else { hi = mid - 1; }
+    }
+    if (best > 0) {
+      node.textContent = segs.slice(0, best).join("\\") + "\\…\\" + tail;
+      return;
+    }
+    node.textContent = "…\\" + segs[segs.length - 1];
+  }
+
+  function drawPrefOutdir() {
+    var v = el("pf-outdir-v");
+    if (!v) { return; }
+    var dir = String(prefState.outdir || "").trim();
+    v.classList.toggle("pf-pth", !!dir);
+    if (dir) { fitMiddle(v, dir); }
+    else { v.textContent = "与书稿放在一起"; }
+    // 叉的有无跟目录走；箭头在 .pf-pick 里，任何状态都不动它。
+    var clear = el("pf-outdir-clear");
+    if (clear) { clear.hidden = !dir; }
+  }
+
+  function drawPrefs() {
+    var t = prefTicks(prefState.format);
+    el("pf-fmt-epub").classList.toggle("on", t.epub);
+    el("pf-fmt-azw3").classList.toggle("on", t.azw3);
+    setPrefChk("pf-fonts", prefState.fonts);
+    setPrefChk("pf-single", prefState.single_file);
+    // 危险项的长按状态也跟着数据走：重开程序时偏好里是 true，就不该再要求长按。
+    delArmed = !!prefState.delete_source;
+    el("pf-del").classList.toggle("armed", delArmed);
+    el("pf-danger").classList.toggle("show-note", delArmed);
+    drawPrefOutdir();
+  }
+
+  // 先吃进内存（写失败也生效），再写盘；写失败只闪一句。
+  function prefPatch(patch) {
+    Object.keys(patch).forEach(function (k) { prefState[k] = patch[k]; });
+    drawPrefs();
+    var a = api();
+    if (!a || !a.prefs_save) { return; }
+    a.prefs_save(patch).then(function (res) {
+      if (res && res.prefs) {
+        prefState = res.prefs;
+        drawPrefs();
+      }
+      if (!res || !res.ok) {
+        prefHint("偏好没能存下来，这次的改动只在本次运行有效");
+      } else {
+        prefHint("");
+      }
+    }).catch(function () {
+      prefHint("偏好没能存下来，这次的改动只在本次运行有效");
+    });
+  }
+
+  function openPrefs() {
+    // 甲「盖印」：先压深到 .80（120ms），压到底才换页；换页后印回弹。
+    var seal = el("btn-prefs");
+    if (seal) { seal.classList.add("pressing"); }
+    window.setTimeout(function () {
+      if (seal) { seal.classList.remove("pressing"); }
+      setView("prefs");
+      // 必须在视图**可见之后**再画：display:none 里 clientWidth 是 0，
+      // fitMiddle 会把任何长路径都判成"放得下"（实测踩过）。
+      drawPrefs();
+    }, 120);
+    // 每次进来重读一遍：别的程序改过偏好文件时不会显示旧值。
+    var a = api();
+    if (a && a.prefs_load) {
+      a.prefs_load().then(function (res) {
+        if (res && res.prefs) {
+          prefState = res.prefs;
+          if (document.body.getAttribute("data-view") === "prefs") { drawPrefs(); }
+        }
+      }).catch(function () {});
+    }
+  }
+
+  function closePrefs() { setView("drop"); }
+
+  (function () {
+    el("btn-prefs").addEventListener("click", openPrefs);
+    var back = el("pf-back");
+    if (back) { back.addEventListener("click", closePrefs); }
+
+    // 输出格式：至少点亮一块 —— 点最后一块亮着的不动。
+    [["pf-fmt-epub", "epub"], ["pf-fmt-azw3", "azw3"]].forEach(function (pair) {
+      var btn = el(pair[0]);
+      if (!btn) { return; }
+      btn.addEventListener("click", function () {
+        var t = prefTicks(prefState.format);
+        var onNow = pair[1] === "epub" ? t.epub : t.azw3;
+        var other = pair[1] === "epub" ? t.azw3 : t.epub;
+        // toggle：点亮的关掉、点灭的点亮。**只剩一块亮着时，点它自己不动**
+        // （不灭、也不跳到另一块）—— 设计稿口径，开发者 2026-11-28 裁定。
+        var next = !onNow;
+        if (!next && !other) { return; }
+        t[pair[1]] = next;
+        prefPatch({ format: t.epub && t.azw3 ? "epub+azw3" : (t.azw3 ? "azw3" : "epub") });
+      });
+    });
+
+    var fonts = el("pf-fonts");
+    if (fonts) {
+      fonts.addEventListener("click", function () {
+        prefPatch({ fonts: !prefState.fonts });
+      });
+    }
+    var single = el("pf-single");
+    if (single) {
+      single.addEventListener("click", function () {
+        prefPatch({ single_file: !prefState.single_file });
+      });
+    }
+    var outdir = el("pf-outdir");
+    if (outdir) {
+      outdir.addEventListener("click", function () {
+        var a = api();
+        if (!a || !a.pick_dir) { return; }
+        a.pick_dir(prefState.outdir || "").then(function (res) {
+          if (!res || !res.path) { return; }
+          prefPatch({ outdir: res.path });
+        }).catch(function () {});
+      });
+    }
+    // 清空 = 把偏好里的 outdir 置空（回到「与书稿放在一起」），不是写一个空串目录。
+    var clear = el("pf-outdir-clear");
+    if (clear) {
+      clear.addEventListener("click", function () {
+        prefPatch({ outdir: "" });
+      });
+    }
+
+    // 删去原稿：按住 1000ms 灌色，灌满那一下才算勾上；再点一下撤销。
+    // 浮字在灌满后常驻（不随松手消失），撤销才收起。
+    var del = el("pf-del");
+    var danger = el("pf-danger");
+    if (!del || !danger) { return; }
+    var timer = null, swallow = false;
+
+    function stopHold() {
+      window.clearTimeout(timer);
+      timer = null;
+      del.classList.remove("filling");
+      del.classList.add("retract");
+      window.setTimeout(function () { del.classList.remove("retract"); }, 220);
+      if (!delArmed) { danger.classList.remove("show-note"); }
+    }
+
+    del.addEventListener("pointerdown", function (e) {
+      if (delArmed) { return; }            // 已勾上：点一下走 click 撤销
+      e.preventDefault();
+      try { del.setPointerCapture(e.pointerId); } catch (err) {}
+      del.classList.remove("retract");
+      danger.classList.add("show-note");
+      del.classList.add("filling");
+      timer = window.setTimeout(function () {
+        timer = null;
+        del.classList.remove("filling");
+        delArmed = true;
+        del.classList.add("armed");
+        danger.classList.add("show-note");
+        swallow = true;
+        prefPatch({ delete_source: true });
+      }, 1000);
+    });
+    del.addEventListener("pointerup", function () {
+      if (timer) { stopHold(); }
+      if (swallow) { window.setTimeout(function () { swallow = false; }, 260); }
+    });
+    del.addEventListener("pointercancel", function () {
+      if (timer) { stopHold(); }
+      if (swallow) { window.setTimeout(function () { swallow = false; }, 260); }
+    });
+    del.addEventListener("pointerleave", function () { if (timer) { stopHold(); } });
+    del.addEventListener("click", function () {
+      if (swallow) { swallow = false; return; }
+      if (!delArmed) { return; }
+      delArmed = false;
+      del.classList.remove("armed", "filling");
+      danger.classList.remove("show-note");
+      prefPatch({ delete_source: false });
+    });
+  })();
+
+  // ---------- 同名覆盖弹窗（第二批）----------
+  // 后端两段式：build 撞车时只回 needs_confirm + conflict，一个字节都不写；
+  // 这里弹窗问人，按住 1000ms 确认后才带 confirm_overwrite 发起第二次调用。
+  // 「换个位置」/ Esc / 点遮罩 = 什么都不做（第一趟本来就没写东西）。
+  var ovlConflict = null;
+  var ovlArmed = false;
+  var ovlTimer = null;
+  var ovlSwallow = false;
+
+  // 两套文案：kind 由后端判，界面只按它挑字。
+  var OVL_COPY = {
+    source: { line: "文件覆盖，当心！", hold: "删去原稿", toast: "原稿送进回收站，能捡回来" },
+    product: { line: "发现同名文件，要覆盖吗？", hold: "覆盖旧的", toast: "旧书送进回收站，能捡回来" }
+  };
+
+  function ovlIsOpen() {
+    var s = el("ovl");
+    return !!(s && s.classList.contains("is-open"));
+  }
+
+  function ovlShowToast(on) {
+    var t = el("ovl-toast");
+    if (t) { t.classList.toggle("is-shown", !!on); }
+  }
+
+  function ovlSetArmed(on) {
+    ovlArmed = !!on;
+    var h = el("ovl-hold");
+    if (h) { h.classList.toggle("armed", ovlArmed); }
+  }
+
+  function ovlStopHold() {
+    window.clearTimeout(ovlTimer);
+    ovlTimer = null;
+    var h = el("ovl-hold");
+    if (!h) { return; }
+    h.classList.remove("filling");
+    h.classList.add("retract");
+    window.setTimeout(function () { h.classList.remove("retract"); }, 220);
+  }
+
+  function openOverwrite(conflict) {
+    var c = conflict || {};
+    var kind = c.kind === "source" ? "source" : "product";
+    var copy = OVL_COPY[kind];
+    ovlConflict = { kind: kind, name: c.name || "", path: c.path || "" };
+    el("ovl-line").textContent = copy.line;
+    el("ovl-hold-label").textContent = copy.hold;
+    el("ovl-toast").textContent = copy.toast;
+    ovlSetArmed(false);
+    ovlShowToast(false);
+    var h = el("ovl-hold");
+    if (h) { h.classList.remove("filling", "retract"); }
+    el("ovl").classList.add("is-open");
+    // 键盘用户先看到安全出口
+    var ok = el("ovl-ok");
+    if (ok) { ok.focus(); }
+  }
+
+  function closeOverwrite() {
+    var s = el("ovl");
+    if (s) { s.classList.remove("is-open"); }
+    ovlStopHold();
+    // 浮字**不归关窗管**：它常驻，只有撤销才收（稿上四条实测之一）。
+  }
+
+  // 关窗 + 收浮字：只在「换个位置」/ Esc / 点遮罩 / 构建结束时用。
+  function ovlReset() {
+    closeOverwrite();
+    ovlSetArmed(false);
+    ovlShowToast(false);
+    ovlConflict = null;
+  }
+
+  (function () {
+    var hold = el("ovl-hold");
+    var scrim = el("ovl");
+    var ok = el("ovl-ok");
+    if (!hold || !scrim) { return; }
+
+    // 左那颗：按住 1000ms 才生效。未满松手 200ms 收回，一个字都不出。
+    hold.addEventListener("pointerdown", function (e) {
+      if (ovlArmed) { return; }        // 已勾：点一下走 click 撤销
+      e.preventDefault();
+      try { hold.setPointerCapture(e.pointerId); } catch (err) {}
+      hold.classList.remove("retract");
+      hold.classList.add("filling");
+      ovlTimer = window.setTimeout(function () {
+        ovlTimer = null;
+        hold.classList.remove("filling");
+        ovlSetArmed(true);
+        ovlSwallow = true;
+        ovlShowToast(true);            // 灌满那一下才浮出，之后常驻
+        // 确认：关窗、**保留浮字**，带标记重新发起
+        closeOverwrite();
+        startBuild({ confirm_overwrite: true });
+      }, 1000);
+    });
+    function release() {
+      if (ovlTimer) { ovlStopHold(); }
+      if (ovlSwallow) { window.setTimeout(function () { ovlSwallow = false; }, 260); }
+    }
+    hold.addEventListener("pointerup", release);
+    hold.addEventListener("pointercancel", release);
+    hold.addEventListener("pointerleave", function () { if (ovlTimer) { ovlStopHold(); } });
+    hold.addEventListener("click", function () {
+      if (ovlSwallow) { ovlSwallow = false; return; }
+      if (!ovlArmed) { return; }
+      ovlSetArmed(false);
+      ovlShowToast(false);             // 撤销 = 唯一能让浮字收起的动作
+    });
+
+    // 右那颗：点一下关窗。不换屏、不重试（第一趟本来就没写东西）。
+    if (ok) {
+      ok.addEventListener("click", function () {
+        ovlReset();
+        if (document.body.getAttribute("data-view") !== "meta") { setView("meta"); }
+      });
+    }
+
+    // 点遮罩＝关；点弹窗本体不穿透
+    scrim.addEventListener("mousedown", function (e) {
+      if (e.target === scrim) { ovlReset(); }
+    });
+  })();
 
   // ---------- 关于 ----------
   // 2026-11-14 落地 v2 后这一屏多了页脚（两条外链 + 「请喝杯茶」），
@@ -4296,8 +5501,14 @@
   el("view-about").addEventListener("click", closeAbout);
 
   window.addEventListener("keydown", function (e) {
-    if (document.body.getAttribute("data-view") !== "about") { return; }
-    if (e.key === "Escape" || e.keyCode === 27) { closeAbout(); }
+    if (e.key !== "Escape" && e.keyCode !== 27) { return; }
+    // 覆盖弹窗盖在任何一屏之上：先关它（第一趟什么都没写，关掉＝不覆盖）。
+    if (ovlIsOpen()) { ovlReset(); return; }
+    var view = document.body.getAttribute("data-view");
+    // 只有「浮层式」的两屏吃 Esc：关于页与偏好页。别的页 Esc 不该乱跳。
+    if (view !== "about" && view !== "prefs") { return; }
+    if (view === "prefs") { closePrefs(); return; }
+    closeAbout();
   });
 
   // 「换一个文件」/「回上一步」。前者清会话（这次不要了），后者只是退一屏
@@ -4371,11 +5582,37 @@
     if (currentPayload) { render(currentPayload); }
   });
 
-  // 「内嵌字体」用户一旦自己动过勾，就以他的为准 —— renderMeta 里那个默认值
-  // 只在他没动过的时候写（见 fontsTouched 的声明处）。
+  // 「内嵌字体」用户一旦自己动过勾，就以他的为准（送 true/false）；没动过送
+  // null，让后端按偏好页。renderMeta 里的初值也只在他没动过的时候写。
   el("m-fonts").addEventListener("change", function () {
     fontsTouched = true;
   });
+
+  // AZW3 那个勾「已勾但不可取消」时，吃掉点击：不改状态、不发请求、不给提示。
+  // 三处都要拦，缺一处就能被绕过去：
+  //   · input 的 click/keydown —— 直接点那个小方块、或键盘敲空格；
+  //   · label 的 click —— 点说明文字，label 会把点击转给关联的 input；
+  //   · change 兜底把值摆回去 —— 万一有别的路径改了它。
+  // 全部只在 locked 时生效；能力缺失走 disabled，浏览器自己就不让点。
+  (function () {
+    var box = el("m-azw3");
+    var row = el("m-azw3-row");
+    if (!box) { return; }
+    function lockedNow() { return azw3Tick.locked && !box.disabled; }
+    function swallow(ev) {
+      if (!lockedNow()) { return; }
+      ev.preventDefault();
+      ev.stopPropagation();
+      box.checked = !!azw3Tick.checked;
+      return false;
+    }
+    box.addEventListener("click", swallow, true);
+    box.addEventListener("keydown", swallow, true);
+    box.addEventListener("change", function () {
+      if (lockedNow()) { box.checked = !!azw3Tick.checked; }
+    });
+    if (row) { row.addEventListener("click", swallow, true); }
+  })();
 
   el("btn-build").addEventListener("click", function () {
     startBuild();
@@ -4454,8 +5691,11 @@
   window.addEventListener("resize", function () {
     if (document.body.getAttribute("data-view") === "meta") { fitTitle(); }
   });
-  // 手填输出目录时，收起的 summary 也要跟着变。
-  el("m-outdir").addEventListener("input", syncMoreNote);
+  // 手填输出目录时，收起的 summary 与清空叉都跟着变。
+  el("m-outdir").addEventListener("input", function () {
+    syncOutdirClear();
+    syncMoreNote();
+  });
 
   // ---------- 右键菜单：只给书名 / 作者 / 输出目录三个框 ----------
   //
@@ -4563,6 +5803,7 @@
     a.pick_dir(el("m-outdir").value.trim()).then(function (res) {
       if (res && res.path) {
         el("m-outdir").value = res.path;
+        syncOutdirClear();
         syncMoreNote();
       }
     }).catch(function (err) {
@@ -4570,6 +5811,13 @@
         { step: 4, stepName: "确认书名与封面",
           detail: String(err), back: { view: "meta", label: "回上一步" } });
     });
+  });
+
+  // 清空叉：只清这一本的单本覆盖，退回「跟随偏好」；不写偏好文件。
+  el("m-outdir-clear").addEventListener("click", function () {
+    el("m-outdir").value = "";
+    syncOutdirClear();
+    syncMoreNote();
   });
 
   el("btn-done-open").addEventListener("click", function () {
@@ -4940,12 +6188,22 @@
           var v = el("ab-ver");
           if (v) { v.textContent = info.version; }
         }
-        // 没装 Calibre 就把 AZW3 那个选项置灰并说明原因 —— 让人勾了再失败，
-        // 比一开始就说清楚差得多。
-        if (info && info.azw3 === false) {
-          el("m-azw3").disabled = true;
-          el("m-azw3-label").textContent =
-            "同时导出 AZW3（这台机器没装 Calibre，EPUB 不受影响）";
+        // AZW3 是内置能力（自研 KF8），不再有「本机没装 Calibre」那条置灰分支。
+        // ④ 页那个勾的初值：偏好是「只出 AZW3 / EPUB+AZW3」时该勾上，
+        // 「EPUB」档不勾。规则在 gui/prefs.py 的 azw3_checkbox() 一处实现，
+        // 界面只接值 —— 早先写死 false，偏好选「两个都要」的用户拿不到 AZW3。
+        // 拿不到这个键（老后端）就保持默认 {false,false}，行为与 0.4.0 之前一致。
+        if (info && info.azw3_tick) {
+          azw3Tick = {
+            checked: !!info.azw3_tick.checked,
+            locked: !!info.azw3_tick.locked
+          };
+        }
+        applyAzw3Tick();
+        // 偏好页五项：启动时一次拿全，打开偏好页时再刷一次（别人改过文件也不会显示旧值）。
+        if (info && info.prefs) {
+          prefState = info.prefs;
+          drawPrefs();
         }
       }).catch(function () { /* 版本号拿不到就不显示，不值得为此报错 */ });
     }

@@ -40,12 +40,16 @@ exe 一闪就退；一次是只拖了 exe 出来、缺 `_internal`。它们跟�
 2. 把 `dist/huoban/` 打成 zip，**保留 `huoban/` 这一层目录**，文件名
    `huoban-<版本号或提交>-win64.zip`，放 `dist/`。
 3. 生成 `.sha256`（与 zip 同名 + `.sha256`）。
-4. 在 `CHANGELOG.md` 对应版本条目末尾补一行「桌面试用包随本次一起重新构建」。
+4. 在 `CHANGELOG.md` 对应版本条目末尾补一句：**本节试用包是哪个文件、随本版构建**，
+   例如「桌面试用包为 `huoban-<版本号>-win64.zip`，随本版一起构建。」
+   **必须写出包名** —— 只写「试用包随本版构建」看不出是哪个文件，
+   读者没法拿它去对 `dist/` 里的压缩包。
 
 **可用性自查**（发出去之前跑一遍）：
 
-- `dist/huoban/_internal/fonts/` 里应当有 2 个 `.otf` **和 3 个许可证 `.txt`**
-  （`OFL-NotoSerifCJK.txt` / `OFL-HanaMinB.txt` / `Hanazono-Font-License.txt`）。
+- `dist/huoban/_internal/fonts/` 里应当有 **2 个 `.otf` + 1 个 `.ttf`**，以及 **4 份许可证
+  `.txt`**（`OFL-NotoSerifCJK.txt` / `OFL-HanaMinB.txt` / `Hanazono-Font-License.txt` /
+  `OFL-LXGWWenKai.txt`）。
   缺了就是 `build/gui.spec` 的许可证收集段出了问题 —— SIL OFL 1.1 要求分发字体副本时附带许可证。
 - zip 文件名里的版本号与 `huoban/__init__.py` 的 `__version__` **两方一致**。
 - 包内与 `dist/` 根下都没有任何说明文件（2026-11-17 新口径）。
@@ -89,6 +93,6 @@ exe 一闪就退；一次是只拖了 exe 出来、缺 `_internal`。它们跟�
 ## 发给别人时还要注意
 
 - 不同版本的「已知限制」会变。当前这些属于**设计**不是 bug：AZW3 每次字节不同
-  （Calibre 写时间戳）、整本糊成一行的 txt 切不出章节（归 M4）、一次只接一个文件、
+  （文件里带生成时刻的时间戳，不是内容有差异）、整本糊成一行的 txt 切不出章节（归 M4）、一次只接一个文件、
   EPUB 导入是重排不是转换、封面按书名确定性轮转。用户问到别当 bug，也别按旧的说明文本答复。
 - 旧 zip 不必删：`dist/` 里按版本留档，各自的产物原样保留，便于对照复现。

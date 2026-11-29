@@ -29,6 +29,17 @@ const ALLOW_SCROLL = args.includes("--allow-scroll");
 const sizeArg = args.find(a => a.startsWith("--sizes="));
 const urls = args.filter(a => !a.startsWith("--"));
 
+// 没有页面地址就直接报错退出，**不许打印"全过"**（2026-11-23 开发者定）。
+// 之前不带地址时 urls 是空数组，下面那个 for 一次都不跑，total 停在 0、bad 停在 0，
+// 于是打印"✓ 0 个尺寸全过"、退出码 0 —— 什么都没测却报通过，是最坏的一种假绿。
+// 这支脚本的价值全在"量出来"，量不到就必须失败，不能沉默。
+if (!urls.length) {
+  console.error("✗ 没有页面地址：这支脚本至少要一个 URL，否则什么都测不到。");
+  console.error("  用法: node tools/ui_resize_check.js <url> [url2 ...] [--allow-scroll] [--sizes=WxH,...]");
+  console.error("  例:   node tools/ui_resize_check.js file:///G:/wish_project/txt2epub/gui/ui.html");
+  process.exit(2);
+}
+
 // 八个"最容易坏"的尺寸：两档最小、断点两侧、三种常规窗口、一个超宽。
 const SIZES = sizeArg
   ? sizeArg.slice(8).split(",").map(s => s.split("x").map(Number))
@@ -147,9 +158,23 @@ const child = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-sandbox",
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
       await sleep(180);
       const r = await send("Runtime.evaluate", { expression: CHECK + "(" + JSON.stringify(LANDMARKS) + "," + ALLOW_SCROLL + ")", returnByValue: true });
+      if (!r || !r.result || typeof r.result.value !== "string") {
+        // 求值本身失败（页面没加载完 / 已被导航走）：同样算这一档没测到，不许放过。
+        bad++; total++;
+        console.log("  FAIL " + w + "×" + h + "  这一档什么都没测到（页面求值失败）");
+        continue;
+      }
       const o = JSON.parse(r.result.value);
       total++;
-      if (o.problems.length) {
+      // 一个地标都没量到 = 这一档实际上什么都没查（页面打不开、地址写错、
+      // 连不上时，选择器全都匹配不到，problems 自然是空的）。以前这种档会被
+      // 判成 ok，于是"地址连不上"也叫"8 个尺寸全过"（2026-11-23 开发者定：
+      // 测到 0 个元素必须判失败）。基线：正常页面每档至少 2 个地标。
+      if (!o.landmarks) {
+        bad++;
+        const why = o.problems.length ? "  " + o.problems.join(" / ") : "";
+        console.log("  FAIL " + w + "×" + h + "  这一档什么都没测到（0 个地标：页面可能没打开、地址不对或连不上）" + why);
+      } else if (o.problems.length) {
         bad++;
         console.log("  FAIL " + w + "×" + h + "  " + o.problems.join(" / "));
       } else {

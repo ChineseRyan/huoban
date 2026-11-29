@@ -430,6 +430,45 @@ def case_fonts_true_without_fonts_degrades() -> None:
         fonts_mod.available_fonts = saved  # type: ignore[assignment]
 
 
+def case_kai_role_is_available():
+    """楷体是第四种角色（霞鹜文楷，OFL 1.1）；白名单必须放行 LXGW。
+
+    2026-11-28 开发者定要加内嵌楷体。白名单不加 `lxgw`/`wenkai` 的话，
+    `_allow_embed` 会把它当商业字体拒掉（文件名里也没有 noto/hanamin）。
+    """
+    assert getattr(fonts_mod, "KAI_ROLE", None) == "kai", "没有 KAI_ROLE"
+    assert getattr(fonts_mod, "KAI_FAMILY", None) == "huoban-kai", "没有 KAI_FAMILY"
+    candidates = getattr(fonts_mod, "_CANDIDATES", {})
+    assert "kai" in candidates, f"候选里没有 kai：{sorted(candidates)}"
+    names = " ".join(candidates["kai"]).lower()
+    assert "lxgwwenkai" in names, names
+    markers = " ".join(getattr(fonts_mod, "_OFL_MARKERS", ()))
+    assert "lxgw" in markers and "wenkai" in markers, markers
+    # 本机 fonts/ 里已经有 LXGW 时，探测必须给出 kai
+    font_dir = ROOT / "fonts"
+    if font_dir.is_dir() and any(font_dir.glob("LXGWWenKai*")):
+        pool = fonts_mod.available_fonts()
+        assert "kai" in pool, f"LXGW 在 fonts/ 里却没探测到 kai：{pool}"
+
+
+def case_kai_family_comes_first_in_css():
+    """所有楷体回退链都必须以 `huoban-kai` 开头（内嵌优先于系统楷体）。
+
+    做法与正文/标题一致：内嵌 family 排第一、系统回退链在后；反过来的话
+    装了系统楷体的设备会用系统那份，「所有设备一样」就落空了。
+    """
+    src = (ROOT / "huoban" / "epub.py").read_text(encoding="utf-8")
+    hits = 0
+    for m in re.finditer(r"font-family:\s*([^;]+);", src):
+        decl = m.group(1)
+        if '"Kaiti SC"' not in decl:
+            continue
+        hits += 1
+        assert "__FONTS_KAI__" in decl, f"这条楷体链没挂占位符：{decl}"
+        assert decl.index("__FONTS_KAI__") < decl.index('"Kaiti SC"'), decl
+    assert hits > 0, "epub.py 里找不到楷体回退链（用例失去判断力）"
+
+
 def main() -> int:
     cases = [
         case_plan_fonts_two_roles,
@@ -447,6 +486,8 @@ def main() -> int:
         case_build_fonts_deterministic,
         case_all_xml_wellformed_with_fonts,
         case_fonts_true_without_fonts_degrades,
+        case_kai_role_is_available,
+        case_kai_family_comes_first_in_css,
     ]
     failed = 0
     for c in cases:

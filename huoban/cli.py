@@ -10,8 +10,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .azw3 import ENV_VAR as AZW3_ENV_VAR
-from .azw3 import Azw3Error, Azw3Unavailable
+from .azw3 import Azw3Error
 from .azw3 import convert as convert_azw3
 from .clean import CleanResult, clean_file
 from .cleanreport import render_clean_markdown
@@ -495,7 +494,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help=(
             "顺带导出 AZW3（Kindle 用），产物放在 EPUB 旁边、同名换后缀。"
-            "需要本机装了 Calibre 的 ebook-convert（可选依赖）。"
+            "走本项目自研的 KF8 写入器，不依赖 Calibre。"
             "注意 AZW3 不是逐字节可复现的，要回归比对请比 EPUB"
         ),
     )
@@ -637,12 +636,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.azw3:
             azw3_out = outpath.with_suffix(".azw3")
             try:
-                azw3_result = convert_azw3(
-                    outpath,
-                    azw3_out,
-                    pubdate=_resolve_modified(args.modified, src),
-                )
-            except (Azw3Unavailable, Azw3Error) as exc:
+                azw3_result = convert_azw3(outpath, azw3_out)
+            except Azw3Error as exc:
                 names = (src.name, outpath.name, azw3_out.name)
                 azw3_error = _mask_error(exc, names, args.redact)
         if args.json:
@@ -714,8 +709,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"AZW3 没转成：{azw3_error}")
                     print(
                         "  EPUB 已经生成好了，不影响阅读；"
-                        "要 AZW3 就装一个 Calibre（或在环境变量 "
-                        f"{AZW3_ENV_VAR} 里指到 ebook-convert.exe）再跑一次"
+                        "AZW3 这次没出来，可以再跑一次试试"
                     )
         # AZW3 失败时用返回码表态：用户明确要了它，没给到就不能装作成功。
         return 2 if (args.azw3 and azw3_result is None) else 0

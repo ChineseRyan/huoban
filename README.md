@@ -4,7 +4,7 @@
 
 把脏乱的中文 TXT 小说排成能读的 EPUB：广告行、重复水印、乱掉的编码、断成一句一行的段落，甚至整本糊成一行的文本——先按规则拣干净，再把每一处改动摆给你看，**删了哪一行、合并了哪一段、为什么这么判**，都能逐条复核，勾一下就是「这行别删」。
 
-即将正式支持 AZW3 输入/输出。
+即将支持 Android。
 
 ## 从源码运行
 
@@ -33,8 +33,9 @@
 ### 可选依赖
 
 - `fontTools` 把中文字体子集化内嵌进 EPUB，不装就只写系统字体回退链（包小得多，但正文走阅读器默认宋体）。
-- Calibre 的 `ebook-convert`，用于导出 AZW3。
 - `Pillow`，给桌面版画封面用——命令行完全不需要它，桌面版缺了则画不出封面。
+
+（AZW3 导出不依赖任何外部程序：走自研的 KF8 写入器，装没装 Calibre 都能导。）
 
 ## 应用界面
 
@@ -62,7 +63,7 @@
 ## 许可证
 
 - 项目本体：[MIT](LICENSE)。
-- `fonts/` 下两份中文字库——思源宋体按 [OFL 1.1](docs/licenses/OFL-NotoSerifCJK.txt)，花园明朝 B 按 [OFL 1.1](docs/licenses/OFL-HanaMinB.txt) 与 [Hanazono Font License](docs/licenses/Hanazono-Font-License.txt) 双许可——仓库不提供，发行包中包含，许可证原文一并打在 `_internal/fonts/` 下。它们**不是** MIT。
+- `fonts/` 下三份中文字库——思源宋体（正文）按 [OFL 1.1](docs/licenses/OFL-NotoSerifCJK.txt)，霞鹜文楷（楷体）按 [OFL 1.1](docs/licenses/OFL-LXGWWenKai.txt)，花园明朝 B（扩展 B 区补字）按 [OFL 1.1](docs/licenses/OFL-HanaMinB.txt) 与 [Hanazono Font License](docs/licenses/Hanazono-Font-License.txt) 双许可——仓库不提供，发行包中包含，许可证原文一并打在 `_internal/fonts/` 下。它们**不是** MIT。
 
 ## 致谢
 

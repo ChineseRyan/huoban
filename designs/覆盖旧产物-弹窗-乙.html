@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活板 · 拒绝写入 · 弹窗 甲　紧凑小窗</title>
+<style>
+:root{
+  /* 印的形状：gui/assets/pref_seal_mask_96.png（96×96，只含 alpha）原样内嵌。
+     file:// 下 CSS 蒙版写相对路径会被当跨源挡掉（实测），所以内嵌 —— 与关于页 .ab-mark 同一套做法。 */
+  --seal-mask:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAZrklEQVR4nM1de5ClV1HvM6/dndnd7G4ekPcSiFGTEBICGEAjoghSwQIEBAlaCKlIomIZJUiIRQmKVYDlH6gEEx+AvAIoJqJSqIGASCSpvIAixLzIQnY3+5yd99y2+ubXN7/bc875vjszm9mu+ure+93vvLr79Onu06e/JGsAqprwNdGn1op0H0pJW9abhabyawHVDq8GAClDfCul1FmFupSJ16bOXF+6FYSyqjpUYApdbWKuCgEC5/H3oZTSQqHMRhE5TkSOEpFhETEkLOC71TEnIrMiMi8iB0VkT4sZMCoiEyKyTkQOoA5tIhIRRvFcI3JVdXilDLUiAnCnmzqgqs8VkWeLyPEicrKInCQiTxaRbSKygbhtEXU6MuZxb1JEfgCkPiAid4vIV4DsnxKRp4jIKSCmXWMishcE8H5aXTtF5EERmRGRe0TkmyDs/aG/20XkNBHZjVvrUMdDInLI+sFEyszMVkQcmABoqHullBYDNwxj4IZY48StIvJMEblIRH4a93pFgNhFcD6Lk9ynDW4k9HcPEGNEENTjdSmeZ6Q4k/g9a3u/iDwiIv8qIp8TEWOU54jI+ZidMyjr3G5EnUK5r4vIf4vInSmlb2dw1S3DeFoRAazCgPQTReQXRORCEXkqOmli5WggZgMIYjBNCHCRMDRAHxiBicrbPR5grJO50AnEdfr99fg+hrIzEIdxLRjGPX/O2t4HAl6PWfZDEflOSukQM21JSjQOnitQVeOqc0XkVSLyShHZjg4tUkdd5jtyvNMlTSc19SEzQ/he07h8RjgBnIDeRwcXe/691g+vUzC+DXTPiGci7WYR+UxK6d+7BVSHckQYZAa8WETeJSLnYXovYpH0enhgbetODc8xkkvI7y2yDfUYdwqJk9iPtn3iOpm4XtZniBPx0yJyZUrp/6IUiQ1LQRUz2f0HIvIOVDpLg27qKD/DXNN2kIMCtxHv28xkbSeuMw6D9IuJwOWdKAqxbDPiRSmle+JMaCOC3g3kT4J7fDHk6cgd4mnmA87J5HQYiFAjQOxXhOX0x9saQ/2u9rIIs5m3CSLptSml75tYdy0pVTjfVMQ/w0I7CsS7jh4HrLSYxToX0YkoVzsZZJSQMIhIyAFrR7k60wqIYBJhF8Z+Au4dCqJuATPhqyLycy5FjAg5AoyY8aSqhvy3UmVOmEiABXCAPfM9EflPEbkX5U4XkV+GSjcVOrWuMihGGKuXOfA+5RZqXmxz6m6sI5bLPcuMZYvvJ0XkjbA/TIV9J9bJ6TDeORDh8pTSB3096Kvc5ZOqvl5ErsksrpGLF0B5M1iMYB9MKe0PdT4dnTwdnXJD699E5DZwzamkMZlBtRmzbhSEGpc6sIqZ6PsiEZK/R6THcfZZ8wUidNC/u0wV93GrqvX3ShG5GjOfmWAITPqTKaU9XVGUQf6bReRDKMyLVSSADcga+3vTjmyVRz0spkzWzavqmZgZ4/jPXAtnpZTc0mSCbSB3wnpw1vGQo+OwpE/B7zEYfMcBGd7uJrJFRkj9ZKNqSdOEKJ5tbizGtcxnp/XpdhH59ZTSNwmPnxCR19BMUJoFv4lZMNKt0BcFVd0GM38bcSSDc4lzvnHxS1C2q5pGE5xE2hUi8qewIifQuRvITeD+moGdXKo6AQK4hrMR/TsaxFDMqnX4fBI+N6HcMSjjRHZFI8Ftsp7cIlHldSKYRX1JSunzYEJzZdyKNl31tDqsr9enlF6D9ba38Nrnlaq6qKoHVXWWrjn6PqWqRuHbVHWrEY8cUznkJFzbVPUe1G1t/AO3nXl+iK5hXCO4hv2/QYnVQEird1xVN6vqUaq6RVXPU9X3qOp+4zJVPaSq0+GaJBxdQPV9BmUmgTcb+4yq3oGZ/rgnU1WPVdUdqGQ6EICvGXTiuezzcCQVBuYE/piqLqAj37FBch9WgDgnWiTecOFyIvrVSEgQ4jYiwgwux8kkGPMWVd2EflyG5w+gzCSufap6ltVrDTvSfhaONF44IixgSn00pfQ1iB1f8J6J8jmEdhEjIjfh9zzk+tP8/+Ugvle5qXP9VwfXYuFaCL87BUI6MU2Mmjh5oYjcARxEY24U6uX5cD4a/A88uO636jaDde206P94ccU6dHB5/RFHMuS/NfprkLnZ8pDtO0kbWS8iW1aDAKsFGUI6MW3WjprmIiJXVOwFx6UZXPZ9NxQOZ3JeP7b6honJY1tELiB/fF+/8NkB5e+A+ijo2BbovhdCG+EyEZhzZkAQ7vgRC9DmTHf/ooh8KSyukUEvUtXTYfvE2SJMgBH6sYVW+Ry4KnejuVpVdQxq1bkQP+Yrf7iEUMwY39hYB9XtHl5DfKyZtotbg033MUPTKm0lej2fgEWb+9+t3j+ED2gr2T8MZzABtqGQI7nUuHX+7iDjX43yB8k7GqE7nVXVOp3Q7t6Uks2Cww6Z3SvW53OeXIfuWsK/8fl1cLfJ/UjQYRDhIvjPbEb0ti9jA06ATZDJM5mOxEKH8IyJLqv4TDI0DsYybnKrqnXo5eAGK/98Vf0C9GebEXtwzWDhWsQMc7f3HgxmBr/d8eWbI5OwMQ6RMTULMek7akYML1caXw38WdsW3YGNKN/2ZOigPcNrt1n6dLF1gAlwDJnwJZXMZ8cppDWcAE0mwSHVZ9mC20w1m8Bewnpwjs+Cn2/RrsMCLt/K9MXcnYRzQP4UWa+mTjsHdplEVXeCUcbw3E6Iz4OEKKvTyn08pfSgG6ouziCC78fYo3z3700bUccwAY6nwiUR5IP8XTRuOz2/CqvSEDNFHeztLIH7XyoizyCXtsPBTOdKXso4uGhzGHEngsuAx7MQ9oo13MuN/XWqapv+B2hcvgNoM1cq/WcNk59LOQLwhnkJvGHzw3wUUQVngOs20o5TrjNnF1Tc0YqHMtYRB5JzqkWvZw4Bc/Tbr1zf7PuPiMiJ5miDGOP6pjNtxH7HsXFbE0yArkXaAoZBhAm4XqfIcNsZCMWd20b/RYQOZaZp037vcvz2ubpzCPJPN55KbhYTW03QizXK9PeHTICab75UqcvyNh0qxQ2lCvdxp9mNvFL/T83Xz+06AWLfvUxbDS43EwwODSqCYqVOCI6zKUGOo4fC/zkjMHodfcFeqeGWc7NHRlDgZazQp5GW7ZRgI1cSG2kDkXtqBMiGJwJ8ERxkFq42LAR9XTIxqNJyvHHmlmCICbAceRrltmk4JahtgoxCx79ORL5GGxg8wxIQ5Jsu/skbLdzWKCHIrW/uN/fnR0Xk9XCjzFZcMRHGKkpCSfVk2Nl2GnFHUmVze77S4WiQsLGyH5s6/ytrBKp6DbZNz6bwFRa1OdhQq5LKl5SL+5gAg8jU0qJSWxxHKgS42pAP31I1jnIFUOLi7hZlSum7qnop3OU8PrfGcxD7mltDYlvMvB1GTMmHU4LcFKsRYH9GPg5jcDdBx15YSZj3cgGbKNb+nYicPp00nJwW5BAJ0yTGfQ/ZDcCHGWk7woPx8vu5xtjyK8F8xWocaTmAwwmOFEaqrz9DLWZAru+ldSCBIe/KrQHaYL3lKnMo7gsXynWwQL4hpfQ7tuGhqmuxN2C7Xbaf+2MIj5kNBCiNy/c+ahCJYESzvZd/hit+yAmQk3Nx8Wji0NqCnuOiYbR7ue21ppQsvGUtwJA/Af/9BtKE3HNZUqFZbW47exPq/xhCV4Ydae5GXgnUOJdnVc7Yus42vXFIYjKIPfdsepzSOD49hn89iOmWecnV4JfLdBv7BJyEb0I0m9XJG0PzlUU4jqGNGBqBx/hWLzfCvunDKIdL7oZE8ve3ReQt4BBfrPyMAXOic948aVLdRdwHRfLZ6/G1hh1qIyDmRjw/E2ax19NkiJV8Pf4ff9+AuKtd8K52RsiPU6NiTY3TyixKwXOY+y/hcg72yDolo4rDDr29aDnn1D/+Hh2BiXwy8QgUz8ASAZosZe6vj8Vw9G7aJOrNAH4wIqbkLo4Os5q7IfqacgQdLjjc2N8UoaRl5D6X41Vd8h8dsOA9lNosYIXj1pTSzdx3FkEzGZO9BrHzixUEjQ7ALU0eS2lh+ueYpVZfyXiKZ9Aks5fBs6Wpr7O8u8YEMKPgUVC1F6fZYIpHWK6bWMNgo9jwZ6J5H9XkEhc2cXlJ1XRxWFJDc3Xmghq473uxa9g7JeME8OOaJ2HVz22cpBUQYK7Bzax0UnEtIMbyC8ntknpd0o5qs9yCEPpw6ZECtm87X6mwjXbkGzI1URDrVRBuFAevv0T7xu4R3YDB7iEtxv1GHK3sGyhxRnhdw7RW+U6XBRW8DFuPUQR7H2MaA98bdqddGxE5AiL3yX+DEarQw01KleQQysieqpQ7KlNeaYF6c0rpr2UNQFX/WET+RkR+McyEJYYYhfGnsI2bW2Oii/xRRI70/ee68aK7R5fpClhoMOZyGz6K++8w5EMtW9Vw8xZgCN2rqpeIyLNE5Nig8pYs4VE6G5yzbUqG4BLcsu57byjUBFGOl0SYZDQJn5a7RMSR3401lScYEDi2U1X/y8JQQhjhSGG7thfoVZjVkrlnwVz7QthOH8exCMl5LavjaCDc+kKnDpl8h0bwRDvhHu/MYyIlrmGdCgE8s4t/Lxl//r/BV8FgfYv9SEWGtyVCTVX1OjZn7i3Ao3iKqt5FMZWNsNIDHZkwG0Py8yk/BIugnB3gKnPTmun12O8vZ/7r843sowL+YJtVvijfwkC9TibAhIi8DYbJQu6AxABx/Mu5bBNIcarxbPihonGZI8AYZnXMPcH48/GuR5ob14A6pRngQa1ttB8ZwGL0geSIMo3wPzME35dSci2hCpkFm4O72I/P3ByNuvVQPy/FWeYp4CO6Y0rQ9B+LsqJB5w0KDDF26Za4uqSKtjHEcjbCjIj8viEBMaez4WjoOvTT9feEe+ywc2XCXdajdGqf++e/O9BiTgY388n2NgYoMxxb4LlnFxAHuh047sMrzwD3B01UVvNch5zj2mzKx+cSyk/BKLK40zbALouc3s1iMfpruMxiOMHfRpx6uSiucpBAAHN7n6Oq3wjnxZb4v2NCo5yDLDc7tMEZVwu6SnSYmrcDua0S1P7P6ePxf2+71rfSDGC/T8RNDl6YUrrGggD4JjcekR9dwqUBuTVbi2hwVS7XuSFZPrR1k/izsQ819Vkh0nKaWSxX68cwGMvOjZ2TUrrdD6/HwU/iiotVkyakLQjQhkuXA4OUz42jpkIvcUjS+YdOwfUiGbGXaM15OzyhXY3PG+k+iLwNjwQ/d6yMG+DvqcGbuRiQ4GtBkrWH0gzwCIaJgi8ot8Z4fVrQ+Mzx92lVPdnd0j0kIAnfqZTbxxtp2hNI0HL2VQbU1kP6RAHP2pIV65ZwjwABoW4H5MrmZp373F4Bu6N30x84ExsyixkCeGU5cIsxt+/L7RwuBHYqItC5MT5Xuu8uBr/cXvBxMoyEc2tcPmbn4gXfNM2LLTepiTImwHktdeDcILOzhJxO46vI/VqZZXyAzxETD/Z5KLovsIww35vwlJujnKvIxQbquZPylo5TxPZ4ZnYwE3cQiWF5lHrZDw1eFPFXqIAr4v/7nFYkL/m45iCgATF8P6rMzgBxjWkDTpBpfO7FWjhO2XWFcz1gXJZN7F+g4cyg/AwkieVcel7BVnCGPUdEPj+Cykz+n5U581qbETUfCEMtvK/G2ZyAyfPOeT1+NphhBv3vntjEmrSPckjvxfcpaHsH8b8pH7uwLWsI25dSOsCqokEvyd7jnweQrDWCRXpfj0jrc2mLN8I42wFnYDMiWoXSEsHzFNwVgfOLtgHF1LZc0d8Asp+NHagZTG+LYr4Wn1PYbdoNLpyFa2EypTRo1HcPWFXMpTfIZGL3vo/iHPEficg/FrRGcYnhBDDtp9vWMuS0AkmlvG4lKzkHHdRliH9dSqm7SYSUZx+H78Y46rMpJRtgI1AuoJIysUSNzJx3XgL4b8m4kLgpYX/7XiQW5/1mb9/G0rvpeXuafCDZvtSIBqOljZ9f8WmDershHxHTJgosnO9ykrfPsfT3uQxauHqu7EzuoIVwdfMF0dUnagZGxmPljHiTSO4dzxcLrylOgFqamUFN/f6b/ckxahazYkZ+3yLI/NAG5aS4GQuiff9x855CRmsOiWv8towuE9h6UMjq2JM+cVpEaHJBeB0LJTsAiIjIKKmRQ1hLLMlGt8PEkfb7Rogou3eJ5XZDSM2RYNwxOAPcU9k5ayRAyQiLKqAvwn0HlwMHNh09UjLojvU8Cpl+3U5tnoYNlVL/jwSYqTgyu+tHTVfOcW5p83ysRSbcWt0a9okjYr38/VAfPbS8KUPXWgO/RCL2sSsx/M/SIhmRndP9FZbj5ooGsqdQtwbiuP/FQiRz0FUvsQ6s86xTRyABvD8n0iIcN466BxcdQbXcbbmdplwGXTvwzHXy91sHDOE4rsGo8wG5qFrLBbcGduKSgcc/xwj6bovKIpdFl7JZfRG8sRsrcTQOfK8v/zTBSEhFzC+QOJLA7QPLKCMFMfQo/3E3+S1yHsYahw2FxnrGCTQU24C4BYnuxukIUicjhkbhMviP0K53fDOdETNYtqV7uICS1D4dmSjnCgmhdjPyHoJfxN/nxcCIyoET7UxVPT5mKURn7PfbEH86EYjQQd2zcDNYXuXvhTdNsPW4iVzFS5J/HwFgoY7Wt1/B2ugzn3HS6REAAzVn1AcoUixyp4eK5CBBDT0amWW7nej9+RgSzTLcgRRnDyBF5joSY6Pw9Zjh8q5MKmG3bM8h98kkcpgeMWsA4kwtv6hFd1xML6bLbWB1110e6HWgSl/YBJB7Q9gvjuDa0JuAqJir087EGhHsDMBPiMifYN2ZgjpmTrX3isgLUkoPZ14O5y4CDx9cB5X0Tv9f1hjgMjGRa3lC/5Zy6UUbwHH1uN0EX4px2dVINr2fMqibT+YMVb0W/03B4WTXPF2WodDg4pCIldvpEdCyh6vq0yzDrFm0dD+KL/ftnG0RdKpq4eRG0L8otXO4IeaVpgTox6nqFyljekx8Pk1JvB9XWrwyfL8K2cBtoOaS/Qrun0Hp1z1rOBPAfhsHPIBU9dn08qV09womyN3H56fQzm4M5MLVJkBAbC5lfjHTuqq+VlXvIyb1tP+Mn2ng1NIU9G9SsQfRNhTwoFHLFsSuu9pewgDuyzUwD8IYfBjP97ijMNgh5/DCM115r6ovR927QeQv1IJ3C0jNIbZ1+vpQp83eJ2FW/gZxfQ03c/jP4AbvWy8wy7cPbYC2VYY35S3An/0Ck2sppffZTLDXdUB2x9h5TxnwRgvDSyl9GANc8sLPgpMu9+YN03z+3Dc74KzzvQCrO2pKbHHGdtu8jXUrrqORjv9EervGcZDtT4HSYKLTxacf7KjNSB/z/WCeXq6I3gNBjfQF2V5E8DkM/gNIVe8H5YYzHk1bYP4S3sr3O0JzrzgpRT4D+duRWeQEKAGmwv6WvbsAjzfuM2As66ESbgFS7dPDcLbCot4CZD6ZXmWSey2XhM3+ydyeeMEJ5/d+ADz3V055nl+NFF5TKGQD/1BK6VIg6JXYEhyHShWp7lxnA7BXlfwe1FB+yU8ndLJLbEqLbLPuGmwWHcIAjcuehTfSTQBRG/Dpr8fdhvAaQ+x2cOxGCrLa2OA4dMTmgq5qe+O1vRRX50fwFiV7WcaOJWVowXsvreTTkF3Gka+gZ1+GNYKfm8ms+gY25d6qqt03bNRAVZ9q7zCj9cS1Ll/0LXv7P6nqt1T1EVXdQ7K1Bh1ap3xMfPlrW+YyV+11LnHMpXfvGI4MLmNcl2bAu/AeLI+bd9FiruDLUkqfwvPPQ56dn6FULxwSouAofxPfgziqcxOlCBsDl9oJlZfgRRDHkJ7Mr8XydSAXps4+pujCKHEm/24bA5XbXPKZ7Dp+BOf+XbCDbNevG2O6ROeG0fQMbIyzIcGDuhYiqWsI4Z1ZvwSLmX3g3rgfaOBEqDNwSI1C9noE2hyMP68nIoZFV2mjvYS8CMt14sWFvbTpwt9tfG9JKf0Vu1lyercj75NA6iSdpPHBb4TH0naovo2YovPpOE4ukMrLex1DVK9zclczCIg90jydUjnKlfu+CHy9J6V0VePbVGkWmPp3CxY1TuPlHYjZbmcriIuxMfFeKmz2HInIr6nP/F8Hs9m0q/enlK5o/T5hIsJL4dcYJxGSS1aUqydn3JSClIbCc2uJ/Kb1o8n35GE4/h7Mv0NKtO7Mj2p4sRFakO2Vgx+hGHc2NnKihusu1d/kPBuSI4Oza2tMbl+bDxaagvFZexl2Smm6FOhV5TIiwgXw51tCCwEhXI4zoiP35P7jDZhEv+Nga4MfZHbEZ3NaTKfCRPw9MkYnk5FlGoh/Z0qpm3+jFmXXxpfi4sgafxXO1fqb4mpHNzmymS+GBVp4B4VIbOZAv88LvDOMq9W+6K/GbPPg32+JyFVuqUPX70XbyXI5KS4eqvoGpHvcCqvzJHpzqT9nqqU37BHJswj9/jLC9nbBOj0V7oZt8LNsxA7dNGyCrSg7jPVoG6a5B4TN4bff87B7f92ta1uzQaubBeIegs2ziKDgHfhvCv3ZjKCD7ajf39ZkrhlTxc25dl9KqftWDEo+0rhP0XoqezRwXMXxn7sDum+HAyKMKB3o+7uAUEPUgUGjlpUYgBxm7otyAmxAu+4a8Td9n0g+nUnsRPnb7QzBhxDH2aYfzmAzJeRGNbMJBtY0KCy7J78HjcNs8OF36CRK12d0uOM8yflYinvibIlchp9fVj/TYRhAru4+G2AZBEuZ23Fx93s1TSy3ALfqT+zDajHF/wNg7uoPde395wAAAABJRU5ErkJggg==);
+}
+
+/* ============ 看稿台（不是界面） ============ */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#E6E3DA;color:#1B1D1E;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding:28px 24px 56px}
+.wrap{max-width:1120px;margin:0 auto}
+header{margin-bottom:12px}
+h1{font-size:19px;font-weight:600;margin:0 0 6px;letter-spacing:.04em}
+.sub{font-size:12.5px;color:#5A5E61;line-height:1.85}
+.bar{display:flex;gap:22px;align-items:center;flex-wrap:wrap;
+  background:#DCD8CE;border:1px solid rgba(0,0,0,.08);
+  padding:9px 14px;margin:14px 0 18px;font-size:12px;color:#3F4346}
+.bar .grp{display:flex;gap:6px;align-items:center}
+.bar .grp > b{font-weight:600;letter-spacing:.06em;margin-right:2px;color:#33373A}
+.bar button{font:inherit;padding:3px 10px;border:1px solid rgba(0,0,0,.18);background:#F3F1EA;
+  color:#33373A;cursor:pointer;border-radius:2px}
+.bar button.on{background:#1B1D1E;color:#F6F3EC;border-color:#1B1D1E}
+.bar .hint{color:#5A5E61;margin-left:auto}
+.stage{margin:0 0 26px}
+.stg-lab{font-size:12.5px;color:#33373A;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
+.stg-lab b{font-size:14px;font-weight:600;letter-spacing:.1em}
+.stg-lab .why{color:#6B675C}
+
+/* ============ 真窗口 1040×760 ============ */
+.frame{
+  position:relative;width:1040px;height:760px;overflow:hidden;
+  background:var(--paper);color:var(--ink);
+  border:1px solid rgba(0,0,0,.14);
+  font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+}
+.light{
+  --paper:#F1EFE8; --ink:#1B1D1E; --ink-2:#6B675C; --ink-3:#928C7E;
+  --seal:#A83A2E; --seal-rgb:168,58,46;
+  --rule:rgba(27,29,30,.16); --rule-soft:rgba(27,29,30,.09);
+  --hover:rgba(27,29,30,.04);
+  --primary-bg:#1B1D1E; --primary-fg:#F6F3EC; --primary-hover:#33373A;
+  --sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  /* 对话框语言 */
+  --scrim:rgba(27,29,30,.34);
+  --dlg-shadow:0 20px 48px -10px rgba(20,22,26,.34), 0 2px 8px rgba(20,22,26,.10);
+}
+.dark{
+  --paper:#15181D; --ink:#E8E4DA; --ink-2:#A8A296; --ink-3:#77726A;
+  --seal:#D65E4D; --seal-rgb:214,94,77;
+  --rule:rgba(232,228,218,.20); --rule-soft:rgba(232,228,218,.11);
+  --hover:rgba(232,228,218,.05);
+  --primary-bg:#E8E4DA; --primary-fg:#15181D; --primary-hover:#C9C3B6;
+  --sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --scrim:rgba(4,6,9,.60);
+  --dlg-shadow:0 24px 56px -8px rgba(0,0,0,.62), 0 2px 10px rgba(0,0,0,.35);
+}
+
+.frame .chrome{position:absolute;right:12px;top:10px;z-index:10;display:flex;align-items:center;gap:8px}
+.frame .theme{width:28px;height:28px;flex:none;padding:0;border:0;background:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  color:var(--ink-3);cursor:pointer;border-radius:3px;
+  transition:color 140ms linear,background-color 140ms linear}
+.frame .theme:hover{color:var(--ink);background:var(--hover)}
+.frame .theme svg{display:block;width:20px;height:20px}
+
+.sk-back{position:absolute;top:0;left:0;margin:12px 14px;padding:6px;
+  width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;
+  background:none;border:none;color:var(--ink-3);cursor:pointer;border-radius:3px;z-index:5}
+.sk-back:hover{color:var(--ink);background:var(--hover)}
+.sk-back svg{display:block}
+
+/* ---------- 版面骨架（照 ui.html 的 sheet/col/pagetop/actions） ---------- */
+main{height:100%}
+.sheet{height:100%;padding:44px 56px 0;display:flex;justify-content:center}
+.sheet > .col{width:100%;max-width:1008px;display:flex;flex-direction:column;min-height:0}
+.pagetop{display:flex;align-items:baseline;gap:12px;margin-bottom:26px}
+.pgno{font-family:var(--sans);font-size:11px;letter-spacing:.1em;color:var(--ink-3);
+  font-variant-numeric:tabular-nums}
+.pgname{font-family:var(--sans);font-size:12px;letter-spacing:.12em;color:var(--ink-2)}
+.scroll{flex:0 1 auto;min-height:0;overflow-y:auto}
+
+/* ④ 页：左封面 / 右字段 */
+.meta-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:46px;align-items:start}
+.cover-frame{width:300px;height:420px;border:1px solid var(--rule-soft);background:var(--hover);
+  display:flex;align-items:center;justify-content:center;text-align:center;
+  font-family:var(--sans);font-size:11.5px;line-height:1.9;color:var(--ink-3);padding:0 30px}
+.title-label{display:block;font-family:var(--sans);font-size:11.5px;letter-spacing:.1em;
+  color:var(--ink-3);margin:0 0 8px}
+.title-input{width:100%;border:0;border-bottom:1px solid var(--rule);background:none;
+  font-family:inherit;font-size:30px;letter-spacing:.06em;color:var(--ink);padding:0 0 8px;outline:none}
+.pair{display:flex;gap:26px;margin:26px 0 0}
+.pair-item{flex:1}
+.pair-item.narrow{flex:0 0 150px}
+.pair-item label{display:block;font-family:var(--sans);font-size:11.5px;letter-spacing:.1em;
+  color:var(--ink-3);margin:0 0 7px}
+.pair-item input{width:100%;border:0;border-bottom:1px solid var(--rule-soft);background:none;
+  font-family:inherit;font-size:16px;color:var(--ink);padding:0 0 6px;outline:none}
+.meta-facts{margin-top:22px;font-family:var(--sans);font-size:11.5px;letter-spacing:.04em;
+  line-height:1.9;color:var(--ink-3)}
+.more{margin-top:22px;border-top:1px solid var(--rule-soft);padding-top:12px}
+.more > summary{display:flex;align-items:baseline;gap:10px;cursor:pointer;list-style:none;
+  font-family:var(--sans);font-size:12px;letter-spacing:.1em;color:var(--ink-2)}
+.more > summary::-webkit-details-marker{display:none}
+.more > summary::before{content:"＋";font-size:11px;color:var(--ink-3)}
+.more-body{padding:14px 0 0 20px;display:flex;flex-direction:column;gap:12px}
+.check-row{display:flex;align-items:center;gap:9px;font-family:var(--sans);
+  font-size:12.5px;letter-spacing:.02em;color:var(--ink-2);cursor:pointer}
+.check-row input{accent-color:var(--seal);margin:0}
+.outdir-row{display:flex;align-items:center;gap:10px;font-family:var(--sans);font-size:12.5px;color:var(--ink-2)}
+.outdir-row label{letter-spacing:.1em;color:var(--ink-3)}
+.outdir-row input{flex:1;min-width:0;border:0;border-bottom:1px solid var(--rule-soft);background:none;
+  font-family:var(--sans);font-size:12.5px;color:var(--ink-2);padding:0 0 4px;outline:none}
+
+/* 动作条 */
+.actions{display:flex;align-items:center;gap:16px;border-top:1px solid var(--rule-soft);
+  margin-top:18px;padding:14px 0 0;flex:none}
+.spacer{flex:1}
+button.primary{padding:12px 30px;background:var(--primary-bg);color:var(--primary-fg);
+  border:1px solid var(--primary-bg);font-family:var(--sans);font-size:13.5px;
+  letter-spacing:.14em;cursor:pointer;border-radius:1px}
+button.primary:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+button.ghost{padding:12px 22px;background:transparent;color:var(--ink);
+  border:1px solid var(--rule);font-family:var(--sans);font-size:13.5px;
+  letter-spacing:.12em;cursor:pointer;border-radius:1px}
+button.ghost:hover{border-color:var(--ink-2)}
+
+/* =====================================================================
+   对话框语言（全站，这次立住）
+   —— 遮罩、纸、边、留白、标题层级、按钮主次、Esc 与点遮罩的语义
+   ===================================================================== */
+.scrim{
+  position:absolute;inset:0;z-index:20;background:var(--scrim);
+  display:flex;align-items:center;justify-content:center;padding:24px;
+  opacity:0;visibility:hidden;
+  transition:opacity 120ms linear,visibility 0s linear 120ms;
+}
+.scrim.is-open{opacity:1;visibility:visible;
+  transition:opacity 200ms linear,visibility 0s}
+.dlg{
+  background:var(--paper);color:var(--ink);
+  border:1px solid var(--rule);border-radius:2px;
+  box-shadow:var(--dlg-shadow);
+  transform:translateY(6px);
+  transition:transform 120ms cubic-bezier(.3,0,.2,1);
+}
+.scrim.is-open .dlg{transform:none;
+  transition:transform 200ms cubic-bezier(.2,.7,.3,1)}
+
+/* 标题前那道 2px 朱线：弹窗里唯一的一处朱色（借出错页的 err-head） */
+.h{display:grid;grid-template-columns:2px minmax(0,1fr);gap:12px;align-items:stretch}
+.h > .mark{background:var(--seal)}
+.h > h2{margin:0;font-weight:400;font-size:20px;line-height:1.35;letter-spacing:.08em;color:var(--ink)}
+
+/* 弹窗里的按钮：比页内按钮矮一档 */
+.dlg button.primary{padding:10px 24px;font-size:13px;letter-spacing:.14em}
+.dlg button.ghost{padding:10px 18px;font-size:13px;letter-spacing:.1em}
+
+/* ---------- 甲：紧凑小窗（一句结果 + 两个动作） ---------- */
+.dlg-a{width:396px;padding:26px 28px 24px}
+.a-line{display:grid;grid-template-columns:2px minmax(0,1fr);gap:12px;align-items:stretch}
+.a-line > .mark{background:var(--seal)}
+.a-line > p{margin:0;font-size:18px;line-height:1.6;letter-spacing:.06em;color:var(--ink);overflow-wrap:anywhere}
+.a-line > p .nw{white-space:nowrap}
+.a-exits{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:24px}
+
+/* ---------- 两颗按钮：同高同字号，都走描边，没有墨底主按钮 ----------
+   照昨晚定案的对话框语言：左危险、右安全；安全那条在右，边色深一档（--ink-2）立一点点层级。
+   这里两颗都是普通点击（不涉及删原稿，所以没有按住那套）。 */
+.a-btn{
+  height:42px;padding:0 22px;border:1px solid var(--rule);border-radius:1px;
+  background:none;font-family:var(--sans);font-size:13px;letter-spacing:.14em;line-height:1;
+  color:var(--ink);cursor:pointer;
+  transition:border-color 140ms linear;
+}
+.a-btn:hover{border-color:var(--ink-2)}
+.a-btn.a-ok{border-color:var(--ink-2)}
+
+/* ---------- 最小窗 720×520（看稿台可切，验弹窗不出屏） ---------- */
+.frame.small{width:720px;height:520px}
+.frame.small .sheet{padding:20px 24px 0}
+.frame.small .pagetop{margin-bottom:14px;margin-left:26px}
+.frame.small .meta-grid{grid-template-columns:196px minmax(0,1fr);gap:22px}
+.frame.small .cover-frame{width:196px;height:274px;font-size:11px;padding:0 18px}
+.frame.small .title-input{font-size:24px}
+.frame.small .pair{gap:16px}
+.frame.small .actions{padding:10px 0}
+.frame.small .dlg-a{width:352px;padding:22px 24px 20px}
+.frame.small .a-line > p{font-size:16.5px}
+.frame.small .a-exits{margin-top:18px}
+
+/* ---------- 乙：带说明中窗 ---------- */
+.dlg-b{width:524px;padding:28px 32px 26px}
+.b-why{margin:14px 0 0;font-family:var(--sans);font-size:13px;line-height:1.95;
+  letter-spacing:.02em;color:var(--ink-2)}
+/* 要让人记住的那一句：回到衬线、放大一档，与黑体说明分开 */
+.b-key{margin:16px 0 0;font-size:15px;line-height:1.75;letter-spacing:.06em;color:var(--ink)}
+.b-exits{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:26px}
+
+/* ---------- 丙：选路块窗（两条出口＝整行大块，主次分明） ---------- */
+.dlg-c{width:468px;padding:28px 30px 26px}
+.c-h{display:grid;grid-template-columns:2px minmax(0,1fr);gap:12px;align-items:stretch}
+.c-h > .mark{background:var(--seal)}
+.c-h > h2{margin:0;font-weight:400;font-size:17px;line-height:1.6;letter-spacing:.06em;color:var(--ink)}
+.paths{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+.path{display:flex;flex-direction:column;align-items:flex-start;gap:5px;
+  width:100%;padding:13px 18px;text-align:left;cursor:pointer;
+  font-family:var(--sans);background:transparent;
+  border:1px solid var(--rule);border-radius:1px;
+  transition:border-color 140ms linear,background-color 140ms linear}
+.path .p-t{font-size:14px;line-height:1.5;letter-spacing:.1em;color:var(--ink)}
+.path .p-d{font-size:12px;line-height:1.6;letter-spacing:.03em;color:var(--ink-2)}
+.path:hover{border-color:var(--ink-2)}
+.path.is-main{background:var(--primary-bg);border-color:var(--primary-bg)}
+.path.is-main .p-t{color:var(--primary-fg)}
+.path.is-main .p-d{color:var(--primary-fg);opacity:.72}
+.path.is-main:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+
+/* 页脚说明 */
+.note{margin-top:34px;padding-top:16px;border-top:1px solid rgba(0,0,0,.12);
+  font-size:12.5px;line-height:1.9;color:#4E5255}
+.note h3{font-size:12.5px;margin:0 0 6px;color:#33373A}
+.note ul,.note ol{margin:0 0 16px;padding-left:22px}
+.note code{font-size:12px}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>活板 · 覆盖旧产物 · 弹窗 乙　带文件名</h1>
+  <div class="sub">
+    <b>场景</b>：拖进来的是《西游记.txt》，输出目录里已经有上次生成的 <code>西游记.epub</code> —— 程序问一句：旧那本要不要盖掉。<br>
+    <b>这一版</b>：把要盖掉的那个文件名说出来。更明确，但书名长时会折行、弹窗变高。<br>
+    <b>两个动作</b>：左「覆盖」＝盖掉旧的继续写；右「不覆盖」＝这次不写、什么都不动。两颗都普通点击、都不长按（这里不涉及删原稿）；都走描边，<b>没有墨底主按钮</b>。
+  </div>
+</header>
+
+<div class="bar">
+  <div class="grp"><b>主题</b>
+    <button data-theme="light" class="on">浅</button><button data-theme="dark">深</button>
+  </div>
+  <div class="grp"><b>窗口</b>
+    <button data-size="big" class="on">1040×760</button><button data-size="small">720×520</button>
+  </div>
+  <div class="grp"><b>弹窗</b>
+    <button data-act="reopen">重开</button><button data-act="close">关掉</button>
+  </div>
+  <div class="grp"><b>书名（试折行）</b>
+    <button data-name="0" class="on">西游记</button><button data-name="1">这个明星来自地球</button><button data-name="2">重生之我在深山老林里开了一家小面馆</button>
+  </div>
+  <span class="hint">两颗都普通点击、都不长按；点「覆盖」「不覆盖」或按 Esc 都只是关窗，关窗本身不改任何东西</span>
+</div>
+
+<div class="stage">
+  <div class="stg-lab"><b>浅色</b><span class="why">—— 最轻：一句结果 + 两个按钮</span></div>
+  <div class="frame light">
+  <div class="chrome">
+    <button class="theme js-theme" type="button" aria-label="主题"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+          <path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/>
+          <circle cx="8" cy="8" r="2.9"/></svg></button>
+  </div>
+  <button class="sk-back" type="button" aria-label="回上一步"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg></button>
+  <main><div class="sheet"><div class="col">
+        <div class="pagetop"><span class="pgno">04</span><span class="pgname">确认书名与封面</span></div>
+        <div class="scroll">
+          <div class="meta-grid">
+            <div class="meta-cover">
+              <div class="cover-frame">无封面<br>阅读器会显示书名</div>
+            </div>
+            <div class="meta-main">
+              <label class="title-label">书名</label>
+              <div class="title-input">西游记</div>
+              <div class="pair">
+                <div class="pair-item"><label>作者</label><div class="pair-item"><input value="吴承恩"></div></div>
+                <div class="pair-item narrow"><label>语言</label><input value="zh"></div>
+              </div>
+              <div class="meta-facts">原文 EPUB · 一百回 · 已校定</div>
+
+              <details class="more" open>
+                <summary>更多选项</summary>
+                <div class="more-body">
+                  <label class="check-row"><input type="checkbox" checked>
+                    <span>内嵌字体（约 2 MB，关掉包更小）</span></label>
+                  <label class="check-row"><input type="checkbox">
+                    <span>同时导出 AZW3（Kindle 用）</span></label>
+                  <div class="outdir-row"><label>输出到</label>
+                    <input value="D:\书稿\西游记"><button class="ghost" style="padding:4px 10px;font-size:12px;letter-spacing:.06em">选目录</button></div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+        <div class="actions"><div class="spacer"></div><button class="primary">付梓</button></div>
+  </div></div></main>
+  <div class="scrim is-open" data-scrim>
+        <div class="dlg dlg-a" role="dialog" aria-modal="true">
+          <div class="a-line"><span class="mark"></span>
+            <p>已经有一个叫 <span class="fn" data-fn>西游记.epub</span><span class="nw"> 的文件，</span><span class="nw">要覆盖吗？</span></p></div>
+          <div class="a-exits">
+            <button class="a-btn" type="button">覆盖</button>
+            <button class="a-btn a-ok" type="button">不覆盖</button>
+          </div>
+        </div>
+      </div>
+</div>
+</div>
+<div class="stage">
+  <div class="stg-lab"><b>深色</b><span class="why">—— 同一版，深色</span></div>
+  <div class="frame dark">
+  <div class="chrome">
+    <button class="theme js-theme" type="button" aria-label="主题"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+          <path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/>
+          <circle cx="8" cy="8" r="2.9"/></svg></button>
+  </div>
+  <button class="sk-back" type="button" aria-label="回上一步"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+             stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg></button>
+  <main><div class="sheet"><div class="col">
+        <div class="pagetop"><span class="pgno">04</span><span class="pgname">确认书名与封面</span></div>
+        <div class="scroll">
+          <div class="meta-grid">
+            <div class="meta-cover">
+              <div class="cover-frame">无封面<br>阅读器会显示书名</div>
+            </div>
+            <div class="meta-main">
+              <label class="title-label">书名</label>
+              <div class="title-input">西游记</div>
+              <div class="pair">
+                <div class="pair-item"><label>作者</label><div class="pair-item"><input value="吴承恩"></div></div>
+                <div class="pair-item narrow"><label>语言</label><input value="zh"></div>
+              </div>
+              <div class="meta-facts">原文 EPUB · 一百回 · 已校定</div>
+
+              <details class="more" open>
+                <summary>更多选项</summary>
+                <div class="more-body">
+                  <label class="check-row"><input type="checkbox" checked>
+                    <span>内嵌字体（约 2 MB，关掉包更小）</span></label>
+                  <label class="check-row"><input type="checkbox">
+                    <span>同时导出 AZW3（Kindle 用）</span></label>
+                  <div class="outdir-row"><label>输出到</label>
+                    <input value="D:\书稿\西游记"><button class="ghost" style="padding:4px 10px;font-size:12px;letter-spacing:.06em">选目录</button></div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+        <div class="actions"><div class="spacer"></div><button class="primary">付梓</button></div>
+  </div></div></main>
+  <div class="scrim is-open" data-scrim>
+        <div class="dlg dlg-a" role="dialog" aria-modal="true">
+          <div class="a-line"><span class="mark"></span>
+            <p>已经有一个叫 <span class="fn" data-fn>西游记.epub</span><span class="nw"> 的文件，</span><span class="nw">要覆盖吗？</span></p></div>
+          <div class="a-exits">
+            <button class="a-btn" type="button">覆盖</button>
+            <button class="a-btn a-ok" type="button">不覆盖</button>
+          </div>
+        </div>
+      </div>
+</div>
+</div>
+
+<div class="note">
+  <h3>这一版怎么想的</h3>
+  <ul>
+    <li>把要盖掉的那个文件说出来 —— 「同名」是个判断，「叫这个名字的文件」是一件事实，后者不用用户在脑子里对一遍。</li>
+    <li><b>为什么不多说</b>：两颗按钮已经把「会怎样」说完了 —— 覆盖＝盖掉旧的继续写，不覆盖＝这次不写。</li>
+    <li><b>代价</b>：代价：书名长时会折成两行、弹窗变高（实测见下）。折行只发生在书名内部，按钮与朱线位置不动。</li>
+  </ul>
+
+  <h3>与昨晚定案那版的关系（只换场景和文字，版式不动）</h3>
+  <ul>
+    <li>沿用 <code>designs/拒绝写入-弹窗-甲.html</code>（2026-11-26 开发者认可）那一套：同一个 396px 紧凑小窗、
+      同一处 <b>2px 朱色竖线</b>、同一套遮罩与阴影、同一种纸底、同一个「走的 120 / 来的 200」动效。</li>
+    <li><b>按钮顺序保持一致</b>：左危险、右安全 —— 昨晚是左「删去原稿」、右「换个位置」；
+      这次是左「覆盖」、右「不覆盖」。</li>
+    <li><b>两颗都描边、没有墨底主按钮</b>：昨晚定案就是如此（开发者原话：轻动作「不要做成主按钮那种重样式」）。
+      安全那条在右，只把边色加深一档（<code>--ink-2</code>）立一点点层级。</li>
+    <li><b>这里不涉及删原稿</b>，所以两颗都是普通点击 —— 昨晚那套「按住 1000ms 灌色 + 勾」与页底浮字一并撤掉，
+      不带到这个场景。</li>
+  </ul>
+
+  <h3>对话框语言（照昨晚那套，一条没改）</h3>
+  <ul>
+    <li><b>遮罩</b>：纸色压暗，浅 <code>rgba(27,29,30,.34)</code>、深 <code>rgba(4,6,9,.60)</code>；不模糊、不加渐变。</li>
+    <li><b>弹窗底</b>：<code>var(--paper)</code>，不另造一档色；边 1px <code>var(--rule)</code>；圆角 2px；
+      阴影靠「浮起来」这件事本身，不加边框。</li>
+    <li><b>朱色只用一处</b>：正文左边那道 2px 竖线。按钮不红、字不红。</li>
+    <li><b>不设标题行</b>：第一句就是标题。</li>
+    <li><b>关闭语义</b>（照旧）：点两颗按钮任一＝关窗；<b>Esc 同「不覆盖」</b>；点遮罩＝关；点弹窗本体不关。</li>
+    <li><b>不做 × 、不做标题栏</b>。</li>
+  </ul>
+
+  <h3>看稿台怎么用</h3>
+  <ul>
+    <li><b>主题 / 窗口</b>：深浅两帧并列，帧内日月只管自己那帧；窗口可切 1040×760 与 720×520。</li>
+    <li><b>关掉 / 重开</b>：关掉＝看关窗后的样子；重开＝复位再演一遍。</li>
+    <li><b>书名（试折行）</b>：三档书名，同时改背景页的标题与弹窗里的文件名 —— 看长书名折成两行后弹窗还正不正、按钮有没有被挤走。</li>
+  </ul>
+
+  <h3>实测</h3>
+  <ul>
+    <li><b>书名三档</b>：3 字（西游记）／8 字（这个明星来自地球）／17 字
+      （重生之我在深山老林里开了一家小面馆）。看稿台「书名（试折行）」可切。</li>
+    <li><b>3 字与 8 字</b>：1040×760 弹窗 <b>396×175.6</b>（正文两行，57.6px，四边 322 / 292.2）；
+      720×520 弹窗 <b>352×156.8</b>（两行，52.8px，四边 184 / 181.6）—— 都<b>居中</b>。</li>
+    <li><b>17 字</b>：1040×760 弹窗 <b>396×204.4</b>（正文三行，86.4px，四边 322 / 277.8）；
+      720×520 弹窗 <b>352×183.2</b>（三行，79.2px，四边 184 / 168.4）—— 弹窗变高，<b>仍然居中、不出屏</b>。</li>
+    <li><b>全部档位</b>：<code>overflowX / overflowY</code> 皆 0，正文 <code>scrollWidth ≤ clientWidth</code>，
+      按钮位置不受书名长度影响（始终是上面那两颗尺寸）。</li>
+- 两颗按钮：<b>覆盖 75.64×42</b>、<b>不覆盖 90.47×42</b>（同高 42、同字号 13px / 字距 .14em），右对齐、间距 12px；两颗都是描边，没有墨底主按钮。
+- 深浅两版逐个量过，数字完全一致。
+    <li><b>折行实测与取舍</b>（这一条是改过的）：
+      <ul>
+        <li>8 字书名：断在名字中间 ——「已经有一个叫 这个明星来自地／球.epub 的文件，要覆盖吗？」
+          <b>中文在字间断行是合法的</b>，两行即收。</li>
+        <li>17 字书名：断成三行 ——「已经有一个叫 重生之我在深山老林里／开了一家小面馆.epub 的文件，／要覆盖吗？」
+          其中「的文件，」与「要覆盖吗？」各设成<b>不可拆的块</b>，否则问句会被腰斩成「要覆／盖吗？」（未加这块前实测就是这样）。</li>
+        <li>如果不许书名拆开（<code>white-space:nowrap</code> 或整块 <code>inline-block</code>）：
+          8 字名会整块掉到第二行，正文变三行、弹窗更高 —— 与「长书名只折两行」的预期不符，所以<b>保留自然折行</b>。
+          这是可改的一处：若更看重不拆书名，改一行即可，代价是多一行。</li>
+        <li>溢出修过一处：初版给文件名加了 <code>white-space:nowrap</code>，
+          17 字名在 720×520 下把正文横向撑破（实测 <code>scrollWidth &gt; clientWidth</code>）；
+          现改为整段 <code>overflow-wrap:anywhere</code> 兜底，全部档位不再溢出。</li>
+      </ul></li>
+  </ul>
+  <h3>状态</h3>
+  <ul>
+    <li><b>未采用、以甲里的两套为准</b>（2026-11-27 定）：这份只留档，<b>不再判、不再改</b>；
+      两套文案与全部实测看 <code>覆盖旧产物-弹窗-甲.html</code>。</li>
+    <li>没动 <code>gui/ui.html</code>，也没动 <code>designs/拒绝写入-弹窗-甲.html</code> 与任何已定稿文件。</li>
+    <li>背景那个 ④ 页只作底衬，逐字取自定案稿，不参与判断。</li>
+  </ul>
+</div>
+</div>
+
+<script>
+(function(){
+  var frames = [].slice.call(document.querySelectorAll('.frame'));
+  function scrimOf(f){ return f.querySelector('[data-scrim]'); }
+  function close(f){ var s = scrimOf(f); if (s) s.classList.remove('is-open'); }
+  function open(f){ var s = scrimOf(f); if (s) s.classList.add('is-open'); }
+
+  // 书名三档（只为试折行）：同时改背景页标题与弹窗里的文件名
+  var NAMES = ['西游记', '这个明星来自地球', '重生之我在深山老林里开了一家小面馆'];
+  function setName(i){
+    var n = NAMES[i];
+    frames.forEach(function(f){
+      f.querySelectorAll('.title-input').forEach(function(t){ t.textContent = n; });
+      f.querySelectorAll('[data-fn]').forEach(function(t){ t.textContent = n + '.epub'; });
+    });
+  }
+
+  frames.forEach(function(f){
+    var s = scrimOf(f);
+    if (!s) return;
+    s.addEventListener('mousedown', function(e){ if (e.target === s) close(f); });
+    f.querySelectorAll('.a-exits .a-btn').forEach(function(b){
+      b.addEventListener('click', function(){ close(f); });
+    });
+  });
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape') frames.forEach(close);
+  });
+
+  document.querySelectorAll('.bar [data-theme]').forEach(function(b){
+    b.addEventListener('click', function(){
+      frames.forEach(function(f){
+        f.classList.toggle('light', b.dataset.theme === 'light');
+        f.classList.toggle('dark', b.dataset.theme === 'dark');
+      });
+      document.querySelectorAll('.bar [data-theme]').forEach(function(x){
+        x.classList.toggle('on', x === b);
+      });
+    });
+  });
+
+  document.querySelectorAll('.bar [data-size]').forEach(function(b){
+    b.addEventListener('click', function(){
+      frames.forEach(function(f){ f.classList.toggle('small', b.dataset.size === 'small'); });
+      document.querySelectorAll('.bar [data-size]').forEach(function(x){
+        x.classList.toggle('on', x === b);
+      });
+    });
+  });
+
+  document.querySelectorAll('.bar [data-name]').forEach(function(b){
+    b.addEventListener('click', function(){
+      setName(+b.dataset.name);
+      document.querySelectorAll('.bar [data-name]').forEach(function(x){
+        x.classList.toggle('on', x === b);
+      });
+    });
+  });
+
+  document.querySelectorAll('.bar [data-act]').forEach(function(b){
+    b.addEventListener('click', function(){
+      frames.forEach(function(f){
+        if (b.dataset.act === 'reopen') open(f); else close(f);
+      });
+    });
+  });
+
+  setName(0);
+})();
+</script>
+</body>
+</html>

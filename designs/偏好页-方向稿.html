@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活板 · 偏好页 · 方向稿（可点原型）</title>
+<style>
+:root{
+  /* 印的形状：gui/assets/pref_seal_mask_96.png（96×96，只含 alpha）原样内嵌。
+     file:// 下 CSS 蒙版写相对路径会被当跨源挡掉（实测），所以内嵌 —— 与关于页 .ab-mark 同一套做法。 */
+  --seal-mask:url(data:image/png;base64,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);
+}
+
+/* ============ 这一层是「看稿的桌面」，不是界面 ============ */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:#E6E3DA;color:#1B1D1E;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:28px 24px 56px;
+}
+.wrap{max-width:1120px;margin:0 auto}
+header{margin-bottom:12px}
+h1{font-size:19px;font-weight:600;margin:0 0 6px;letter-spacing:.04em}
+.sub{font-size:12.5px;color:#5A5E61;line-height:1.85}
+
+.bar{
+  display:flex;gap:26px;align-items:center;flex-wrap:wrap;
+  background:#DCD8CE;border:1px solid rgba(0,0,0,.08);
+  padding:9px 14px;margin:14px 0 12px;font-size:12px;color:#3F4346;
+}
+.bar .grp{display:flex;gap:6px;align-items:center}
+.bar .grp > b{font-weight:600;letter-spacing:.06em;margin-right:2px;color:#33373A}
+.bar button{
+  font:inherit;padding:3px 10px;border:1px solid rgba(0,0,0,.18);background:#F3F1EA;
+  color:#33373A;cursor:pointer;border-radius:2px;
+}
+.bar button.on{background:#1B1D1E;color:#F6F3EC;border-color:#1B1D1E}
+.bar .hint{color:#5A5E61;margin-left:auto}
+
+/* ============ 真窗口：1040×760（gui/app.py 的真实尺寸） ============ */
+.frame{
+  position:relative;width:1040px;height:760px;overflow:hidden;
+  background:var(--paper);color:var(--ink);
+  border:1px solid rgba(0,0,0,.14);
+  font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+}
+.frame.light{
+  --paper:#F1EFE8; --ink:#1B1D1E; --ink-2:#6B675C; --ink-3:#928C7E;
+  --seal:#A83A2E; --rule:rgba(27,29,30,.16); --rule-soft:rgba(27,29,30,.09);
+  --hover:rgba(27,29,30,.04);
+  --seal-rgb:168,58,46;
+  --zhu:#A83A2E; --zhu-rgb:168,58,46;
+  --dai:#35577D; --dai-rgb:53,87,125;
+}
+.frame.dark{
+  --paper:#15181D; --ink:#E8E4DA; --ink-2:#A8A296; --ink-3:#77726A;
+  --seal:#D65E4D; --rule:rgba(232,228,218,.20); --rule-soft:rgba(232,228,218,.11);
+  --hover:rgba(232,228,218,.05);
+  --seal-rgb:214,94,77;
+  --zhu:#D65E4D; --zhu-rgb:214,94,77;
+  --dai:#8FB0D6; --dai-rgb:143,176,214;
+}
+.frame .sans{font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+
+/* ---------- 两屏叠在一起，靠 data-nav 切 ---------- */
+.screen{position:absolute;inset:0}
+#s-prefs{opacity:0;pointer-events:none}
+.frame[data-nav="prefs"] #s-drop{opacity:0;pointer-events:none}
+.frame[data-nav="prefs"] #s-prefs{opacity:1;pointer-events:auto}
+
+/* 转场三种：甲「盖章」/ 乙「抽纸」/ 丙「直接换」 */
+.frame[data-tr="a"] .screen{transition:opacity 200ms linear, transform 240ms cubic-bezier(.2,.7,.2,1)}
+.frame[data-tr="a"] #s-drop{transform:translateY(0)}
+.frame[data-tr="a"][data-nav="prefs"] #s-drop{transform:translateY(-6px)}
+.frame[data-tr="a"] #s-prefs{transform:translateY(8px)}
+.frame[data-tr="a"][data-nav="prefs"] #s-prefs{transform:translateY(0)}
+
+.frame[data-tr="b"] .screen{transition:opacity 240ms linear, transform 300ms cubic-bezier(.2,.7,.2,1)}
+.frame[data-tr="b"] #s-drop{transform:translateY(0)}
+.frame[data-tr="b"][data-nav="prefs"] #s-drop{transform:translateY(-18px)}
+.frame[data-tr="b"] #s-prefs{transform:translateY(22px)}
+.frame[data-tr="b"][data-nav="prefs"] #s-prefs{transform:translateY(0)}
+
+.frame[data-tr="c"] .screen{transition:opacity 140ms linear}
+.frame[data-tr="c"] #s-drop,.frame[data-tr="c"] #s-prefs{transform:none}
+
+/* ---------- 首屏（已定稿的那一块） ---------- */
+.frame .title{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:30px;letter-spacing:.1em;line-height:1.25;color:var(--ink);
+  pointer-events:none;
+}
+.frame .title span{position:relative;left:.05em}
+.frame .marks{position:absolute;inset:48px;pointer-events:none}
+.frame .marks i{position:absolute;width:20px;height:20px;border:0 solid var(--ink-3)}
+.frame .marks i:nth-child(1){top:0;left:0;border-top-width:1px;border-left-width:1px}
+.frame .marks i:nth-child(2){top:0;right:0;border-top-width:1px;border-right-width:1px}
+.frame .marks i:nth-child(3){bottom:0;left:0;border-bottom-width:1px;border-left-width:1px}
+.frame .marks i:nth-child(4){bottom:0;right:0;border-bottom-width:1px;border-right-width:1px}
+
+/* ---------- 角上那一层：全局的，不属于任何一屏 ----------
+   真界面里 .chrome 就是这样：贴在窗口右上、每一屏都在（关于页除外）。
+   印也放在这一层，进偏好页时它淡出 —— 入口只在首屏给。 */
+.frame .chrome{
+  position:absolute;right:12px;top:10px;z-index:10;
+  display:flex;align-items:center;gap:8px;
+}
+.frame[data-nav="prefs"] .chrome .pref{opacity:0;transform:scale(.9);pointer-events:none}
+.frame .pref{
+  width:28px;height:28px;padding:0;border:0;flex:none;
+  background:var(--seal);cursor:pointer;
+  -webkit-mask:var(--seal-mask) center/contain no-repeat;
+  mask:var(--seal-mask) center/contain no-repeat;
+  transition:transform 120ms ease, opacity 180ms linear;
+}
+.frame .pref:active{transform:scale(.92)}
+.frame .pref-label{
+  position:absolute;top:10px;right:84px;opacity:0;z-index:10;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12px;letter-spacing:.12em;line-height:1;color:var(--ink-2);
+  writing-mode:vertical-rl;text-orientation:upright;
+  transition:opacity 140ms linear;
+  pointer-events:none;
+}
+.frame .chrome:hover + .pref-label{opacity:1}
+.frame .theme{
+  width:28px;height:28px;flex:none;padding:0;border:0;background:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  color:var(--ink-3);cursor:pointer;border-radius:3px;
+  transition:color 140ms linear,background-color 140ms linear;
+}
+.frame .theme:hover{color:var(--ink);background:var(--hover)}
+.frame .theme svg{display:block;width:20px;height:20px}
+.frame .pref-label{
+  position:absolute;top:10px;right:84px;opacity:0;
+  font-size:12px;letter-spacing:.12em;line-height:1;color:var(--ink-2);
+  writing-mode:vertical-rl;text-orientation:upright;
+  transition:opacity 140ms linear;
+}
+.frame .corner:hover ~ .pref-label{opacity:1}
+.frame .about{
+  position:absolute;right:28px;bottom:14px;
+  font-size:11px;letter-spacing:.16em;line-height:1;color:var(--ink-3);
+  padding:4px 4.24px 4px 6px;
+}
+
+/* ---------- 偏好页 ----------
+   竖着居中：这一页只有五项，铺在顶上会让下半张纸空得像没画完。 */
+.sheet{position:absolute;inset:0;padding:64px 40px 48px;display:flex;
+  justify-content:center;align-items:center;overflow:hidden}
+.col{width:560px}
+
+.sk-back{
+  position:absolute;top:0;left:0;margin:12px 14px;padding:6px;
+  width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;
+  background:none;border:none;color:var(--ink-3);cursor:pointer;border-radius:3px;
+  transition:color 140ms linear,background-color 140ms linear;
+}
+.sk-back:hover{color:var(--ink);background:var(--hover)}
+.sk-back svg{width:20px;height:20px;display:block}
+
+.pg-title{font-size:26px;letter-spacing:.2em;color:var(--ink);margin:0 0 34px}
+.sect{
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:11px;letter-spacing:.26em;color:var(--ink-3);margin:0 0 6px;
+}
+
+.row{position:relative}
+.lab{
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12.5px;letter-spacing:.1em;color:var(--ink-2);
+}
+.ctl{display:flex;align-items:center;gap:10px}
+
+/* —— 账本式（甲）：左标签、右控件，行高中等 —— */
+.lay-a .row{display:flex;align-items:center;justify-content:space-between;height:54px;
+  border-bottom:1px solid var(--rule-soft)}
+.lay-a .row.last{border-bottom:none}
+.lay-a .ctl{margin-left:auto}
+
+/* —— 批注式（乙）：标签在上（小字）、控件在下 —— */
+.lay-b .row{padding:15px 0 17px;border-bottom:1px solid var(--rule-soft)}
+.lay-b .row.last{border-bottom:none}
+.lay-b .lab{display:block;font-size:11px;color:var(--ink-3);letter-spacing:.2em;margin-bottom:9px}
+.lay-b .ctl{}
+
+/* —— 紧凑式（丙）：标签与控件同一行、靠左连读 —— */
+.lay-c .row{display:flex;align-items:center;gap:16px;height:42px}
+
+/* 输出格式：两枚按钮，各绑五色墨里的一支（朱 / 黛）——
+   未选也是这支色，只是淡一档（同色低透明度），不是变灰。 */
+.fmt{
+  display:inline-flex;align-items:center;gap:7px;
+  height:30px;padding:0 13px 0 11px;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12.5px;letter-spacing:.1em;
+  color:var(--ink-3);background:none;
+  border:1px solid rgba(var(--crgb), .30);
+  cursor:pointer;border-radius:2px;
+  transition:color 160ms linear,border-color 160ms linear,background-color 160ms linear;
+}
+.fmt i{
+  width:8px;height:8px;flex:none;display:block;border-radius:1px;
+  border:1px solid rgba(var(--crgb), .55);background:none;
+  transition:background-color 160ms linear,border-color 160ms linear;
+}
+.fmt.zh{--c:var(--zhu);--crgb:var(--zhu-rgb)}
+.fmt.dai{--c:var(--dai);--crgb:var(--dai-rgb)}
+.fmt .cap{color:inherit}
+.fmt.on{color:var(--ink);border-color:var(--c)}
+.fmt.on i{background:var(--c);border-color:var(--c)}
+.fmt:hover{border-color:var(--c)}
+
+/* 开关 */
+.sw{
+  width:36px;height:20px;flex:none;padding:0;border:1px solid var(--rule);
+  background:none;border-radius:10px;cursor:pointer;position:relative;
+  transition:background-color 180ms linear,border-color 180ms linear;
+}
+.sw i{
+  position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;
+  background:var(--ink-3);transition:transform 180ms cubic-bezier(.2,.7,.2,1),background-color 180ms linear;
+}
+.sw.on{border-color:var(--ink);background:var(--ink)}
+.sw.on i{transform:translateX(16px);background:var(--paper)}
+
+/* 输出到：可点的值 */
+.pick{
+  display:inline-flex;align-items:center;gap:8px;padding:0;border:0;background:none;
+  font-family:inherit;font-size:15px;color:var(--ink);cursor:pointer;letter-spacing:.02em;
+}
+.pick .chev{color:var(--ink-3);font-size:13px;transition:transform 160ms linear}
+.pick:hover .chev{transform:translateX(3px)}
+.pick .pth{font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12.5px;color:var(--ink-2);letter-spacing:0}
+
+/* 删去原稿：一段空白之后孤立站着。三版同一条结构：左边字、右边一道「签字线」 */
+.cut{height:1px;background:var(--rule-soft);margin:34px 0 0}
+
+.row.danger{display:flex;align-items:center;justify-content:space-between;
+  gap:24px;border-bottom:none}
+.row.danger .txt{flex:1 1 auto;min-width:0}
+.row.danger .lab{color:var(--ink-2)}
+.sub{
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:11px;letter-spacing:.06em;color:var(--ink-3);margin-top:7px;line-height:1.6;
+}
+/* 甲／乙那两版的行高规则会压到这一行，单独放开 */
+.lay-a .row.danger,.lay-b .row.danger,.lay-c .row.danger{height:auto;padding:26px 0 0}
+
+/* 长按槽：一道「签字线」。按住时印色由左向右洇开；中途松手由右向左收回。
+   这一下是这个界面最重的动作，所以给它一条横线，而不是一个圆按钮 ——
+   线是「画押」的形状，按钮是「点一下」的形状。 */
+.hold{
+  position:relative;flex:none;width:168px;height:30px;margin-top:18px;
+  display:inline-flex;align-items:center;justify-content:center;
+  padding-bottom:10px;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:11.5px;letter-spacing:.14em;color:var(--ink-3);
+  background:none;border:0;cursor:pointer;user-select:none;
+  -webkit-user-select:none;touch-action:none;
+}
+.row.danger .hold{margin-top:0}
+.hold .track{
+  position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--rule);
+}
+.hold .ink{
+  position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--seal);
+}
+.hold.filling .ink{width:100%;transition:width 1000ms linear}
+.hold.retract .ink{width:0;transition:width 200ms cubic-bezier(.4,0,.2,1)}
+.hold.armed .ink{width:100%;transition:none}
+.hold.armed{color:var(--ink)}
+.hold.armed .track{background:var(--seal)}
+.hold .dot{
+  width:8px;height:8px;margin-right:8px;border:1px solid rgba(var(--seal-rgb),.45);
+  border-radius:1px;
+  transition:background-color 160ms linear,border-color 160ms linear;
+}
+.hold.armed .dot{background:var(--seal);border-color:var(--seal)}
+.hold .cap{position:relative}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>活板 · 偏好页 · 方向稿（可点原型）</h1>
+  <div class="sub">
+    这一页是<b>能点的</b>：点首屏右上角那枚印进偏好页；页里每一项都能动，包括长按删原稿的洇墨与回缩。
+    上面那条工具是看稿用的，不进软件。<br>
+    版式给三稿（账本 / 批注 / 紧凑），转场也给三稿（盖章 / 抽纸 / 直接换）—— 都是待你判的。
+  </div>
+</header>
+
+<div class="bar">
+  <div class="grp"><b>主题</b>
+    <button data-theme="light" class="on">浅</button><button data-theme="dark">深</button>
+  </div>
+  <div class="grp"><b>版式</b>
+    <button data-lay="a" class="on">甲 账本</button><button data-lay="b">乙 批注</button><button data-lay="c">丙 紧凑</button>
+  </div>
+  <div class="grp"><b>转场</b>
+    <button data-tr="a" class="on">甲 盖章</button><button data-tr="b">乙 抽纸</button><button data-tr="c">丙 直接换</button>
+  </div>
+  <button id="reset">重置</button>
+  <span class="hint">Esc 或点纸的空白处退回首屏</span>
+</div>
+
+<div class="frame light lay-a" id="frame" data-nav="drop" data-tr="a">
+
+  <!-- 右上角：印 + 日/月。全局一层，进偏好页时印淡出、日/月留着 -->
+  <div class="chrome">
+    <button class="pref" id="seal" type="button" aria-label="偏好"></button>
+    <button class="theme js-theme" type="button" aria-label="主题">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+        <path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/>
+        <circle cx="8" cy="8" r="2.9"/>
+      </svg>
+    </button>
+  </div>
+  <span class="pref-label">偏好</span>
+
+  <!-- ========== 首屏 ========== -->
+  <div class="screen" id="s-drop">
+    <div class="title"><span>把书拖到这里</span></div>
+    <div class="marks"><i></i><i></i><i></i><i></i></div>
+    <span class="about">关于</span>
+  </div>
+
+  <!-- ========== 偏好页 ========== -->
+  <div class="screen" id="s-prefs">
+    <button class="sk-back" id="back" type="button" aria-label="回上一步">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+           stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+    </button>
+
+    <div class="sheet" id="sheet">
+      <div class="col">
+        <h2 class="pg-title">偏好</h2>
+
+        <p class="sect">成书之形</p>
+
+        <div class="row">
+          <span class="lab">输出格式</span>
+          <div class="ctl">
+            <button class="fmt zh on" type="button" data-fmt="epub"><i></i><span class="cap">EPUB</span></button>
+            <button class="fmt dai" type="button" data-fmt="azw3"><i></i><span class="cap">AZW3</span></button>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="lab">内嵌字体</span>
+          <div class="ctl">
+            <button class="sw on" type="button" data-sw="fonts" role="switch" aria-checked="true"><i></i></button>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="lab">只留成书</span>
+          <div class="ctl">
+            <button class="sw" type="button" data-sw="only" role="switch" aria-checked="false"><i></i></button>
+          </div>
+        </div>
+
+        <div class="row last">
+          <span class="lab">输出到</span>
+          <div class="ctl">
+            <button class="pick" id="pick-out" type="button">
+              <span class="v">与书稿放在一起</span><span class="chev">›</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="cut"></div>
+
+        <div class="row danger last">
+          <div class="txt">
+            <span class="lab">删去原稿</span>
+            <div class="sub">原稿送进回收站，能捡回来</div>
+          </div>
+          <button class="hold" id="hold" type="button">
+            <span class="dot"></span><span class="cap">按住</span>
+            <span class="track"></span><span class="ink"></span>
+          </button>
+        </div>      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note" style="margin-top:34px;padding-top:16px;border-top:1px solid rgba(0,0,0,.12);
+     font-size:12.5px;line-height:1.9;color:#4E5255">
+  <h3 style="font-size:12.5px;margin:0 0 6px;color:#33373A">这一稿的判点</h3>
+  <ol style="margin:0;padding-left:22px">
+    <li><b>版式三稿</b>（工具条上切）：甲 账本＝左标签右控件、行间一道发丝线；乙 批注＝标签小字在上、控件在下；
+        丙 紧凑＝标签与控件同一行连读。<span style="color:#8A5A52">我建议甲</span>：四项是四种不同的控件，
+        左对齐的标签让人一眼扫完「这一页能定哪四件事」，控件一律靠右，手不用找。</li>
+    <li><b>转场三稿</b>（工具条上切）：甲 盖章＝首屏退 6px、偏好页从下方 8px 浮上来，200/240ms；
+        乙 抽纸＝整屏滑 18–22px，更"像翻过去一页"；丙 直接换＝纯淡入淡出 140ms。
+        <span style="color:#8A5A52">我建议甲</span>：这一下是「盖了个印、翻到背面」，不是翻页也不是换台；丙太生硬，乙像手机 App 的页面栈。</li>
+    <li><b>输出格式那两枚按钮绑哪两支色</b>：现在 EPUB＝朱、AZW3＝黛。<span style="color:#8A5A52">我建议就这两支</span>：
+        朱是这本书的主印色，EPUB 是主产物；AZW3 用黛（蓝）是因为朱青一红一绿，色弱用户分不出，朱黛一暖一冷最稳。</li>
+    <li><b>选中／未选怎么表达</b>：你说的是同一支色两个明度。现在两枚按钮<b>任何时候都带着自己那支色</b>
+        —— 选中是真色边框＋实心小方印＋墨字；未选是同一支色淡到 30%（边框）／55%（方印），字退成 <code>--ink-3</code>。
+        我另加了一道实心／空心的形状差，因为纯靠明度，未选那档要淡到 40% 上下，12.5px 的字就只剩约 2.3:1 读不清了。<span style="color:#8A5A52">若你坚持纯明度，我改回来。</span></li>
+    <li><b>「按住」这两个字留不留</b>：删原稿那一行现在写着「按住」。按项目口径，界面上不该留解释自己的东西；
+        但这一下是长按，不写就得靠用户自己试出来。<span style="color:#8A5A52">我建议留着</span>，且只在这里留。</li>
+    <li><b>整页竖着居中，还是贴着顶上排</b>：现在是居中（五项内容在 760 高里居中）。贴着顶排的话，
+        下半张纸会空得像没画完。<span style="color:#8A5A52">我建议居中</span>。</li>
+  </ol>
+
+  <h3 style="font-size:12.5px;margin:16px 0 6px;color:#33373A">已经做进去的动效（都能点）</h3>
+  <ul style="margin:0;padding-left:20px">
+    <li>悬停印 → 竖排「偏好」淡入；按下印 → 印缩到 0.92 再回弹，随后按选中转场进偏好页。</li>
+    <li>输出格式：两枚按钮各自开关，一次点击即得；边框、方印、字色三样一起变，160ms。</li>
+    <li>两个开关：圆钮滑动 180ms，开＝墨底纸钮，关＝空圈。</li>
+    <li>输出到：值可点，悬停箭头右移 3px；演示里点一下会在「与书稿放在一起」和一条示例路径之间往返。</li>
+    <li>删去原稿：一条<b>签字线</b>。按住 → 2px 印色线由左向右洇满（1000ms）；中途松手 → 由右向左收回（200ms），
+        不弹任何文案；洇满 → 方印变实心、字转「已定」、线留住。再点一下可撤销。</li>
+    <li>日/月每一屏都在：偏好页右上角也有，点它换深浅（真机是三态循环，演示里两态）。</li>
+    <li>Esc、左上角箭头、点纸的空白处 → 按同一转场退回首屏。</li>
+  </ul>
+
+  <h3 style="font-size:12.5px;margin:16px 0 6px;color:#33373A">口径（照 docs/notes/prefs-page-plan.md）</h3>
+  <ul style="margin:0;padding-left:20px">
+    <li>五项顺序：输出格式 / 内嵌字体 / 只留成书 / 输出到 —— 隔断 —— 删去原稿。</li>
+    <li>没有「保存 / 确定 / 取消」：改了就是改了，即时生效。演示里也是即时生效，刷新才回默认。</li>
+    <li>危险项孤立站着、字退小；删除走回收站，文案「原稿送进回收站，能捡回来」。</li>
+    <li>雅化只在动作与归属：EPUB / AZW3 / 字体名 / 路径一律照实。</li>
+    <li>本稿没有动 <code>gui/ui.html</code>，也没有动任何资产。</li>
+  </ul>
+</div>
+</div>
+
+<script>
+var frame = document.getElementById('frame');
+var sheet = document.getElementById('sheet');
+
+/* ---------- 主题 ---------- */
+function setTheme(t){
+  frame.classList.toggle('light', t === 'light');
+  frame.classList.toggle('dark', t === 'dark');
+  document.querySelectorAll('.bar [data-theme]').forEach(function(b){
+    b.classList.toggle('on', b.dataset.theme === t);
+  });
+}
+document.querySelectorAll('.bar [data-theme]').forEach(function(b){
+  b.addEventListener('click', function(){ setTheme(b.dataset.theme); });
+});
+/* 界面里那枚日/月：点一下换深浅（真机上它是三态循环，演示里两态够用） */
+document.querySelectorAll('.frame .js-theme').forEach(function(b){
+  b.addEventListener('click', function(e){
+    e.stopPropagation();
+    setTheme(frame.classList.contains('dark') ? 'light' : 'dark');
+  });
+});
+
+/* ---------- 版式 ---------- */
+document.querySelectorAll('.bar [data-lay]').forEach(function(b){
+  b.addEventListener('click', function(){
+    ['a','b','c'].forEach(function(k){ frame.classList.remove('lay-' + k); });
+    frame.classList.add('lay-' + b.dataset.lay);
+    document.querySelectorAll('.bar [data-lay]').forEach(function(x){
+      x.classList.toggle('on', x === b);
+    });
+  });
+});
+
+/* ---------- 转场 ---------- */
+document.querySelectorAll('.bar [data-tr]').forEach(function(b){
+  b.addEventListener('click', function(){
+    frame.dataset.tr = b.dataset.tr;
+    document.querySelectorAll('.bar [data-tr]').forEach(function(x){
+      x.classList.toggle('on', x === b);
+    });
+  });
+});
+
+/* ---------- 进 / 出偏好页 ---------- */
+function goPrefs(){ frame.dataset.nav = 'prefs'; }
+function goDrop(){ frame.dataset.nav = 'drop'; }
+
+document.getElementById('seal').addEventListener('click', function(e){
+  e.stopPropagation();
+  goPrefs();
+});
+document.getElementById('back').addEventListener('click', function(e){
+  e.stopPropagation();
+  goDrop();
+});
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape') goDrop();
+});
+/* 点纸的空白处退回：落在偏好页空白、且不是控件上时 */
+document.getElementById('s-prefs').addEventListener('click', function(e){
+  if (e.target === this || e.target === sheet || e.target.classList.contains('col')) goDrop();
+});
+
+/* ---------- 输出格式：两枚按钮各自开关 ---------- */
+document.querySelectorAll('.fmt').forEach(function(b){
+  b.addEventListener('click', function(){ b.classList.toggle('on'); });
+});
+
+/* ---------- 两个开关 ---------- */
+document.querySelectorAll('.sw').forEach(function(b){
+  b.addEventListener('click', function(){
+    b.classList.toggle('on');
+    b.setAttribute('aria-checked', b.classList.contains('on') ? 'true' : 'false');
+  });
+});
+
+/* ---------- 输出到：演示里在两种值之间往返 ---------- */
+var pick = document.getElementById('pick-out');
+var picked = false;
+pick.addEventListener('click', function(){
+  picked = !picked;
+  pick.querySelector('.v').textContent = picked ? 'D:\\书稿\\活板成品' : '与书稿放在一起';
+  pick.querySelector('.v').classList.toggle('pth', picked);
+});
+
+/* ---------- 删去原稿：长按 1000ms ---------- */
+var hold = document.getElementById('hold');
+var cap = hold.querySelector('.cap');
+var timer = null, armed = false;
+
+function resetHold(){
+  hold.classList.remove('filling');
+  hold.classList.add('retract');
+  window.setTimeout(function(){ hold.classList.remove('retract'); }, 220);
+}
+hold.addEventListener('pointerdown', function(e){
+  e.preventDefault();
+  try { hold.setPointerCapture(e.pointerId); } catch (err) {}
+  if (armed){                       /* 已定：点一下撤销 */
+    armed = false;
+    hold.classList.remove('armed');
+    cap.textContent = '按住';
+    hold.classList.remove('filling');
+    hold.classList.add('retract');
+    window.setTimeout(function(){ hold.classList.remove('retract'); }, 220);
+    return;
+  }
+  hold.classList.remove('retract');
+  hold.classList.add('filling');    /* 从当前宽度接着走（收回半途也能续） */
+  timer = window.setTimeout(function(){
+    armed = true;
+    hold.classList.remove('filling');
+    hold.classList.add('armed');
+    cap.textContent = '已定';
+  }, 1000);
+});
+function cancelHold(){
+  if (armed || !timer) return;
+  window.clearTimeout(timer);
+  timer = null;
+  resetHold();
+}
+hold.addEventListener('pointerup', function(e){
+  if (timer) { window.clearTimeout(timer); timer = null; }
+  if (!armed) resetHold();
+});
+hold.addEventListener('pointercancel', function(){
+  if (timer) { window.clearTimeout(timer); timer = null; }
+  if (!armed) resetHold();
+});
+hold.addEventListener('pointerleave', function(){
+  if (timer) { window.clearTimeout(timer); timer = null; }
+  if (!armed) resetHold();
+});
+
+/* ---------- 重置 ---------- */
+document.getElementById('reset').addEventListener('click', function(){
+  goDrop();
+  document.querySelectorAll('.fmt').forEach(function(b){
+    b.classList.toggle('on', b.dataset.fmt === 'epub');
+  });
+  document.querySelectorAll('.sw').forEach(function(b){
+    var on = b.dataset.sw === 'fonts';
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  picked = false;
+  pick.querySelector('.v').textContent = '与书稿放在一起';
+  pick.querySelector('.v').classList.remove('pth');
+  armed = false;
+  hold.classList.remove('armed','filling','retract');
+  cap.textContent = '按住';
+});
+</script>
+</body>
+</html>

@@ -41,9 +41,11 @@ __all__ = [
     "BODY_FAMILY",
     "HEADING_FAMILY",
     "EXTB_FAMILY",
+    "KAI_FAMILY",
     "BODY_ROLE",
     "HEADING_ROLE",
     "EXTB_ROLE",
+    "KAI_ROLE",
     "EmbeddedFont",
     "FontPlan",
     "available_fonts",
@@ -69,11 +71,14 @@ BODY_FAMILY = "huoban-serif"
 HEADING_FAMILY = "huoban-sans"
 # 补字 family：只挂扩展 B 区，排在正文 family 之后当补丁。
 EXTB_FAMILY = "huoban-extb"
+# 楷体：诗词/韵文/章标题等用（2026-11-28 起内嵌霞鹜文楷，OFL 1.1）。
+KAI_FAMILY = "huoban-kai"
 
-# 角色名：正文用宋体、标题用黑体、扩展 B 区用花园明朝（契约固定）。
+# 角色名：正文用宋体、标题用黑体、扩展 B 区用花园明朝、楷体用霞鹜文楷。
 BODY_ROLE = "body"
 HEADING_ROLE = "heading"
 EXTB_ROLE = "extb"
+KAI_ROLE = "kai"
 
 # 补字字体管的码位范围。花园明朝 B 的 cmap 只有扩展 B 区（实测 42711 个，
 # 基本区 / 扩 A / 扩 C 都是 0），所以限定在这一段，别让它去抢常用字的字形。
@@ -101,6 +106,15 @@ _CANDIDATES: dict[str, tuple[str, ...]] = {
         "SourceHanSansSC-Regular.otf",
         "NotoSansCJKsc-Regular.otf",
     ),
+    # 楷体：霞鹜文楷（LXGW WenKai，OFL 1.1）。Regular 一份即可；
+    # Mono/Lite 是变体，排在后面兜底。
+    KAI_ROLE: (
+        "LXGWWenKai-Regular.ttf",
+        "LXGWWenKai-Regular.otf",
+        "LXGWWenKai.ttf",
+        "LXGWWenKaiLite-Regular.ttf",
+        "LXGWWenKaiMono-Regular.ttf",
+    ),
     # 补字：只要 B 那份（A 只有基本区，用不上）。花园明朝的 B 是独立文件，
     # 不存在"选 A 还是选 B"的问题 —— 这里只可能落到 B。
     EXTB_ROLE: (
@@ -111,7 +125,11 @@ _CANDIDATES: dict[str, tuple[str, ...]] = {
 }
 
 # 白名单标记：文件名（小写）里含其中之一才允许内嵌。
-_OFL_MARKERS = ("noto", "sourcehan", "source-serif", "source-sans", "hanamin", "hanazono")
+_OFL_MARKERS = (
+    "noto", "sourcehan", "source-serif", "source-sans", "hanamin", "hanazono",
+    # 霞鹜文楷（LXGW WenKai，OFL 1.1）
+    "lxgw", "wenkai",
+)
 
 # 黑名单标记：命中就不嵌，哪怕用户显式指了路径。白名单在先，这里只是双保险 ——
 # 防止有人起个 "NotoSongti" 之类的名字把商业字体混进来。
@@ -132,6 +150,11 @@ _ROLE_SPEC: dict[str, tuple[str, tuple[tuple[str, ...], ...]]] = {
     HEADING_ROLE: ("sans", (
         ("Noto Sans CJK SC",), ("Source Han Sans SC",),
         ("PingFang SC",), ("Microsoft YaHei",), ("微软雅黑",),
+    )),
+    # 楷体：内嵌 family 排第一，系统楷体只作回退（与正文/标题同一口径）。
+    KAI_ROLE: ("kai", (
+        ("LXGW WenKai",), ("霞鹜文楷",),
+        ("Kaiti SC",), ("STKaiti",), ("楷体",), ("KaiTi",),
     )),
     # 补字字体基本没人装到系统里，local() 只是"用户自己装了花園明朝B"时的兜底。
     EXTB_ROLE: ("extb", (
@@ -525,12 +548,21 @@ def plan_fonts(
     cache: dict[str, tuple[bytes, str, str, set[str]]] = {}
     embedded_roles: dict[str, str] = {}  # 包内文件名 → 已用的 family（防重复条目）
 
-    for role in (BODY_ROLE, HEADING_ROLE):
-        override = body_font if role == BODY_ROLE else heading_font
+    for role in (BODY_ROLE, HEADING_ROLE, KAI_ROLE):
+        if role == BODY_ROLE:
+            override = body_font
+        elif role == HEADING_ROLE:
+            override = heading_font
+        else:
+            override = None
         source = _resolve_source(role, override, pool, warnings)
         if not source:
             continue
-        family = BODY_FAMILY if role == BODY_ROLE else HEADING_FAMILY
+        family = {
+            BODY_ROLE: BODY_FAMILY,
+            HEADING_ROLE: HEADING_FAMILY,
+            KAI_ROLE: KAI_FAMILY,
+        }[role]
         stem, local_chain = _ROLE_SPEC[role]
         try:
             if source not in cache:

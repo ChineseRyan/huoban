@@ -1,0 +1,3069 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活板 · 偏好页「输出到」：清空与换目录（改稿二）</title>
+<style>
+
+  :root {
+    --paper: #F1EFE8;
+    --paper-2: #E9E6DD;
+    --ink: #1B1D1E;
+    --ink-2: #6B675C;
+    --ink-3: #928C7E;
+    --seal: #A83A2E;
+    --seal-rgb: 168, 58, 46;
+    /* 同名覆盖弹窗（第二批）：遮罩与投影，照 designs/覆盖旧产物-弹窗-甲.html */
+    --scrim: rgba(27, 29, 30, 0.34);
+    --dlg-shadow: 0 20px 48px -10px rgba(20, 22, 26, 0.34), 0 2px 8px rgba(20, 22, 26, 0.10);
+    /* 偏好页「AZW3」那块印绑的黛色（设计定：浅 #35577D / 深 #8FB0D6）。 */
+    --dai: #35577D;
+    --dai-rgb: 53, 87, 125;
+    /* 拖放墨团的五支色不在这里：它们挂在 #drop-area 自己的 --tone-l/--tone-d 上
+       （见「拖放：一团墨跟手」一节），因为每次拖拽要随机换一支。 */
+    /* 背景残字的颜色：比 ink-3 还淡一档。只在处理中页的背景里用。 */
+    --faint: #B7AE9B;
+    --rule: rgba(27, 29, 30, 0.16);
+    --rule-soft: rgba(27, 29, 30, 0.09);
+    --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+    --sans: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+
+    /* 印色的几档透明度。抽成变量是为了深色模式能整组换掉 ——
+       在深底上 rgba(印, 0.035) 几乎不可见，直接换色比逐处调 alpha 可靠。 */
+    --seal-tint: rgba(168, 58, 46, 0.035);
+    --seal-line: rgba(168, 58, 46, 0.5);
+    --seal-line-2: rgba(168, 58, 46, 0.55);
+    --seal-fill: rgba(168, 58, 46, 0.06);
+    --seal-border: rgba(168, 58, 46, 0.4);
+
+    /* 悬停底色、行分隔线、滚动条：都是"墨的淡淡一层"，
+       深色模式下要换成"纸的淡淡一层"。 */
+    --hover: rgba(27, 29, 30, 0.03);
+    --row-line: rgba(27, 29, 30, 0.05);
+    --thumb: rgba(27, 29, 30, 0.16);
+    --thumb-hover: rgba(27, 29, 30, 0.28);
+
+    /* 主按钮：浅色下是墨底纸字，深色下反过来。 */
+    --primary-bg: #1B1D1E;
+    --primary-fg: #F6F3EC;
+    --primary-hover: #33373A;
+  }
+
+  /* ---------- 深色模式 ----------
+     试用反馈"应用无深色模式"。三态：跟随系统 / 固定深 / 固定浅，
+     由 JS 写 <html data-dark="1|0"> 决定，CSS 只认这个属性（不认 media query）——
+     认属性才能让"固定浅色"在系统是深色时也真的浅。
+     配色取封面「松墨」那套 (#15181D 底 / 宣纸白字)，不是纯黑纯白：
+     纯 #000 上的白字会发晕，纯 #FFF 会刺眼。
+     印色压暗到 #D65E4D（关于页重设计 v2 定下的深色朱砂，2026-11-12 开发者定，
+     见 docs/notes/about-seal-dark-color.md；原 #E07A6C 偏粉、已作废）。
+     #D65E4D 在深底上约 4.7:1，小字号的警告文字仍过 4.5:1。 */
+  .frame[data-dark="1"] {
+    --paper: #15181D;
+    --paper-2: #1D2128;
+    --ink: #E8E4DA;
+    --ink-2: #A8A296;
+    --ink-3: #77726A;
+    --seal: #D65E4D;
+    --seal-rgb: 214, 94, 77;
+    --scrim: rgba(4, 6, 9, 0.60);
+    --dlg-shadow: 0 24px 56px -8px rgba(0, 0, 0, 0.62), 0 2px 10px rgba(0, 0, 0, 0.35);
+    --dai: #8FB0D6;
+    --dai-rgb: 143, 176, 214;
+    --faint: #565248;
+    --rule: rgba(232, 228, 218, 0.20);
+    --rule-soft: rgba(232, 228, 218, 0.11);
+
+    --seal-tint: rgba(214, 94, 77, 0.10);
+    --seal-line: rgba(214, 94, 77, 0.55);
+    --seal-line-2: rgba(214, 94, 77, 0.6);
+    --seal-fill: rgba(214, 94, 77, 0.12);
+    --seal-border: rgba(214, 94, 77, 0.45);
+
+    --hover: rgba(232, 228, 218, 0.05);
+    --row-line: rgba(232, 228, 218, 0.07);
+    --thumb: rgba(232, 228, 218, 0.18);
+    --thumb-hover: rgba(232, 228, 218, 0.30);
+
+    --primary-bg: #E8E4DA;
+    --primary-fg: #15181D;
+    --primary-hover: #CFC9BC;
+  }
+
+  /* 换主题时不要闪白：只在 body 上做颜色过渡，别给 * 加 transition
+     （那会让拖放边框、进度条之类的动画一起变慢）。 */
+  .frame { transition: background-color 140ms linear, color 140ms linear; }
+  @media (prefers-reduced-motion: reduce) {
+    .frame { transition: none; }
+  }
+
+  * { box-sizing: border-box; }
+
+  .frame {
+    margin: 0;
+    height: 100%;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    /* 拖进来时整窗是落点，任何地方都不该出现文字光标 */
+    cursor: default;
+    -webkit-user-select: none;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  /* 视图互斥。用 display:none 而不是重新加载页面。 */
+  .frame[data-view="drop"] #view-drop,
+  .frame[data-view="busy"] #view-busy,
+  .frame[data-view="result"] #view-result,
+  .frame[data-view="review"] #view-review,
+  .frame[data-view="meta"] #view-meta,
+  .frame[data-view="done"] #view-done,
+  .frame[data-view="about"] #view-about,
+  .frame[data-view="prefs"] #view-prefs,
+  .frame[data-view="error"] #view-error { display: block; }
+
+  .view { display: none; height: 100%; }
+
+  /* ---------- 窗口边角 ----------
+     没有顶栏了。原来那一条 52px 的横带（书印 + 名字 + 版本号 + 主题）
+     是每一屏都要交的过路费：它在，内容就矮 52px —— ④ 页为此差 28px，
+     把四个封面动作挤出视口。而它回答的问题（这是什么程序）用户只问一次。
+     现在只留两样贴角的东西：右上角一枚没有框的日/月（决定5），
+     每一屏都在（「关于」页除外）；复核页和 ④ 页的左上角各有一枚返回
+     箭头，点它回上一屏（决定23）。首页只留右上角这枚日/月 —— 首页本来
+     就是空的那一屏。
+     用 fixed 贴窗口边，不占版面高度；pointer-events 只在子元素上开，
+     免得它挡住下面整片拖放区。 */
+  .chrome {
+    position: fixed;
+    top: 0; right: 0;
+    padding: 10px 12px;
+    z-index: 30;
+    /* 印 + 日/月并排：两枚同为 28×28、间距 8px，印在左（设计 2026-11-23 判）。 */
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    transition: opacity 200ms linear;
+  }
+
+  .chrome > * { pointer-events: auto; }
+
+  /* 主题按钮：一个图标，没有框，没有底。三态（跟随系统/深/浅）点一下换一个。
+     贴在窗口右上角之后，它的视觉重量必须低于任何一个正文元素 ——
+     20px 的线图标、--ink-3、悬停才升到 --ink。 */
+  .theme-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--ink-3);
+    cursor: pointer;
+    border-radius: 3px;
+    transition: color 140ms linear, background-color 140ms linear;
+  }
+
+  .theme-btn:hover { color: var(--ink); background: var(--hover); }
+
+  .theme-btn svg { display: block; width: 20px; height: 20px; }
+
+  /* 页面顶部的那一行：左边是第几步，右边是文件名。
+     步骤指示原来在顶栏里，和主题按钮、版本号挤在一起 —— 三件小事并排，
+     顶栏就成了仪表盘。挪进正文之后它变成"页码"，和这套纸面语言是一路的：
+     书的页码本来就在页脚/页眉的角落，不在书脊上。
+     只留两位序号，不写"N / 5"：总步数是硬编码，加一页就会谎报；
+     而"这是第几步"本来就在序号里，分母不说也知道。 */
+  .pagetop {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 26px;
+  }
+
+  .pgno {
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pgname {
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--ink-2);
+  }
+
+  main {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- ① 导入：整窗即拖放区 ---------- */
+
+  /* 为什么：见 docs/notes/drop-click-whole-window.md */
+  /* 整个窗口都是落点；但"按钮"只在四角裁切线围出的框里 —— 热区见 #drop-hot。
+     框自己不再接 click，里面只挂热区这一份监听，所以不会点一次弹两个文件框。 */
+  #drop-area {
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    padding: 48px;
+    /* 墨团要跟着光标跑到纸边上：跑出去就裁掉，别让它在窗外面撑出一截滚动区 */
+    overflow: hidden;
+  }
+
+  /* 四角裁切线，代替原来那圈虚线。
+     虚线框是"上传控件"的形状，每个网页都有；裁切线是"纸"的形状 ——
+     印刷里它标"沿这儿裁"，正好是这本工具的语言（宣纸、墨、印）。
+     更实际的好处：它只占四个角，中间那片整块留给字，不再是一个
+     1013×530 的大框套两行小字、四周全是空白。
+     尺寸变化是给"拖进来了"用的：角往里长，像纸被压住四角。 */
+  /* 26px 的时候右上那根裁切线正好压在主题按钮底下，被挡掉了一半 ——
+     四根线断一根，看着像渲染坏了。让到 40px：裁切线退到按钮内侧，
+     四角齐了，框也比原来那圈虚线更"外"、更像纸的裁切标记。 */
+  #drop-area .marks {
+    position: absolute;
+    inset: 40px;
+    pointer-events: none;
+    transition: opacity 220ms linear;
+  }
+
+  #drop-area .marks i {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    border: 0 solid var(--ink-3);
+    transition: border-color 180ms linear,
+                width 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                height 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  #drop-area .marks i:nth-child(1) { top: 0;    left: 0;  border-top-width: 1px;    border-left-width: 1px; }
+  #drop-area .marks i:nth-child(2) { top: 0;    right: 0; border-top-width: 1px;    border-right-width: 1px; }
+  #drop-area .marks i:nth-child(3) { bottom: 0; left: 0;  border-bottom-width: 1px; border-left-width: 1px; }
+  #drop-area .marks i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+
+  /* 点击热区：跟 .marks 同一个 inset:40px —— 裁切线画在哪，可点的框就到哪。
+     全透明，只吃鼠标不吃像素（墨团、涟漪、字都还看得见）；cursor 只在这个框里
+     是手型，框外是普通指针，点了什么都不发生。 */
+  #drop-hot {
+    position: absolute;
+    inset: 40px;
+    cursor: pointer;
+  }
+
+  #drop-hot:hover ~ .marks i { border-color: var(--ink-3); }
+
+  /* ---------- 拖放：一团墨跟手 ----------
+     悬停阶段只有一种状态：文件进了框，一团墨跟着光标洇开，题字换成「请松手」。
+     书还是非书在悬停期判不出来 —— 实测（_shot/drag_spike.log）：dragenter /
+     dragover 阶段 getAsFile() 与 webkitGetAsEntry() 一律是 null，.lnk 连 MIME
+     都没有。所以这一段不给判词，结论交给松手后的流程（Python 按后缀判）。
+
+     墨的颜色每拖一次抽一支：五支都从封面色板（gui/cover.py 的六套配色）与正文墨
+     里取，用户之后挑封面见的也是这一套，不是随手找五个好看的颜色。深浅各一档，
+     随主题切；--tone 是给 rgba() 用的 RGB 三元组，--tone-solid 是同色的实色
+     （题字用）。一次拖拽内不换色，换了像故障。
+
+     两层，都是 pointer-events:none 的绝对定位方块，靠 --x/--y 跟光标：
+     .bloom 是一团径向渐变的墨，.ripple 是一圈从墨心荡开的环。 */
+  #drop-area .bloom,
+  #drop-area .ripple {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 560px;
+    height: 560px;
+    /* 让 translate(50%,50%) 时墨心正好落在 0,0，之后写像素坐标即可 */
+    margin: -280px 0 0 -280px;
+    pointer-events: none;
+    border-radius: 50%;
+    transform: translate(var(--x, 50%), var(--y, 50%)) scale(0.88);
+    opacity: 0;
+  }
+
+  #drop-area .bloom {
+    background: radial-gradient(circle closest-side,
+                rgba(var(--tone), 0.16) 0%,
+                rgba(var(--tone), 0.11) 34%,
+                rgba(var(--tone), 0.045) 62%,
+                rgba(var(--tone), 0) 100%);
+    transition: opacity 300ms linear,
+                transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* 第一次显形那一帧不许有位移过渡。transform 上那条 420ms 缓动是给"跟手"用的：
+     光标移动时墨团稍微落后一点，看着像洇开。但兜底的 --x/--y 是 50%，那是相对
+     墨团自身 560px 算的，落在区域左上 280,280 处 —— 带着过渡显形，墨团会从那里
+     一路飘到光标，像从别处飞过来。所以第一次写坐标时挂上这个类，写完立刻摘掉。
+
+     只掐掉 transform 那一条：淡入留着，墨团在光标底下慢慢显出来才对。 */
+  #drop-area.bloom-snap .bloom { transition: opacity 300ms linear; }
+
+  #drop-area .ripple {
+    border: 1px solid rgba(var(--tone), 0.30);
+    transform: translate(var(--x, 50%), var(--y, 50%)) scale(0.25);
+  }
+
+  /* 五支色的两档值写在这里，是兜底：平时那团墨 opacity 是 0，看不出颜色，
+     但 rgba(var(--tone), …) 需要一个有效值，没有它整条渐变作废。
+     兜底用第一支（朱），也就是 --seal 那一支。抽色时由 JS 改这四行。
+     深色档在 .frame[data-dark="1"] 那条更具体的选择器里接管 —— 选择器更具体，
+     所以就算 --tone-l 被内联改过，深色下拿到的仍是 --tone-d。 */
+  #drop-area {
+    --tone-l: 168, 58, 46;
+    --tone-d: 214, 94, 77;
+    --solid-l: #A83A2E;
+    --solid-d: #D65E4D;
+    --tone: var(--tone-l);
+    --tone-solid: var(--solid-l);
+  }
+  .frame[data-dark="1"] #drop-area {
+    --tone: var(--tone-d);
+    --tone-solid: var(--solid-d);
+  }
+
+  #drop-area[data-drop="drag"] .bloom { opacity: 1; }
+
+  @keyframes ripple {
+    0%   { opacity: 0.5;
+           transform: translate(var(--x, 50%), var(--y, 50%)) scale(0.22); }
+    70%  { opacity: 0.14; }
+    100% { opacity: 0;
+           transform: translate(var(--x, 50%), var(--y, 50%)) scale(1); }
+  }
+
+  #drop-area[data-drop="drag"] .ripple {
+    animation: ripple 1600ms cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+  }
+
+  /* 拖入时四角裁切线退到后面去：这时候画面主角是墨团，角是配角 */
+  #drop-area[data-drop="drag"] .marks { opacity: 0.45; }
+
+  /* 拖入时右上主题按钮与右下「关于」也让位 */
+  body[data-drop-active="1"] .chrome,
+  body[data-drop-active="1"] #btn-about { opacity: 0.3; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #drop-area .bloom { transition: opacity 120ms linear; }
+    #drop-area[data-drop="drag"] .ripple { animation: none; opacity: 0.3; }
+  }
+
+  /* 首屏只有一句话：宋体 30px、字距 0.1em —— 宋体的横细竖粗在浅底上很像书名，
+     这一屏除了书名什么都不该有。 */
+  /* 一句话的两个状态叠在同一格里：位置、字号全不动，只交叉淡换字与颜色。
+     两态分别是「平时 / 拖着文件」（迎宾态只有这一句「请松手」）。
+
+     用 grid 1×1 而不是绝对定位：两份字都放进同一个格子，格子宽度取最宽那份
+     （平时态那六个字），所以换态时字宽变了也不会把版面推一下。 */
+  .drop-title {
+    display: grid;
+    /* 标题只是字，不吃鼠标：点它应当落到底下的热区，弹出文件选择框 */
+    pointer-events: none;
+    font-size: 30px;
+    letter-spacing: 0.10em;
+    font-weight: 400;
+    line-height: 1.25;
+    /* 字距会把最后一个字后面也加上一份，整体看起来右偏，用负边距抵掉 */
+    margin-right: -0.10em;
+  }
+
+  .drop-title span {
+    grid-area: 1 / 1;
+    justify-self: center;
+    opacity: 0;
+    /* 纸色光晕：墨团可能压在字后面，没有它字会被吃掉 */
+    text-shadow: 0 0 18px var(--paper), 0 0 18px var(--paper),
+                 0 0 10px var(--paper), 0 0 4px var(--paper);
+    transition: opacity 200ms linear, color 200ms linear;
+  }
+
+  .drop-title .t-idle { opacity: 1; color: var(--ink); }
+  /* 迎宾那句用这一拖抽到的实色：和墨团同一支，看着是同一件事 */
+  .drop-title .t-drag { color: var(--tone-solid); }
+
+  #drop-area[data-drop="drag"] .drop-title .t-idle { opacity: 0; }
+  #drop-area[data-drop="drag"] .drop-title .t-drag { opacity: 1; }
+
+  /* ---------- 右键菜单：只给三个输入框 ----------
+     自绘的一块纸，不借系统菜单的外观（Windows 那套灰白弹层与这身纸墨是两回事）：
+     纸底、墨字、悬停压一层印色淡底，深浅全交给变量跟着主题走。
+     位置由 JS 贴着光标放，越界时夹回窗口内 —— 这里只管它长什么样。
+     只有书名 / 作者 / 输出目录三个框会亮出它（语言框不做）。 */
+  .ctx-menu {
+    position: fixed;
+    z-index: 80;
+    min-width: 128px;
+    padding: 5px 0;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    box-shadow: 0 8px 22px rgba(27, 29, 30, 0.14);
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 0.03em;
+  }
+
+  .ctx-menu[hidden] { display: none; }
+
+  .ctx-menu button {
+    display: block;
+    width: 100%;
+    padding: 7px 14px;
+    background: none;
+    border: 0;
+    text-align: left;
+    font: inherit;
+    letter-spacing: inherit;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .ctx-menu button:hover:not(:disabled) { background: var(--seal-tint); }
+  .ctx-menu button:disabled { color: var(--ink-3); cursor: default; }
+
+  /* ---------- 关于 ----------
+     自用工具，「这是什么程序」一辈子只问一次，答一次就够了 ——
+     所以这一屏不做功能说明：没有致谢、没有许可证、没有作者、没有年份。
+     留下只有一枚印和一行版本号，像书末那块牌记：字越少，越像一件成品。
+
+     内容总共 165px 高，永远比最小视口（520）矮，所以垂直居中直接用 center；
+     auto margin 那套是给会超高的错误页用的，这儿用不上。
+
+     这一屏还隐掉了右上角那枚主题按钮 —— 关于页是全站唯一没有窗框的一屏。
+     想比深/浅两版印色，Esc 回首页切一次再点进来。 */
+  #view-about main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 关于页改成上下两段：牌记居中，页脚贴底（v2 落地，2026-11-14）。
+     main 让出页脚那一条；本屏的 --ink-3 压深一档，但**只在本屏生效** ——
+     全局 --ink-3 还管着别的屏的次要文字，动了就是整站变深，超出「只动关于屏」的范围。 */
+  .frame[data-view="about"] #view-about { display: flex; flex-direction: column; }
+  #view-about main { flex: 1; height: auto; }
+  #view-about { --ink-3: #6F695F; }
+  .frame[data-dark="1"] #view-about { --ink-3: #8D8880; }
+
+  /* 印面：一张 264×264 的 alpha 蒙版，底色吃 var(--seal) ——
+     颜色不写死，浅色是 #A83A2E、深色是 #D65E4D（2026-11-14 由 #E07A6C 改来），两版一次写。
+     112px 是三档尺子量的：88 字口糊、136 压住版本号。
+     ★ 蒙版图必须是带 alpha 通道的 RGBA：灰度 PNG 不会自动当遮罩，
+       会整块糊成实心方块（这个坑踩过）。
+     ★ -webkit- 前缀与标准属性双写，WebView2 两个都认，缺一个就没效果。 */
+  .ab-mark {
+    /* 第 8 条（v2）：印面响应式 —— 72 是「字口不糊」的下限，112 是「不压版本号」的上限。 */
+    width: clamp(72px, 18vw, 112px);
+    height: clamp(72px, 18vw, 112px);
+    background-color: var(--seal);
+    -webkit-mask-image: url("data:image/png;base64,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");
+    mask-image: url("data:image/png;base64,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");
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+  }
+
+  /* 版本号：这一屏唯一一行字。12px / 0.16em 字距 / --ink-3，
+     比正文还淡一档 —— 它是这块牌记的落款，不是标题。 */
+  .ab-ver {
+    margin-top: 34px;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    margin-right: -0.16em;
+    color: var(--ink-3);
+    line-height: 1.6;
+    /* v2 第 1 条：版本号用等宽数字，免得换版本时整行左右跳。 */
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- 关于页页脚（v2 落地，2026-11-14）----------
+     左边两条外链，右边「请喝杯茶」。页脚贴窗口底，窄屏 wrap 后按钮仍靠右
+     （margin-left:auto 全局生效）。 */
+  .ab-footer {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    border-top: 1px solid var(--rule);
+    padding: 24px 24px 32px;
+  }
+  @media (min-width: 600px) {
+    .ab-footer { padding-left: 48px; padding-right: 48px; }
+  }
+  .ab-footer[hidden] { display: none; }
+
+  .ab-links { display: flex; align-items: center; gap: 24px; }
+
+  .ab-link {
+    color: var(--ink);
+    text-decoration: none;
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+  }
+  /* 箭头交给 CSS 画，强制文本渲染，别让系统换成彩色 emoji。 */
+  .ab-link::after {
+    content: "\2197";
+    font-size: 0.85em;
+    margin-left: 2px;
+    vertical-align: 0.15em;
+    font-variant-emoji: text;
+  }
+
+  .ab-sep { width: 1px; height: 18px; background: var(--rule); }
+
+  /* 打赏区：按钮 + 悬停二维码。二维码绝对定位在按钮正上方，
+     用 padding-bottom 把空隙填进自己盒子 —— 光标从按钮往上挪时不会掉出悬停区，
+     否则鼠标一进空隙二维码就灭，闪一下像是坏了。 */
+  .ab-donate { position: relative; margin-left: auto; }
+
+  .ab-btn {
+    min-width: 120px;
+    height: 36px;
+    padding: 0 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 1px solid var(--seal-border);
+    border-radius: 0;
+    color: var(--seal);
+    font-family: var(--sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .ab-btn span {
+    letter-spacing: 0.08em;
+    margin-right: -0.08em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ab-qr {
+    position: absolute;
+    right: -16px;          /* 图片自带 4 模组透明静区，退 16px 让二维码本体右缘与按钮右缘对齐 */
+    bottom: 100%;
+    padding-bottom: 12px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 140ms linear, visibility 0s linear 140ms;
+  }
+  .ab-donate:hover .ab-qr,
+  .ab-donate:focus-within .ab-qr {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 140ms linear;
+  }
+
+  .ab-qr img { display: block; width: 180px; height: 180px; }
+  .ab-qr .qr-dark { display: none; }
+  .frame[data-dark="1"] .ab-qr .qr-light { display: none; }
+  .frame[data-dark="1"] .ab-qr .qr-dark { display: block; }
+
+  /* 关于页不留窗框 */
+  .frame[data-view="about"] .chrome { display: none; }
+
+  /* 首页右下角那枚「关于」。11px、--ink-3、无框无底 ——
+     它是这一屏最轻的东西，轻到不参与「把书拖到这里」那套版面，
+     被指到才浮上来一档。 */
+  #btn-about {
+    position: fixed;
+    right: 28px;
+    bottom: 14px;
+    z-index: 30;
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    padding: 4px 6px;
+    /* 字距在末字后面也加一份，右端看着缩不进去，用负内边距抵掉 */
+    padding-right: calc(6px - 0.16em);
+    line-height: 1;
+    color: var(--ink-3);
+    background: none;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: color 140ms linear, opacity 200ms linear;
+  }
+
+  #btn-about:hover { color: var(--ink); }
+
+  /* ---------- ② 处理中：一本书正在被处理 ----------
+     这一屏只有一个任务：让人相信还在动。它不承担"到哪儿了" —— 真实的
+     进度条也完全可能卡在 99%，而 99% 并不代表就差一点点（决定7）。
+     所以这里没有百分比、没有阶段名、没有路径。
+
+     两层：背景演"这本书正在被怎么样"，前景是书名与一句祈祷文案。
+     背景有两套，因为两件事真的不一样：
+
+       清洗（导入 / 复核 / 重跑）—— 纸上的字被划掉、碎行被并回去。
+         一行字打出来，一道红线从左往右划过去，然后字与线一起化掉；
+         两截断在逗号上的碎行，缝收拢成一行，再作为一个整体化掉。
+         红线是这一屏唯一的强信号，用真印泥红，划完就跟着走。
+       付梓（打包）—— 一枚枚字模压到纸上，从虚到实、从大到正，各自生灭。
+         印是最后一道工序，不该拿去演清洗。
+
+     两套共用同一套前景、同一套节奏，所以它们是同一只手在干活。
+     前 1.1 秒整屏空白（决定9）：快的时候这一屏根本不该被看见。 */
+
+  #view-busy main {
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    padding: 0 48px;
+  }
+
+  /* 背景层：铺满整窗，不接事件，永远退到前景之后。
+     ★ 碎纸那一套**不压 opacity** —— 压了红线会变成砖红，而这里是"真红线"。
+       字要退后，靠的是字号与 ink-3 的淡，不靠一层灰罩。 */
+  .busy-stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  /* 字模那一套整层压一档：它必须读作"纸背透上来的一层墨"，
+     而不是"屏幕上贴着一堆黑方块"。
+     --blk 是字模的边长，也挂在这一层上 —— 挂在 .busy-ink 上过，那个类
+     从来没有元素带，于是字模宽高是 0，整屏一片空（踩过）。 */
+  .busy-stage.is-ink {
+    opacity: 0.72;
+    /* 它是纸上的字，不是屏上的图，所以比"主角"小一号。 */
+    --blk: clamp(34px, 5.2vmin, 50px);
+  }
+
+  /* ---- 前景：书名 + 一句文案。这一屏的主角是它们。 ---- */
+  .busy-fore {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1400ms ease;
+  }
+
+  .busy-fore.on { opacity: 1; }
+
+  /* 44px 是量出来的：1013×580 下它是"一屏之主"，又不会把书名顶到贴边。 */
+  .prayer-title {
+    font-family: var(--serif);
+    font-size: 44px;
+    line-height: 1.28;
+    letter-spacing: 0.3em;
+    /* 末尾那一格字距会把整行推得偏右，补回来才是真居中 */
+    margin-right: -0.3em;
+    color: var(--ink);
+    max-width: 62vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .prayer-title[hidden] { display: none; }
+
+  /* 祈祷文案（决定9）：越像"正在校对"越糟 —— 一闪而过时用户会读成
+     "刚校对完"。所以只写跟工序无关、明显不承载信息的话，它的唯一职责
+     是让等待不那么难熬。 */
+  .prayer-line {
+    margin-top: 26px;
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    letter-spacing: 0.34em;
+    margin-right: -0.34em;
+    color: var(--ink-2);
+    min-height: 1.6em;
+    opacity: 0;
+    transition: opacity 900ms ease;
+  }
+
+  .prayer-line.on { opacity: 1; }
+
+  @media (max-width: 820px) {
+    .prayer-title { font-size: clamp(30px, 7.4vw, 40px); letter-spacing: 0.24em; margin-right: -0.24em; }
+    .prayer-line { font-size: 14px; margin-top: 22px; }
+  }
+
+  /* ---- 背景之一：字模（付梓） ----
+     一枚字模：整块实墨、字挖空（白文）、边缘带纸纤维的毛茬。
+     毛边用内联 SVG 的 feDisplacementMap 把矩形的四条边推开 —— 零外链。
+     ★ 字在遮罩之外，所以刀口是利的、纸边是毛的，这一对矛盾正是它像真印的原因。 */
+  .bg-slot {
+    position: absolute;
+    width: var(--blk);
+    height: var(--blk);
+    transform: translate(-50%, -50%);
+  }
+
+  .bg-blk {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ink);
+    border-radius: 1px;
+    opacity: 0;
+    will-change: opacity, transform, filter;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><filter id='br1' x='-20%' y='-20%' width='140%' height='140%'><feTurbulence type='fractalNoise' baseFrequency='0.09' numOctaves='4' seed='7'/><feDisplacementMap in='SourceGraphic' in2='n' scale='3.2' xChannelSelector='R' yChannelSelector='G'/></filter><rect x='2' y='2' width='96' height='96' rx='2' fill='%23fff' filter='url(%23br1)'/></svg>");
+    mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><filter id='br2' x='-20%' y='-20%' width='140%' height='140%'><feTurbulence type='fractalNoise' baseFrequency='0.09' numOctaves='4' seed='7'/><feDisplacementMap in='SourceGraphic' in2='n' scale='3.2' xChannelSelector='R' yChannelSelector='G'/></filter><rect x='2' y='2' width='96' height='96' rx='2' fill='%23fff' filter='url(%23br2)'/></svg>");
+  }
+
+  /* 字：反着写（版上刻的是反字），压印之后才读得正。 */
+  .bg-glyph {
+    font-family: var(--serif);
+    font-size: calc(var(--blk) * 0.78);
+    line-height: 1;
+    font-weight: 700;
+    color: var(--paper);
+    transform: scaleX(-1);
+  }
+
+  /* 浮现：2 秒，从虚到实、从大到正。
+     ★ 这里没有位移。位移会读作"从天上掉下来"，而字模是压上去的。
+     ★ 不透明度在前 16% 就冲到 .55、62% 就到 1：半透明的实墨方块会被
+       读成"没对准的影子"，是这一屏最脏的一种中间态。 */
+  .bg-blk.in {
+    animation:
+      bg-form 2000ms cubic-bezier(0.22, 0.7, 0.24, 1) both,
+      bg-breathe var(--bt, 8100ms) 2000ms ease-in-out infinite;
+  }
+
+  @keyframes bg-form {
+    0%   { opacity: 0;   transform: scale(1.12) rotate(var(--rot, 0deg)); filter: blur(6px); }
+    16%  { opacity: 0.55; transform: scale(1.08) rotate(var(--rot, 0deg)); filter: blur(3.4px); }
+    62%  { opacity: 1;   transform: scale(1.015) rotate(0deg); filter: blur(0.4px); }
+    100% { opacity: 1;   transform: scale(1) rotate(0deg); filter: blur(0); }
+  }
+
+  /* 呼吸感的来源不是"动得快"，是每一枚的周期都不一样（--bt 每枚随机 8–14 秒）。
+     齐步走就成了心跳，读作"要结束了"。
+     ★ 呼吸必须以实墨为基线往下淡 —— 反过来会跳变，看着像闪一下。 */
+  @keyframes bg-breathe {
+    0%, 100% { opacity: 1;   transform: scale(1); }
+    50%      { opacity: 0.72; transform: scale(1.026); }
+  }
+
+  /* 化开：不位移，只在原地慢慢变虚、微微缩下去。
+     消失必须比出现慢得多：出现是"压上去"（一下子），消失是"墨洇进纸里"。 */
+  .bg-blk.out { animation: bg-fade 2400ms cubic-bezier(0.4, 0, 0.6, 0.5) both; }
+
+  @keyframes bg-fade {
+    0%   { opacity: 1;   transform: scale(1); filter: blur(0); }
+    30%  { opacity: 0.86; transform: scale(1); filter: blur(0.5px); }
+    100% { opacity: 0;   transform: scale(0.94); filter: blur(3.4px); }
+  }
+
+  /* ---- 背景之二：碎纸（清洗 / 复核 / 重跑） ----
+     一片碎纸：整块按各自的小角度歪着，像从书页上撕下来摊在桌上。
+     它只做两件事 —— 淡入、淡出；位移交给里面的行（并段时缝隙要收）。 */
+  .bg-pc {
+    position: absolute;
+    transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+    opacity: 0;
+    --pa: .85;
+    will-change: opacity, filter;
+  }
+
+  .bg-pc.in { animation: bg-pc-in 760ms cubic-bezier(0.2, 0.7, 0.25, 1) both; }
+
+  @keyframes bg-pc-in {
+    0%   { opacity: 0; filter: blur(3.2px); }
+    100% { opacity: var(--pa, .85); filter: blur(0); }
+  }
+
+  /* 化掉：整块一起走，不留在屏上。出现是"打出来"（快、清楚），
+     消失是"洇进纸里"（慢、散开）。
+     ★ 红线先退 —— 字本来就淡，大红条却是全屏最亮的东西。 */
+  .bg-pc.out { animation: bg-pc-out 760ms cubic-bezier(0.4, 0, 0.6, 0.5) both; }
+
+  @keyframes bg-pc-out {
+    0%   { opacity: var(--pa, .85); filter: blur(0); }
+    34%  { opacity: calc(var(--pa, .85) * .72); filter: blur(1.8px); }
+    100% { opacity: 0; filter: blur(4px); }
+  }
+
+  .bg-pc.out .bg-rk { opacity: 0; transition: opacity 300ms ease; }
+
+  /* 一行字 */
+  .bg-line {
+    position: relative;
+    display: block;
+    max-width: min(28vw, 240px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: var(--serif);
+    font-size: 11.5px;
+    line-height: 1.6;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+
+  .bg-line .ch { opacity: 0; transition: opacity 260ms ease; }
+  .bg-line.on .ch { opacity: 1; }
+
+  /* 红线：2px、真印泥红、从左往右划过去。不压不虚、不淡出 ——
+     划完就跟着整块一起消失。 */
+  .bg-rk {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -0.6px;
+    background: var(--seal);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 460ms cubic-bezier(0.3, 0.05, 0.15, 1);
+  }
+
+  .bg-line.rule .bg-rk { transform: scaleX(1); }
+
+  /* 两截碎行。合并不是"变淡"，是这条缝收拢成正常行距。 */
+  .bg-merge { display: block; max-width: min(28vw, 240px); }
+
+  /* 深色下碎纸用的是 --ink-3，本该比浅色更亮一点才看得见；但纯在纸上
+     是墨，深色下再亮就成了一行白字。这里单独把它压回去半档，靠 --faint。 */
+  .frame[data-dark="1"] .bg-line,
+  .frame[data-dark="1"] .bg-ml { color: var(--faint); }
+
+  .bg-ml {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: var(--serif);
+    font-size: 11.5px;
+    line-height: 1.55;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+
+  .bg-merge .bg-ml + .bg-ml {
+    margin-top: 1.55em;
+    transition: margin-top 980ms cubic-bezier(0.35, 0, 0.15, 1);
+  }
+
+  .bg-merge.merged .bg-ml + .bg-ml { margin-top: 0.05em; }
+
+  @media (max-width: 820px) {
+    .bg-line, .bg-ml { font-size: 10.5px; }
+    .bg-line, .bg-merge { max-width: min(34vw, 240px); }
+  }
+
+  /* ---- 取消（决定10）：压在右下角，一个词，不带框 ----
+     字号比正文还小 —— 它是退路，不是并列选项。
+     前 1.1 秒不出现：快的时候这一屏根本不该被看见。 */
+  .busy-cancel {
+    position: absolute;
+    right: 26px;
+    bottom: 20px;
+    border: 0;
+    background: none;
+    padding: 6px 4px;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: 0.14em;
+    margin-right: -0.14em;
+    color: var(--ink-3);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 900ms ease, color 160ms ease;
+  }
+
+  .busy-cancel.on { opacity: 1; pointer-events: auto; }
+
+  .busy-cancel:hover { color: var(--seal); }
+
+  /* 系统里开了「减少动态效果」就不要演：这一屏的职责是"我还活着"，
+     静止的一行字同样说得清，晃来晃去反而是折磨。 */
+  @media (prefers-reduced-motion: reduce) {
+    .bg-blk, .bg-blk.in, .bg-blk.out { animation: none; opacity: 1; }
+    .bg-pc, .bg-pc.in, .bg-pc.out { animation: none; opacity: 1; }
+    .bg-line .ch { opacity: 1; }
+  }
+
+  /* ---------- ② 结果 / 错误：一栏到底，没有卡片 ---------- */
+
+  .sheet {
+    flex: 1;
+    /* 内容区自己滚、动作条不动 —— 见下面 .scroll / .actions 的注释。
+       这样窗口多矮、页里多几行，主按钮都还在。 */
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 24px 28px 14px;
+  }
+
+  .sheet > .col {
+    max-width: 620px;
+    width: 100%;
+    margin: 0 auto;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ⑤ 页（元数据与封面）是三栏：封面 | 书文 | 标签列。比其它页宽得多，
+     不是为了气派，是因为这页在 720×520 下真实溢出过 54px（封面列 320px
+     的画框 + 两行的封面动作，怎么让间距都救不回来）—— 宽度是把高度
+     换成横向空间的唯一办法。 */
+  .sheet.wide > .col { max-width: 1008px; }
+
+  /* 只有这块滚。之前是整页（.sheet）一起滚，于是"多加一行内容"就把主按钮
+     顶出视口 —— ④ 页为此先后被挤出 59px / 30px / 更多，每次都得重算间距。
+     根子是结构：按钮和内容共享同一个滚动条。分开之后加内容不再影响按钮。 */
+  .sheet .scroll {
+    /* flex: 0 1 auto 而不是 1：内容短的时候让动作条紧跟着内容，
+       不要被推到底边、中间留一大片空白（第一版截图就是这样，像没加载完）。
+       flex-shrink 仍然是 1，所以内容长了会自己滚，按钮永远在视口内。 */
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    /* 负边距 + 正内距：滚动条贴到 .sheet 的 padding 内沿，内容不贴边。 */
+    margin-right: -14px;
+    padding-right: 14px;
+  }
+
+  /* 这一页只回答一个问题：现在能不能直接打包。
+     所以只留三样东西 —— 书名（这是哪本书）、三个数（这本书多大、我动了
+     多少）、"需要人看一眼"（不能直接打包的理由）。
+     原来那七行明细（编码 / 文件大小 / 行数 / 段落 / 平均每章字数 / 改写…）
+     全撤了：没有一条会改变"打不打包"这个决定，却把一屏概览撑成了要滚动的
+     报表（决定12 / 决定18 —— 概览页的长度本身就是判据）。
+
+     版式叫"账本式"：左边一栏账（三个数竖排、点线连着标签），右边一栏陈情
+     （请君端详），中间一道发丝线隔开。整块在标题与动作条之间的剩余空间里
+     垂直居中。为什么是两栏而不是一行三格：告警句长短不齐，铺成一行三格时
+     数字会被句子的宽度牵着走，账就不像账了。
+
+     三条尺寸规矩（三档窗口都不破，见 _shot/resize-check.js）：
+     · 宽度：内容列最宽 880px 居中 —— 行长压在 30–40 字，窗口再宽也不拉长行；
+     · 高度：grid 两行（标题 auto / 内容 1fr），多出来的空间只落在内容区；
+     · 间距：全用固定 px，不用 vh / 百分比 —— 间距不随窗口高度变，拖高不散架。 */
+  #view-result .sheet > .col { max-width: 880px; }
+
+  #view-result .scroll {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    padding-top: 8px;
+  }
+
+  /* 书名：这一页最大的字，也是唯一告诉用户"打开的是哪本"的东西。
+     不显示路径（决定14）—— 路径他刚给过，书名他还没有。
+     26px 而不是 34px：它是页眉不是主角，主角是下面那栏账。 */
+  .r-title {
+    font-size: 26px;
+    line-height: 1.3;
+    letter-spacing: 0.01em;
+    color: var(--ink);
+    word-break: break-word;
+    /* 右上角那枚日/月是 fixed 的覆盖层，不占版面：书名第一行能一路写到
+       vw-28，而按钮从 vw-38 起 —— 长书名会钻到按钮底下。留出 22px 让开它。 */
+    padding-right: 22px;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* 账与陈情合成一块内容区，在剩余空间里居中。
+     用 grid 而不是 flex：右边那栏要跨满两行（账 + 回执），flex 做不到跨行。 */
+  #view-result .r-body {
+    grid-row: 2;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    column-gap: 64px;
+    align-content: center;
+  }
+
+  /* 账本一栏。数字贴右、标签贴左、中间用点线连起来 —— 像目录页的页码，
+     眼睛从标签滑到数字时不会串行。点线只在两者之间那一小段，不拉满整栏。 */
+  #r-figures {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .r-fig {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    padding: 13px 0;
+  }
+
+  .r-fig:first-child { padding-top: 0; }
+
+  .r-fig:last-child { padding-bottom: 0; }
+
+  /* 竖排之后不再需要竖线分隔（上一版是三格横排，靠发丝线隔开） */
+  .r-fig + .r-fig {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .r-fig b {
+    display: block;
+    font-size: 29px;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .r-fig span {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  /* 点线：2px 点、7px 空，比正文的虚线更疏，不抢数字的眼 */
+  .r-fig span::after {
+    content: "";
+    flex: 1;
+    min-width: 6px;
+    margin: 0 11px;
+    height: 2px;
+    background-image: repeating-linear-gradient(to right,
+      var(--ink-3) 0 2px, transparent 2px 9px);
+    opacity: 0.55;
+  }
+
+  /* 重跑回来时的一行交代：只写"你刚才的调整到底生效了没有"。
+     产物路径不写（决定15：不能点、不能选、不能复制，显示给谁看）。 */
+  .r-note {
+    margin-top: 26px;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 警告：左缘一道印色发丝线，不折叠——账单不能藏起来。④ 页还在用这套。 */
+  .warnings { margin: 0 0 32px; }
+
+  .warnings .cap {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    letter-spacing: 0.1em;
+    color: var(--seal);
+    margin-bottom: 10px;
+  }
+
+  .warnings ul {
+    margin: 0;
+    padding: 0 0 0 15px;
+    list-style: none;
+    border-left: 2px solid var(--seal-line);
+  }
+
+  .warnings li {
+    font-size: 13.5px;
+    line-height: 1.72;
+    color: var(--ink);
+    padding-bottom: 12px;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .warnings li:last-child { padding-bottom: 0; }
+
+  /* ② 页的告警：标题一句话，下面最多三行（决定31）。同类合并成一句带计数的
+     话 —— 原来第 88、120、156、233 章各占一行"一个段落都没有"，二十行里大半
+     是同一句话换个章号。级别不显示成字，只决定先后（先丢东西的，后难看的）。
+     这套只属于 ② 页（#r-warn-list），④ 页那份照旧走上面那套。
+
+     放在右边一栏，左缘用一道发丝线跟账分开 —— 不是两张卡片，是一页纸的两栏。
+     栏里那份 <ul> 自带左边框（.warnings ul 的 2px 印色线）在这里去掉：
+     栏线已经隔开了，再来一道就成了框套框。 */
+  #r-warnings {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    min-width: 0;
+    padding-left: 34px;
+    border-left: 1px solid var(--rule-soft);
+  }
+
+  #r-warnings .cap {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    margin-bottom: 20px;
+  }
+
+  #r-warn-list {
+    padding-left: 0;
+    border-left: 0;
+    row-gap: 0;
+  }
+
+  #r-warn-list li {
+    font-size: 14.5px;
+    line-height: 1.95;
+    color: var(--ink-2);
+    padding-bottom: 16px;
+    text-wrap: pretty;
+  }
+
+  #r-warn-list li:last-child { padding-bottom: 0; }
+
+  /* 重跑回来的回执行：横跨整块内容区，落在账与陈情下面 */
+  #view-result .r-note {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 24px;
+  }
+
+  /* 窄窗（<820）改成一栏：账在上、陈情在下，中间换成横线。
+     820 这个数不是拍的：账 200 + 间距 64 + 告警最小 320 + 边距 236 ≈ 820。
+     再窄下去右边那栏每行只剩十几个字，一句告警要折三行，就不如叠起来。
+     叠起来之后整块仍在剩余空间里居中（align-content:center 管纵向）。 */
+  @media (max-width: 820px) {
+    #view-result .r-body {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 26px;
+    }
+
+    #r-figures {
+      grid-column: 1;
+      grid-row: 1;
+      max-width: 330px;
+    }
+
+    #r-warnings {
+      grid-column: 1;
+      grid-row: 2;
+      padding-left: 0;
+      border-left: 0;
+      padding-top: 20px;
+      border-top: 1px solid var(--rule-soft);
+    }
+
+    #r-warn-list li {
+      font-size: 14px;
+      line-height: 1.8;
+      padding-bottom: 10px;
+    }
+
+    #view-result .r-note {
+      grid-row: 3;
+      margin-top: 18px;
+    }
+  }
+
+  /* 空书提示：② 页整屏都是数字，「0 字 · 0 章」长得跟正常结果一模一样，
+     用户拖错文件时看到的是一屏"成功"。这一条只在读不出正文时出现，放在
+     账单上面 —— 先说"这本书是空的"，再给数字。 */
+  .blanknote {
+    font-size: 13.5px;
+    line-height: 1.72;
+    color: var(--ink);
+    border-left: 2px solid var(--seal-line-2);
+    background: var(--seal-fill);
+    padding: 12px 15px;
+    margin: 0 0 24px;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* 「只有图」不是异常：书里的字确实是 0，但打包出来是一本正常的画册，
+     没有"需要人看一眼"的东西。朱砂框留给真出事的空书，这里换成灰的。 */
+  .blanknote.calm {
+    border-left-color: var(--rule);
+    background: var(--hover);
+  }
+
+  /* ---- ③ 复核（校定） ----
+     这一屏不是"读"也不是"扫"，是"过一遍"。
+
+     左边一列竖目录，五类事实各占一行：删除 / 合并 / 切章 / 章节树 / 缺字。
+     每类前面一枚 5px 的小灯，浅灰=还没看，浅绿=看过了。绿不是闸（决定21），
+     它只是"我过了这一遍"的记账 —— 五盏都绿，右下角那颗按钮才转成绿底。
+
+     右边是这一类的内容。点开一行才取那一行的上下文（决定24/25）：列表里
+     只给 60 字摘要，正文一次都没进过界面；点哪行，才要哪行。
+     每类先只拿前 40 行，滚到底再要下一段（决定27）。 */
+  :root { --seen: #4A6A3E; }
+  .frame[data-dark="1"] { --seen: #8CA478; }
+
+  /* 返回键：一枚细箭头，贴在窗口左上角。它不属于版面，所以用 fixed ——
+     它挡不到任何东西，也不会因为页面长短而移位。 */
+  .sk-back {
+    position: fixed; top: 0; left: 0; z-index: 30;
+    margin: 12px 14px; padding: 6px; width: 34px; height: 34px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: none; border: none; color: var(--ink-3); cursor: pointer;
+    border-radius: 3px; transition: color 140ms linear, background-color 140ms linear;
+  }
+  .sk-back:hover { color: var(--ink); background: var(--hover); }
+  .sk-back svg { width: 20px; height: 20px; }
+
+  .sk-sheet { padding: 58px 30px 16px; }
+  .sheet.sk-sheet > .col { max-width: 980px; display: flex; flex-direction: column; min-height: 0; }
+
+  .sk-seen { display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+             background: var(--ink-3); opacity: .45; transition: background-color 200ms linear, opacity 200ms linear; }
+  .sk-seen.on { background: var(--seen); opacity: 1; }
+
+  /* 列表与行 */
+  .sk-list { list-style: none; margin: 0; padding: 0; }
+  .sk-row { display: flex; align-items: center; gap: 12px; padding: 9px 6px 9px 0;
+            border-bottom: 1px solid var(--row-line); font-size: 12.5px; cursor: pointer;
+            transition: background-color 100ms linear; }
+  .sk-row:last-child { border-bottom: none; }
+  .sk-row:hover { background: var(--hover); }
+  .sk-row.sel { background: var(--hover); }
+  .sk-row .ln { flex: 0 0 64px; text-align: right; font-family: var(--sans); font-size: 11.5px;
+                color: var(--ink-3); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .sk-row .tx { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                white-space: nowrap; color: var(--ink-2); }
+  .sk-row .tag { flex: 0 0 auto; font-size: 10.5px; color: var(--ink-3); letter-spacing: .08em;
+                 padding: 1px 5px; border: 1px solid var(--rule-soft); }
+  .sk-row .keep { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; font-size: 11px;
+                  color: var(--ink-3); opacity: .62; transition: opacity 100ms linear; }
+  .sk-row:hover .keep, .sk-row.kept .keep { opacity: 1; }
+  .sk-row .keep input { margin: 0; appearance: none; -webkit-appearance: none;
+    width: 13px; height: 13px; border: 1px solid var(--rule); border-radius: 2px;
+    background: transparent; position: relative; cursor: pointer; }
+  .sk-row .keep input:checked { background: var(--seal); border-color: var(--seal); }
+  .sk-row .keep input:checked::after { content: ""; position: absolute; left: 3.5px; top: 0.5px;
+    width: 3.5px; height: 6.5px; border-right: 1.5px solid var(--paper);
+    border-bottom: 1.5px solid var(--paper); transform: rotate(40deg); }
+  .sk-row.kept .tx { color: var(--seal); }
+
+  /* 批量条 */
+  .sk-bar { display: flex; align-items: center; gap: 14px; padding: 0 0 12px;
+            font-family: var(--sans); font-size: 11.5px; color: var(--ink-3); letter-spacing: .04em; }
+  .sk-bar .spacer { flex: 1; }
+  .sk-act { background: none; border: none; padding: 3px 0; color: var(--ink-2);
+            font-family: var(--sans); font-size: 11.5px; letter-spacing: .04em; cursor: pointer;
+            border-bottom: 1px solid transparent; }
+  .sk-act:hover { color: var(--ink); border-color: var(--ink-3); }
+
+  /* 大标题：类名 + 数字 + 单位，一行。换类的时候它从上面轻轻落下来，
+     读起来像翻过去一页，而不是刷一下换了内容。 */
+  .sk-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; }
+  .sk-head .nm { font-size: 34px; line-height: 1.12; letter-spacing: .12em; }
+  .sk-head .num { font-size: 34px; line-height: 1.12; font-variant-numeric: tabular-nums;
+                  color: var(--ink-2); font-weight: 400; }
+  .sk-head .unit { font-size: 11.5px; letter-spacing: .16em; color: var(--ink-3);
+                   font-family: var(--sans); }
+  .sk-head.rise { animation: sk-rise 320ms cubic-bezier(.2,.7,.2,1); }
+  @keyframes sk-rise { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .sk-head.rise { animation: none; } }
+
+  .b-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 178px minmax(0,1fr); }
+  .b-dir { border-right: 1px solid var(--rule-soft); padding: 2px 22px 0 0; }
+  .b-dir button { display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+                  width: 100%; padding: 11px 8px 11px 14px; background: none; border: none;
+                  border-left: 2px solid transparent; cursor: pointer; text-align: left;
+                  transition: background-color 110ms linear, border-color 110ms linear; }
+  .b-dir button:hover { background: var(--hover); }
+  .b-dir button.on { border-left-color: var(--ink); background: var(--hover); }
+  .b-dir .nm { font-family: var(--serif); font-size: 13.5px; letter-spacing: .12em; color: var(--ink-2);
+               white-space: nowrap; }
+  .b-dir button.on .nm { color: var(--ink); }
+  .b-dir .num { font-family: var(--sans); font-size: 15px; font-variant-numeric: tabular-nums;
+                color: var(--ink-3); }
+  .b-dir button.on .num { color: var(--ink); }
+  .b-dir .sk-seen { align-self: center; margin-right: 2px; flex: 0 0 auto; }
+  .b-dir button > .nm { flex: 1 1 auto; }
+  .b-pane { min-height: 0; display: flex; flex-direction: column; padding-left: 32px; }
+  .b-listwrap { flex: 1; min-height: 0; overflow-y: auto; margin-right: -14px; padding-right: 14px; }
+  .b-inline { padding: 12px 0 18px 76px; border-bottom: 1px solid var(--row-line); }
+
+  /* 左右对照：左原文，右改完的样子。对照本身说明一切，
+     不需要一句"删掉 1 行，前后文不动" —— 对照已经足够。 */
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule);
+         background: var(--paper); }
+  .cmp-col { min-width: 0; padding: 13px 16px 15px; }
+  .cmp-col + .cmp-col { border-left: 1px solid var(--rule-soft); }
+  .cmp-cap { font-family: var(--sans); font-size: 11px; letter-spacing: .18em;
+             color: var(--ink-2); margin-bottom: 12px; }
+  .cmp-body p { margin: 0 0 8px; font-size: 13px; line-height: 1.95; color: var(--ink-2); }
+  .cmp-body p:last-child { margin-bottom: 0; }
+  .cmp-body .gl { display: inline-block; font-family: var(--sans); font-size: 10.5px;
+                  font-variant-numeric: tabular-nums; color: var(--ink-3); opacity: .7;
+                  margin-right: 10px; }
+  .cmp-body p.gone { color: var(--seal); background: var(--seal-fill);
+                     box-shadow: inset 2px 0 0 var(--seal); padding: 3px 9px 3px 12px;
+                     margin-left: -12px; text-decoration: line-through;
+                     text-decoration-color: var(--seal-line); text-decoration-thickness: 1px; }
+  .cmp-body p.gone .gl { color: var(--seal); opacity: .65; }
+  /* 只读类：左边是现场，宽一点；右边是"怎么了"，窄一点 */
+  .cmp.ro { grid-template-columns: 1.45fr 1fr; }
+  .cmp-body p.hot { color: var(--seal); background: var(--seal-fill);
+                    box-shadow: inset 2px 0 0 var(--seal); padding: 3px 9px 3px 12px;
+                    margin-left: -12px; }
+  .cmp-body p.more { color: var(--ink-3); font-family: var(--sans); font-size: 11.5px;
+                     letter-spacing: .04em; }
+  .cmp-prose { font-size: 12.5px; line-height: 1.92; color: var(--ink-2); margin: 0; }
+  .cmp-wait { font-family: var(--sans); font-size: 11.5px; letter-spacing: .06em;
+              color: var(--ink-3); padding: 6px 0; }
+
+  /* 缺字这一类的正文：一句说明，没有列表 —— 粒度按简版走，只报个数。 */
+  .rv-note { font-size: 13px; line-height: 1.95; color: var(--ink-2); max-width: 620px;
+             padding: 4px 0 0; }
+
+  /* 校定：停着是描边（还没定下来），点下去描边收成实底，字往上翻成「装帧」。
+     这不是"再点一次确认"，是转场 —— 翻完自己往下走。 */
+  #btn-accept { padding: 12px 26px; min-width: 116px; }
+  #btn-accept .flip { position: relative; display: block; overflow: hidden;
+                      height: 1.35em; line-height: 1.35em; }
+  #btn-accept .flip > span { display: block; transition: transform 320ms cubic-bezier(.2,.75,.2,1); }
+  #btn-accept .flip .b { position: absolute; left: 0; right: 0; top: 0; transform: translateY(100%); }
+  #btn-accept.go .flip .a { transform: translateY(-100%); }
+  #btn-accept.go .flip .b { transform: translateY(0); }
+  #btn-accept.go { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-fg); }
+  /* 五盏灯全绿：绿底（印泥色）。绿不是闸 —— 它只说明"五类都过了眼"。 */
+  #btn-accept.ready { background: var(--seen); border-color: var(--seen); color: var(--paper); }
+  @media (prefers-reduced-motion: reduce) { #btn-accept .flip > span { transition: none; } }
+
+  @media (max-width: 820px) {
+    .b-body { grid-template-columns: 132px minmax(0,1fr); }
+    .b-pane { padding-left: 18px; }
+    .sk-head .nm, .sk-head .num { font-size: 29px; }
+    .sk-head { margin-bottom: 12px; }
+    .b-inline { padding: 10px 0 14px 0; }
+    .cmp-col { padding: 10px 12px 12px; }
+    .cmp-cap { margin-bottom: 9px; }
+    .cmp-body p { font-size: 12.5px; line-height: 1.85; margin-bottom: 6px; }
+  }
+
+  /* 主按钮：墨色实底。**不用印色** —— 印色在这套界面里只有一个含义：
+     需要人看一眼（警告）。把它同时当作"主色按钮"，会让人每次点主按钮
+     都像在确认一个错误。 */
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    border-top: 1px solid var(--rule-soft);
+    margin-top: 18px;
+    padding: 14px 0 0;
+    /* 这里试过 `position: sticky; bottom: 0` 想让动作条永远在窗口底边，
+       实测**不行**：sticky 是相对滚动祖先定位，而 .actions 是 .col 的最后
+       一个子元素，它的包含块到头了，结果它照旧停在自然位置，下面已经滚上来的
+       复选框文字从按钮底下露出来（截图可见）。真正可靠的做法只有两条：
+       要么把动作条挪出滚动区（结构改动，四个视图都要动），要么把内容压到
+       一屏内（下面这些间距就是这么定下来的）。选了后者。 */
+  }
+
+  button {
+    font-family: var(--sans);
+    font-size: 13.5px;
+    letter-spacing: 0.04em;
+    border-radius: 0;
+    cursor: pointer;
+    transition: background-color 100ms linear, color 100ms linear, border-color 100ms linear;
+  }
+
+  .primary {
+    padding: 12px 30px;
+    background: var(--primary-bg);
+    color: var(--primary-fg);
+    border: 1px solid var(--primary-bg);
+  }
+
+  .primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+  .primary:disabled { background: var(--ink-3); border-color: var(--ink-3); cursor: default; }
+
+  .ghost {
+    padding: 12px 22px;
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--rule);
+  }
+
+  .ghost:hover { border-color: var(--ink-2); }
+
+  .quiet {
+    padding: 12px 2px;
+    background: none;
+    border: none;
+    color: var(--ink-2);
+    border-bottom: 1px solid transparent;
+  }
+
+  .quiet:hover { color: var(--ink); border-color: var(--ink-2); }
+
+  .spacer { flex: 1; }
+
+  /* ---------- ④ 元数据与封面 ----------
+     这一页是"书的版权页"，不是设置面板。所以：
+     · 书名是整页最大的字，点进去就能改（不是表单里的一行小字）；
+     · 封面在左、文字在右 —— 眼睛先看到书，再看到参数；
+     · 作者与语言同排一行，它们同级且次要；
+     · 字体 / AZW3 / 输出目录收进「更多选项」，默认展开的是"这本书是什么"。
+     旧版是六条全宽横带（标签+输入框+说明）逐条往下堆，读起来像注册表单 ——
+     信息一条不少，但每一行都在抢同样的注意力。 */
+  /* 两栏：封面 | 书文。左栏宽度**不写死** —— 封面大小跟着窗口高度走
+     （见 .cover-stage），写死 272px 就会出现"高度装不下、宽度还占着"，
+     720×520 下正是这样溢出 54px 的。 */
+  .meta-grid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 44px;
+    align-items: stretch;
+    padding-top: 2px;
+  }
+
+  /* 左栏只负责"站在那儿"，高度由右栏决定（grid 拉伸）。
+     封面自己不去推高左栏 —— 它用百分比高度，在内在尺寸计算里等于 0，
+     于是行高只由右栏的文字与小样说了算。这条链上不能有"子撑父、
+     父又定子"的环，一环就翻车（试过 flex:1，画框变 258×388 不成比例）。 */
+  .meta-cover { display: flex; flex-direction: column; min-height: 0; }
+
+  /* 画框：高度对左栏负责，宽度由 3:4 反推 ——
+     左栏由 grid 拉伸成与右栏等高，所以"画的底边"永远和"小样带的底边"
+     是一条线（这一页最要紧的一条横线）。
+     只给高度、不给宽度：两个尺寸都定住时 aspect-ratio 就作废了。
+     试过让它 flex:1 去撑左栏 —— 左栏高度本来是它定的，一撑就成环，
+     实测画框变成 258×388（不成 3:4），画面被塞进白边里。 */
+  .cover-stage {
+    position: relative;
+    height: 100%;
+    width: auto;
+    align-self: flex-start;
+    aspect-ratio: 3 / 4;
+    /* 这里**不能**写 max-height / max-width。写过 506×380 那一版：
+       右栏自然高 516，画却被 380 宽反推成 506.67 高，于是画框底边比
+       右栏底边高 10px —— 这一页最要紧的那条横线就这么断了
+       （1040×760 / 1600×900 / 1400×1000 全部差 10）。
+       画宽本来就是 0.75 × 右栏高，右栏最宽时字列仍有 520 以上，不缺字宽。 */
+  }
+
+  .cover-frame {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .cover-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+  /* 版式名压在画面下沿：它是"这一张是谁"的答案，该贴着画，
+     而不是在画下面另起一行自报家门。 */
+  .cover-cap {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    display: flex; align-items: baseline; gap: 6px;
+    padding: 7px 10px 6px;
+    font-family: var(--sans); font-size: 11.5px; letter-spacing: .04em;
+    color: #F1EFE8;
+    background: linear-gradient(to top, rgba(14, 15, 17, 0.74), rgba(14, 15, 17, 0));
+    pointer-events: none;
+  }
+  .cover-cap[hidden] { display: none; }
+
+  .cover-frame .empty {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--ink-3);
+    letter-spacing: 0.08em;
+    text-align: center;
+    line-height: 1.7;
+    white-space: pre-line;
+  }
+
+  /* 封面下的四个动作。上一版是 12px / padding 7×11 —— 那是"词"的规格，
+     跟主按钮「付梓」差着三倍体量，而挑封面正是这一页的正事。
+     现在它们是按钮：40 高、13.5px（跟全站 button 同档），比「付梓」矮半档，
+     层级是"这是正事" < "这是最后一步"。
+     它们跟右栏底边对齐，靠的不是自己的 auto margin（那会跟"更多选项"抢同一截
+     空白，把空白劈成两半），而是上面的 .more 吃掉了全部余量 ——
+     于是"更多选项 + 封面动作"这一组整体沉到底，四个动作的下沿仍然与封面下沿
+     落在同一条横线上。 */
+  .cover-tools {
+    margin-top: 26px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cover-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .cover-actions button {
+    flex: 0 1 auto;
+    min-height: 40px;
+    padding: 10px;
+    font-family: var(--sans);
+    font-size: 13.5px;
+    background: none;
+    color: var(--ink-2);
+    cursor: pointer;
+    border: 1px solid var(--rule);
+    letter-spacing: 0.04em;
+  }
+
+  .cover-actions button:hover { color: var(--ink); border-color: var(--ink-2); }
+  /* 当前那一款：墨底反白，跟"这一张就是它"同一口气。 */
+  .cover-actions button.on {
+    background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-fg);
+  }
+
+  .cover-actions .pick-name {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  #cover-note {
+    margin-left: auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: var(--sans); font-size: 11px; letter-spacing: .03em;
+    color: var(--ink-3);
+    text-align: right;
+  }
+  #cover-note[hidden] { display: none; }
+
+  /* 右栏是 flex 列：文字在上、样张带贴底吃掉剩余高度。
+     这样两栏永远等高 —— 窗口变高时多出来的高度落在"大封面"和
+     "样张带"上，而不是在右栏底下摊成一片白。 */
+  .meta-main { min-width: 0; display: flex; flex-direction: column; }
+
+  .title-label,
+  .pair-item label,
+  .outdir-row label {
+    display: block;
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--ink-3);
+    margin-bottom: 4px;
+  }
+
+  /* 书名：没有输入框，只有一条线。它决定成品文件名，所以它是这一页的主角。
+     36px 是量出来的：30px 时它跟下面「作者 / 语言」只差 16px，读起来是一组输入框；
+     36px 才压得住场面，又不会把右栏撑高到和封面对不上。 */
+  .title-input {
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid var(--rule-soft);
+    background: transparent;
+    padding: 2px 0 10px;
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 36px;
+    line-height: 1.25;
+    letter-spacing: 0.01em;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .title-input:focus { outline: none; border-bottom-color: var(--ink); }
+
+  .pair {
+    display: flex;
+    gap: 26px;
+    margin-top: 40px;
+  }
+
+  .pair-item { flex: 1 1 auto; min-width: 0; }
+  .pair-item.narrow { flex: 0 0 132px; }
+
+  .pair-item input {
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid var(--rule-soft);
+    background: transparent;
+    padding: 3px 0 7px;
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 14px;
+    letter-spacing: 0.02em;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .pair-item input:focus { outline: none; border-bottom-color: var(--ink); }
+  .pair-item input::placeholder { color: var(--ink-3); }
+
+  /* 一行字据：不加发丝线、不拉大间距 —— 它只是"打包的是这份"，
+     不是又一个区块。（原来它上面那道线 + 40px 间距，是给一屏装不下
+     找的借口。） */
+  /* ④ 页的返回键：跟 ③ 复核页同款的那枚 .sk-back，贴在窗口左上。
+     两处偏移是量出来的，不是估的：
+     · 页码条右让 34px —— 正好是箭头那块命中区，也是 ③ 里箭头到正文的
+       那段空隙。箭头留在页边，字从版心起头，两者互不挤。
+     · 箭头再往下 4px（12 → 16）—— 它旁边是 11px 的页码，墨迹中心比箭头
+       低 4.5px。不挪的话，箭头单独看没问题，跟小字并排就浮在半空。
+     这两条都不改版面高度，所以 720×520 那点零余量不会被吃掉。 */
+  #view-meta .sk-back { margin-top: 16px; }
+  #view-meta .pagetop { padding-left: 34px; }
+
+  /* ⑤ 页的 .scroll 是唯一一页需要"长大"的：这一页的主体是一张画，
+     画本来就该跟窗口一起长。别的页内容是字，字不会因为窗口变高而变大，
+     所以那边保持 flex:0 1 auto（内容短时动作条紧跟内容，别推到底边）。 */
+  #view-meta .scroll {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 生长与收缩两条规则，缺一不可：
+     · grow = 1：这一页的主体是一张画，画该跟窗口一起长。右栏的按钮被
+       margin-top:auto 顶到底边，中间多出来的高度全给左栏那张画 ——
+       窗口变高时"字和按钮不动、画变大"，而不是右栏底下摊一片白。
+     · shrink = 0：写成可缩时，展开「更多选项」右栏变高、栅格被压到 420，
+       可里面那张画还按 496 排 —— 画的下半截伸到可视区外面去了
+       （1013×580 探针实测画框底 565、栅格底 487）。压扁不等于裁切：
+       溢出的部分谁也拿不到。不许缩，让 .scroll 滚，展开态才摸得到底。 */
+  #view-meta .meta-grid {
+    flex: 1 0 auto;
+    min-height: 0;
+    /* 画能长，但有尽头：450 高 = 336 宽。
+       这个上限不是"够不够大"的问题，是"这一页的主语是谁"的问题 ——
+       540 的时候画占了左半屏整整 538 高，书名被衬成一行小字，
+       这一页读起来像"封面下载页"；压到 450，画仍然是这一页最大的一块，
+       但书名和它站在同一量级，两个都是主角。
+       450 也是量出来的：压到这里，右栏「书名 / 作者 / 语言 / 一行数据」
+       与「更多选项 + 三个封面动作」之间的空隙约 110px，
+       刚好是一道换气，不是漏了一块（540 时那截是 215px，太大了）。
+       多出来的高度由上下两条 auto margin 均分，
+       所以窗口极高时是"四周留白"，不是"底下摊一片白"（那才是原来那个病）。 */
+    max-height: 450px;
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+
+  .meta-facts {
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-3);
+    letter-spacing: 0.03em;
+    margin-top: 32px;
+  }
+
+  /* 更多选项：默认收起。summary 里带着当前输出目录，
+     所以"收起来"不等于"藏起来" —— 一眼能看出成品会落在哪。
+
+     那一大截 auto margin 是这页排版的关键。右栏的内容只有两百来高，
+     而它要陪左边四百高的封面站到底，中间必然要空出一截 —— 空在哪决定了
+     它读作什么：夹在书名的输入框和作者的输入框之间，读起来像漏了一块；
+     放在"这本书是谁"和"我要对它做什么"之间，读起来是换气。
+     上面那条发丝线就是这条分界，它同时也是展开态的边界（展开后 auto
+     margin 归零，线仍把「操作区」和「信息区」隔开）。
+
+     ★ 别再往右栏里塞东西去填这截白。填了就变成"这一页很满"，
+       而这一页要的恰恰是"就这些东西"。 */
+  .more {
+    margin-top: auto;
+    padding-top: 22px;
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  .more > summary {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-2);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    list-style: none;
+    padding: 8px 0 4px;
+  }
+
+  .more > summary::-webkit-details-marker { display: none; }
+  .more > summary::before {
+    content: "＋";
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--ink-3);
+    width: 11px;
+    flex: 0 0 auto;
+  }
+  .more[open] > summary::before { content: "－"; }
+  .more > summary:hover { color: var(--ink); }
+
+  /* 标签不许换行（第一版被压成"更多选/项"），能被压缩的只有右边那截路径。 */
+  .more > summary > span:first-child {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .more-note {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 收起时这一行是唯一能看见的"当前值"（输出到哪儿），展开后下面那行
+     把同一件事说全了 —— 留着就是同一句话并排两遍。 */
+  .more[open] .more-note { display: none; }
+
+  .more-body { padding: 6px 0 2px 21px; }
+
+  /* 两个复选框：默认值是"嵌字体、不转 AZW3"，说明只在需要时读，
+     所以字小、灰、贴着复选框，不占独立行。 */
+  .check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin-top: 9px;
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.65;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+  }
+
+  .check-row input { margin-top: 2px; accent-color: var(--ink); }
+
+  /* ④ 页那个 AZW3 勾的「已勾、但归偏好页管」态（docs/gui-design.md 的
+     「④ 页控件的「已定、不由这一页改」态」一节）。
+     **不许用 disabled**：Chromium 原生 disabled 会把它画成灰底白勾
+     （最深像素 #1B1D1E → #CBC9C5），一眼看过去像没勾上，意思正好说反 ——
+     这一项是要执行的，不是"不可用"。所以勾与字色一律不动，只做两件事：
+     吃点击（JS 侧）、鼠标换成普通箭头。这是唯一允许的暗示。 */
+  .check-row.is-fixed {
+    cursor: default;
+  }
+  .check-row.is-fixed input {
+    cursor: default;
+    pointer-events: none;
+  }
+
+  .outdir-row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .outdir-row label { flex: 0 0 auto; margin-bottom: 0; }
+
+  .outdir-row input[type="text"] {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: none;
+    border-bottom: 1px solid var(--rule-soft);
+    background: transparent;
+    padding: 3px 0 6px;
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .outdir-row input[type="text"]:focus { outline: none; border-bottom-color: var(--ink); }
+
+  .outdir-row .quiet {
+    flex: 0 0 auto;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    padding: 0 0 3px;
+    border: none;
+    background: none;
+    color: var(--ink-2);
+    border-bottom: 1px solid var(--rule);
+    cursor: pointer;
+    letter-spacing: 0.04em;
+  }
+
+  .outdir-row .quiet:hover { color: var(--ink); border-bottom-color: var(--ink); }
+
+  /* ---------- ⑤ 完成 ----------
+
+     这一页的形状是"一本书摆在你面前"：左边是它，右边是它叫什么、谁写的、
+     哪里可能不对。跟 ④ 页同一个骨架（画在左、字在右），因为这两页说的是
+     同一件事的两头 —— ④ 是"它将要长成这样"，⑤ 是"它已经长成这样了"。
+
+     上一版没有画：一屏灰字加两个按钮，读起来像一张发票。用户拿到的是一个
+     文件，可这个文件是他等了十分钟换来的、有封面有书名的一本书，界面上却
+     一点"书"的样子都不给。封面这次是真打进包里的那一张（payload.cover），
+     不是又一版预览。 */
+
+  /* 这一页内容天然矮（一本封面加三行字）。顶对齐会在底下剩两百多像素，
+     整页读作"上面挤了一坨、下面是空的"。④ 页的做法是把栅格上下 auto 均分，
+     但那一页的父级（.scroll）被内容撑满了；这一页的 .scroll 是 flex:0 1 auto，
+     没有余量可分，所以要让滚动区自己变成纵向居中容器。 */
+  #view-done .scroll {
+    display: flex;
+    flex-direction: column;
+    /* 让滚动区吃满余量，居中交给栅格自己的 margin:auto 0 —— 不用
+       justify-content:center，那会把「05 完成」也一起挪到半空，
+       而那一行是"这是第几步"，不是这一页的内容。 */
+    flex: 1 1 auto;
+  }
+
+  .done-grid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: clamp(28px, 4.2vw, 52px);
+    /* 右栏只有三行字，封面却有 440 高。顶对齐时右栏那三行悬在封面顶上，
+       底下空一截像漏了什么；居中对齐让"书名"落在封面竖轴的中点附近，
+       与 ④ 页书名压着封面顶部那条线不同 —— 那页右栏满，这页不满。 */
+    align-items: center;
+    /* 上下 auto 均分：页码留在顶上，栅格落在余下空间的中间。
+       （这一页内容天然比视口矮。不加这句，1040×760 底下会剩 280px 白，
+       整页读作"上面挤了一坨、下面是空的"。） */
+    margin: auto 0;
+  }
+
+  /* 画框高度，宽度由 3:4 反推。上限 420 是因为再高就是在展览封面；
+     下限 200 是 720×520 里还认得出封面上写了什么。 */
+  .done-stage {
+    position: relative;
+    height: clamp(200px, 54vh, 440px);
+    aspect-ratio: 3 / 4;
+  }
+
+  .done-frame {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .done-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+  .done-frame .empty {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--ink-3);
+    letter-spacing: 0.08em;
+    text-align: center;
+    line-height: 1.7;
+    white-space: pre-line;
+  }
+
+  .done-main { min-width: 0; display: flex; flex-direction: column; }
+
+  /* 与 ④ 页的书名同档：那页是"确认它叫什么"，这页是"它就叫这个"。 */
+  .done-title {
+    font-family: var(--serif);
+    font-size: 36px;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    font-weight: 400;
+    margin: 0;
+    word-break: break-word;
+  }
+
+  /* 作者、篇幅、另存 —— 都带标签。上一版是"甘草 · 893 章 · 203,826 段"
+     一行三节，读起来像一行小字报；而且段数是 ③ 页已经删掉的指标，
+     跑到最后一页又冒出来一次。 */
+  .done-kv {
+    display: grid;
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 4px 14px;
+    align-items: baseline;
+    margin-top: 14px;
+  }
+
+  .done-kv:first-of-type { margin-top: 26px; }
+
+  .done-kv[hidden] { display: none; }
+
+  .done-kv dt {
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--ink-3);
+  }
+
+  .done-kv dd {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink);
+    line-height: 1.6;
+    word-break: break-word;
+  }
+
+  .done-kv dd.muted { color: var(--ink-3); }
+
+  /* 告警（决定31/32）：同类合并成一句带计数的短话，按"丢了 / 会跳错 / 只是难看"
+     三级排。级别不写成"数据丢失级"这种词 —— 左边那根竖线就是级别：
+     印色是内容真缺了，墨色是结构错了，浅灰是书照读不误。
+     没有要说的就整块不出现。 */
+  .done-alerts {
+    margin-top: 30px;
+    border-top: 1px solid var(--rule-soft);
+    padding-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .done-alert {
+    display: grid;
+    grid-template-columns: 2px minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .done-alert::before { content: ""; display: block; background: var(--ink-3); }
+  .done-alert[data-lv="loss"]::before { background: var(--seal); }
+  .done-alert[data-lv="order"]::before { background: var(--ink-2); }
+
+  .done-alert p {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    line-height: 1.8;
+    color: var(--ink-2);
+    word-break: break-word;
+  }
+
+  .done-alert[data-lv="loss"] p { color: var(--ink); }
+
+  /* [hidden] 的 display:none 敌不过上面那条 display:flex ——
+     干净的书会因此多出一条横线和 20px 空白，看着像"这里本该有话被吞了"。 */
+  .done-alerts[hidden] { display: none; }
+
+  /* 出口：两个真按钮一行，后门是"打开这本书"底下那行虚线的字。
+     虚线不是装饰 —— 它说"这是一条小路"，跟实底/描边的两级按钮区分开。 */
+  .done-exit { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
+  .done-exit-row { display: flex; align-items: center; gap: 16px; }
+  .dashed {
+    border: none;
+    background: none;
+    padding: 0 0 2px;
+    font-size: 12px;
+    letter-spacing: .06em;
+    color: var(--ink-3);
+    border-bottom: 1px dashed var(--rule);
+  }
+  .dashed:hover { color: var(--ink); border-bottom-color: var(--ink-2); }
+
+  /* 矮窗口（720×520 与 1013×580）下，这一页的告警要挤进一屏。
+     规格要求不滚动，装不下就得让位 —— 让的是间距，不是内容。
+     省出来的三处：告警区的上下留白、动作条的上边距、两个出口按钮之间的缝。 */
+  @media (max-height: 600px) {
+    .done-alerts { margin-top: 20px; padding-top: 14px; gap: 10px; }
+    #view-done .actions { margin-top: 12px; padding-top: 10px; }
+    .done-exit { gap: 6px; }
+  }
+
+  /* ---------- 错误视图 ----------
+     这一页以前是「620 宽的窄栏居中吊在半空、右下角一颗『换一个文件』」。
+     三个毛病：①右边空 400px，读起来像一张没填完的表；②它没有页码条，
+     跟其余五页的顶边全错开；③不管出什么事都只有「换一个文件」一个出口 ——
+     可实际情况是：④ 页打包失败，用户想的是「我回去改改再付梓」；
+     ⑤ 页打不开阅读器，用户想的是「书就在那儿，帮我打开目录」；
+     「换一个文件」在这两种时候等于把刚做好的东西扔了。
+     现在它跟其余页同构：顶边一条页码（知道自己是第几步被打断的）、
+     正文左边一道朱红竖线（跟完成页告警是同一套语言：红竖线 = 这里有问题）、
+     出口在右下角，按上下文给一到两颗。 */
+  .err-head {
+    display: grid;
+    grid-template-columns: 2px minmax(0, 1fr);
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  .err-head::before {
+    content: "";
+    display: block;
+    background: var(--seal);
+  }
+
+  .err-head-in { min-width: 0; }
+
+  .err-title {
+    font-size: 26px;
+    line-height: 1.3;
+    /* 6px：2026-11-17 开发者判「段间距收窄」，标题到正文从 10 收一档。
+       标题自己有 1.3 的行高留白，不需要再垫 10px。 */
+    margin: 0 0 6px;
+    font-weight: 400;
+    word-break: break-word;
+  }
+
+  /* 正文按空行拆成 <p class="err-p">（见 errBody()），段距由这里给一个值 ——
+     以前靠 white-space: pre-wrap 加文案里的空行，段间是 25–26px，四段就吃掉 77px，
+     720×520 上一长就要滚半天。容器不再 pre-wrap；段内的单换行由 .err-p 自己保住。 */
+  .err-body {
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--ink-2);
+    white-space: normal;
+    word-break: break-word;
+    -webkit-user-select: text;
+    user-select: text;
+    margin: 0;
+  }
+
+  /* 段距 12px：文件里已有的档位（9 / 10 / 12 / 14 / 16 都在用），不是为这一屏新造的值。
+     12px ≈ 半个行高（13.5px × 1.7 ≈ 22.95），段落分得开、又不散。 */
+  .err-body .err-p {
+    margin: 0 0 12px;
+    white-space: pre-wrap;
+  }
+
+  .err-body .err-p:last-child { margin-bottom: 0; }
+
+  /* 技术细节：类名和异常原文不进正文，收在这个折角里。
+     默认关着 —— 出事的时候人要看的是「怎么办」，不是「哪一行」。
+
+     margin-left 是跟正文对齐用的：正文被 .err-head 那根 2px 竖线 + 18px 间距
+     推到右边，而这里是 .err-head 的兄弟，默认贴着 .err-main 左缘 —— 差的就是
+     这 20px（2026-11-17 开发者判过：灰框该和上面的字同一条左边缘）。 */
+  .err-more { margin-top: 16px; margin-left: 20px; }
+  .err-more[hidden] { display: none; }
+
+  .err-more > summary {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    letter-spacing: .1em;
+    color: var(--ink-3);
+    cursor: pointer;
+    list-style: none;
+    display: inline-block;
+  }
+
+  .err-more > summary::-webkit-details-marker { display: none; }
+  .err-more > summary::before { content: "＋ "; }
+  .err-more[open] > summary::before { content: "－ "; }
+  .err-more > summary:hover { color: var(--ink-2); }
+
+  .err-more pre {
+    margin: 12px 0 0;
+    padding: 12px 14px;
+    background: var(--paper-2);
+    font-family: ui-monospace, Consolas, "Courier New", monospace;
+    font-size: 11.5px;
+    line-height: 1.7;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    word-break: break-all;
+    -webkit-user-select: text;
+    user-select: text;
+    max-height: 168px;
+    overflow: auto;
+  }
+
+  /* 出口钉在底边，跟其余五页一样。
+     ★ 这一行不能省：`.sheet .scroll` 默认是 flex:0 1 auto（只占内容高），
+     错误页的内容通常只有两三行，于是 .actions 会跟着内容浮在页面上半截，
+     下面是七百像素的白 —— 同一个按钮，在别的页在右下角，在这一页在半空。
+     让滚动区吃掉余下的高度，出口就自然沉到底了。 */
+  #view-error .scroll { flex: 1 1 auto; display: flex; flex-direction: column; }
+
+  /* 内容居栏宽的一半：两侧各留一道等宽的边，读起来是「一张便条」而不是
+     「一张没填完的表」。620 是这句话的读宽上限 —— 再宽，一行要横跨整个窗口，
+     人眼回行会丢行。 */
+  #view-error .err-main { align-self: center; max-width: 620px; width: 100%; }
+
+  /* 页码条跟着内容一起居中。它读的是「我在第几步被打断」，
+     跟下面这句「出了什么事」是同一块东西的两行 —— 一个钉在最左、
+     一个浮在中间，中间那道横跨两百像素的空档会把它们拆成两件事。 */
+  #view-error .pagetop { align-self: center; max-width: 620px; width: 100%; }
+
+  /* 一句话 + 一颗按钮，中间空七百像素 —— 那不是留白，那是没排完。
+     把标题块放在滚动区的垂直中线上：上面是页码（我在第几步被打断），
+     下面是出口（接下来怎么办），中间这句是「出了什么事」。三段各归其位。
+     ★ 用 auto margin 而不是 justify-content:center —— 后者在内容超高时
+     会把顶上一截顶出可视区、还滚不回去；auto margin 在没余量时归零，
+     自然退化成顶对齐。 */
+  .err-main { margin: auto 0; }
+
+  /* 出口：跟完成页同一个骨架（主按钮在上、虚线小字在下，都靠右）。
+     原本还套了一层 .err-exit-row 放「换一个文件 + 再试一次」并排 ——
+     可「再试一次」从来没有一处调用点给过 again，那颗按钮永远 hidden，
+     于是 row 里恒剩一颗，「并排」这个结构没有任何时候成立过。撤掉。 */
+  .err-exit { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
+
+  /* 三颗出口按后果分档（2026-11-17 判过，方案 A）：
+     「仍然继续」是唯一会改结果的动作，提一档成描边按钮（.ghost 那一档）；
+     「打开所在目录」只是看一眼，留在虚线小字这一档，并再往下退 7px —— 
+     两档之间要有缝，不然描边按钮和它下面的小字读成一组。 */
+  #view-error #btn-err-reveal { margin-top: 7px; }
+
+  @media (max-height: 600px) {
+    .err-title { font-size: 22px; }
+    .err-body { font-size: 13.5px; line-height: 1.7; }
+    .err-more { margin-top: 12px; }
+    .err-more pre { max-height: none; }
+    #view-error .actions { margin-top: 12px; padding-top: 10px; }
+    .err-exit { gap: 6px; }
+  }
+
+  /* 滚动条压细，别在纸上出现一根粗条 */
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--thumb); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--thumb-hover); }
+  /* =====================================================================
+     偏好页（0.4.0 · 照 designs/偏好页-final-v1.html 与 -v2 落地）
+     ---------------------------------------------------------------------
+     版式甲「账本」：左标签、右控件、行间一道发丝线。
+     五项 = 输出格式 / 内嵌字体 / 只留成书 / 输出到 ─ 隔断 ─ 删去原稿。
+     勾的墨迹对齐、印块至少点亮一块、长按 1000ms 灌色，全照定稿，不自创。
+     ===================================================================== */
+
+  #view-prefs { position: relative; }
+
+  .pf-sheet {
+    position: absolute;
+    inset: 0;
+    padding: 56px 40px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .pf-col { width: 560px; }
+
+  .pf-back {
+    position: absolute;
+    top: 0; left: 0;
+    margin: 12px 14px;
+    padding: 6px;
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    color: var(--ink-3);
+    cursor: pointer;
+    border-radius: 3px;
+    transition: color 140ms linear, background-color 140ms linear;
+    z-index: 5;
+  }
+
+  .pf-back:hover { color: var(--ink); background: var(--hover); }
+  .pf-back svg { width: 20px; height: 20px; display: block; }
+
+  .pf-title {
+    font-size: 26px;
+    letter-spacing: 0.2em;
+    color: var(--ink);
+    margin: 0 0 26px;
+  }
+
+  .pf-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 60px;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .pf-row.last { border-bottom: none; }
+
+  .pf-lab {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: 0.1em;
+    color: var(--ink-2);
+  }
+
+  .pf-ctl {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  /* ---------- 输出格式：两块印（124×40），选中整块盖下去 ----------
+     EPUB 绑朱、AZW3 绑黛。至少点亮一块：点最后一块亮着的不动（JS 守）。 */
+  .pf-fmt {
+    width: 124px;
+    height: 40px;
+    padding: 0;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--sans);
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    line-height: 1;
+    color: var(--ink-3);
+    background: transparent;
+    border: 1px solid rgba(var(--crgb), 0.45);
+    cursor: pointer;
+    border-radius: 2px;
+    transition: background-color 160ms linear, color 160ms linear,
+                border-color 160ms linear, transform 80ms linear;
+  }
+
+  .pf-fmt:active { transform: scale(0.985); }
+  .pf-fmt.epub { --c: var(--seal); --crgb: var(--seal-rgb); }
+  .pf-fmt.azw3 { --c: var(--dai); --crgb: var(--dai-rgb); }
+  .pf-fmt.on { background: var(--c); border-color: var(--c); color: var(--paper); }
+  .pf-fmt:hover:not(.on) { border-color: var(--c); }
+
+  /* ---------- 勾：16px 实心印底（2026-11-23 判丙，与 ④ 页同一枚） ---------- */
+  .pf-chk {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border-radius: 3px;
+    margin-right: -8px;
+    transition: background-color 140ms linear;
+  }
+
+  .pf-chk:hover { background: var(--hover); }
+
+  .pf-chk .box {
+    position: relative;
+    top: 1px;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border: 1px solid var(--rule);
+    border-radius: 1px;
+    background: transparent;
+    transition: background-color 160ms linear, border-color 160ms linear;
+  }
+
+  .pf-chk .box svg {
+    position: absolute;
+    inset: -1px;
+    width: 16px;
+    height: 16px;
+    display: block;
+    overflow: visible;
+  }
+
+  .pf-chk .box svg path {
+    fill: none;
+    stroke: var(--paper);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+    transition: opacity 140ms linear;
+  }
+
+  .pf-chk:hover .box { border-color: var(--ink-2); }
+  .pf-chk.on .box { background: var(--seal); border-color: var(--seal); }
+  .pf-chk.on .box svg path { opacity: 1; }
+  .pf-chk.on:hover .box { border-color: var(--seal); }
+
+  /* ---------- 输出到 ----------
+     长路径按甲方案：文字由 JS 换成「头…尾」，这里只给一个确定的宽度，
+     `fitMiddle()` 靠 scrollWidth/clientWidth 二分。不复用全站的 shortDir()。 */
+  .pf-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    font-size: 15px;
+    color: var(--ink);
+    cursor: pointer;
+    letter-spacing: 0.02em;
+    max-width: 420px;
+  }
+
+  .pf-pick .v {
+    display: block;
+    /* flex 子项默认 min-width:auto = 不收缩到内容宽以下，
+       那样 fitMiddle() 永远觉得"放得下"，长路径就不会省略。 */
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  .pf-pick .chev {
+    flex: none;
+    color: var(--ink-3);
+    font-size: 13px;
+    line-height: 1;
+    /* 字形墨迹比路径文字低 2px（CentBrowser 实测：文字墨迹中线 423.5、
+       箭头 425.5，深浅两版一致）。用相对定位上移，不动 hover 的 transform。 */
+    position: relative;
+    top: -2px;
+    transition: transform 160ms linear;
+  }
+
+  .pf-pick:hover .chev { transform: translateX(3px); }
+
+  .pf-pick .v.pf-pth {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    color: var(--ink-2);
+    letter-spacing: 0;
+  }
+
+  /* ---------- 删去原稿：整列宽按钮，按住 1000ms 印色由左向右灌满 ---------- */
+  .pf-cut {
+    height: 1px;
+    background: var(--rule-soft);
+    margin: 34px 0 0;
+  }
+
+  .pf-danger { padding-top: 30px; }
+
+  .pf-del {
+    position: relative;
+    width: 100%;
+    height: 54px;
+    padding: 0 16px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    font-family: var(--sans);
+    font-size: 14px;
+    letter-spacing: 0.16em;
+    line-height: 1;
+    color: var(--ink);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    transition: color 220ms linear, border-color 220ms linear, background-color 220ms linear;
+  }
+
+  .pf-del:hover:not(.armed) { border-color: var(--ink-2); }
+
+  .pf-del .fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: rgba(var(--seal-rgb), 0.16);
+  }
+
+  .pf-del.filling .fill { width: 100%; transition: width 1000ms linear; }
+  .pf-del.retract .fill { transition: width 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+
+  .pf-del .cap {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* letter-spacing 在末字后面也留一段字距（0.16em＝2.24px）。不扣掉它，
+     居中的是盒子、墨迹会偏左约 1.1px；扣掉，居中的才是我们看见的那块东西。 */
+  .pf-del .t { margin-right: -0.16em; }
+
+  .pf-del .tick {
+    position: relative;
+    top: 1px;
+    flex: none;
+    width: 0;
+    height: 16px;
+    margin-right: 0;
+    border: 0 solid var(--seal);
+    border-radius: 1px;
+    opacity: 0;
+    overflow: hidden;
+    background: var(--seal);
+    transition: width 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                margin-right 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                opacity 160ms linear;
+  }
+
+  .pf-del .tick svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  .pf-del .tick svg path {
+    fill: none;
+    stroke: var(--paper);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .pf-del.armed {
+    background: rgba(var(--seal-rgb), 0.07);
+    border-color: var(--seal);
+    color: var(--seal);
+  }
+
+  .pf-del.armed .fill { width: 100%; background: none; }
+  .pf-del.armed .tick { width: 16px; margin-right: 8px; border-width: 1px; opacity: 1; }
+
+  /* 浮字常驻：勾上后一直在，只有再点一下撤销才收起。 */
+  .pf-note {
+    margin: 14px 0 0;
+    text-align: center;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    color: var(--seal);
+    opacity: 0;
+    transition: opacity 200ms linear;
+  }
+
+  .pf-danger.show-note .pf-note { opacity: 1; }
+
+  /* 极轻提示：偏好存不下时角落一行小字，不弹错误页。 */
+  .pf-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    margin: 0;
+    text-align: center;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
+  }
+
+  /* ---------- 首屏右上那枚印（入口）：热区只认印本身 ----------
+     悬停出竖排「偏好」，平时不出现。印只在首屏显示，其余页只留日/月。
+     转场走甲「盖印」：按下去先压深到 .80，压到底才换页。 */
+  .seal-btn {
+    display: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    flex: none;
+    background: var(--seal);
+    cursor: pointer;
+    -webkit-mask: url(data:image/png;base64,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) center / contain no-repeat;
+    mask: url(data:image/png;base64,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) center / contain no-repeat;
+    transition: transform 120ms ease, opacity 160ms linear;
+  }
+
+  .frame[data-view="drop"] .seal-btn { display: inline-flex; }
+  .seal-btn:active { transform: scale(0.80); }
+  /* 甲「盖印」：按下去先压深到 .80，压到底才换页 */
+  .seal-btn.pressing { transform: scale(0.80); }
+
+  .seal-label {
+    position: absolute;
+    top: 10px;
+    right: 84px;
+    opacity: 0;
+    z-index: 10;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    line-height: 1;
+    color: var(--ink-2);
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    transition: opacity 140ms linear;
+    pointer-events: none;
+  }
+
+  .frame[data-view="drop"] .seal-btn:hover ~ .seal-label { opacity: 1; }
+
+  /* 偏好页不留窗框（它有自己的返回箭头） */
+  .frame[data-view="prefs"] .chrome { display: none; }
+  .frame[data-view="prefs"] #view-prefs { animation: pf-fade-in 200ms linear; }
+
+  @keyframes pf-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* =====================================================================
+     同名覆盖弹窗（第二批 · 照 designs/覆盖旧产物-弹窗-甲.html）
+     ---------------------------------------------------------------------
+     一个模子、两套文案：kind=source 用「文件覆盖，当心！／删去原稿／
+     原稿送进回收站…」，kind=product 用「发现同名文件，要覆盖吗？／覆盖旧的／
+     旧书送进回收站…」。文案由 JS 按后端给的 kind 切，界面不自己判。
+     遮罩 40（在 .chrome 的 30 之上）；浮字 50，且**不在遮罩里** —— 关窗不收它。
+     ===================================================================== */
+
+  .ovl-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: var(--scrim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 120ms linear, visibility 0s linear 120ms;
+  }
+
+  .ovl-scrim.is-open {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 200ms linear, visibility 0s;
+  }
+
+  .ovl-dlg {
+    width: 396px;
+    padding: 26px 28px 24px;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    box-shadow: var(--dlg-shadow);
+    transform: translateY(6px);
+    transition: transform 120ms cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  .ovl-scrim.is-open .ovl-dlg {
+    transform: none;
+    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  /* 标题前那道 2px 朱线：弹窗里唯一的一处朱色 */
+  .ovl-line {
+    display: grid;
+    grid-template-columns: 2px minmax(0, 1fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .ovl-line .ovl-mark { background: var(--seal); }
+
+  .ovl-line p {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.6;
+    letter-spacing: 0.06em;
+    color: var(--ink);
+  }
+
+  .ovl-exits {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+    margin-top: 24px;
+  }
+
+  /* 左那颗：与偏好页「删去原稿」同一套按住动作，只缩到弹窗尺寸
+     （13px 字、42px 高、定宽 124px、16px 勾、1000ms）。
+     定宽是为了出勾时不把旁边的「换个位置」挤跳。 */
+  .ovl-hold {
+    position: relative;
+    width: 124px;
+    height: 42px;
+    padding: 0 14px;
+    overflow: hidden;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 1px;
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    color: var(--ink);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    transition: color 220ms linear, border-color 220ms linear, background-color 220ms linear;
+  }
+
+  .ovl-hold:hover:not(.armed) { border-color: var(--ink-2); }
+
+  .ovl-hold .fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: rgba(var(--seal-rgb), 0.16);
+  }
+
+  .ovl-hold.filling .fill { width: 100%; transition: width 1000ms linear; }
+  .ovl-hold.retract .fill { transition: width 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+
+  .ovl-hold .cap {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* 字距在末字后面也留一份（0.14em），不扣掉的话居中居的是盒子、墨迹偏左 */
+  .ovl-hold .t { margin-right: -0.14em; }
+
+  .ovl-hold .tick {
+    position: relative;
+    top: 1px;
+    flex: none;
+    width: 0;
+    height: 16px;
+    margin-right: 0;
+    border: 0 solid var(--seal);
+    border-radius: 1px;
+    opacity: 0;
+    overflow: hidden;
+    background: var(--seal);
+    transition: width 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                margin-right 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                opacity 160ms linear;
+  }
+
+  .ovl-hold .tick svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  .ovl-hold .tick svg path {
+    fill: none;
+    stroke: var(--paper);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .ovl-hold.armed {
+    background: rgba(var(--seal-rgb), 0.07);
+    border-color: var(--seal);
+    color: var(--seal);
+  }
+
+  .ovl-hold.armed .fill { width: 100%; background: none; }
+  .ovl-hold.armed .tick { width: 16px; margin-right: 8px; border-width: 1px; opacity: 1; }
+
+  /* 右那颗：点一下关窗。**两颗都描边，没有墨底主按钮**（定案稿硬要求）。 */
+  .ovl-ok {
+    height: 42px;
+    padding: 0 22px;
+    border: 1px solid var(--ink-2);
+    border-radius: 1px;
+    background: none;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    cursor: pointer;
+    transition: border-color 140ms linear, background-color 140ms linear;
+  }
+
+  .ovl-ok:hover { background: var(--hover); }
+
+  /* 浮字：灌满那一下出、之后**常驻**（不限时、关窗也不收）、只有撤销才收。
+     不在遮罩里：它是屏底那一层，z-index 比遮罩高一档。 */
+  .ovl-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 26px;
+    z-index: 50;
+    margin: 0;
+    transform: translate(-50%, 6px);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    color: var(--seal);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 120ms linear, transform 120ms cubic-bezier(0.3, 0, 0.2, 1),
+                visibility 0s linear 120ms;
+  }
+
+  .ovl-toast.is-shown {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+    transition: opacity 200ms linear, transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1),
+                visibility 0s;
+  }
+
+
+
+/* ===== 这一稿新加：外层容器 + 叉 + 一处 1px 修正 ===== */
+.frame { position: relative; width: 1040px; height: 760px; overflow: hidden; }
+
+/* 4 倍截图实测：中文墨迹在行盒里天然偏下 1.75px（12.5px 路径）/ 1.12px（15px「与书稿放在一起」），
+   而箭头只偏 0.38px。整组看起来「字比箭头低」就是这么来的。
+   把字整体上移 1px —— 已指定时残差 0.75px、与书稿放在一起时 0.12px，箭头不动（仍 0.38px）。 */
+.pf-pick .v { position: relative; top: 0; }
+.pf-pick .v.pf-pth { top: -1px; }   /* 两态字号不同（15 / 12.5），各给一个偏移，把墨迹中线差压到 0.5 内 */
+
+.pf-pick2 { display: inline-flex; align-items: center; gap: 10px; }
+
+/* 叉：视觉 11×11、热区 26×26、印色 */
+.pf-clear {
+  flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none;
+  border-radius: 2px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--seal);
+  transition: background-color 140ms linear, transform 80ms linear;
+}
+.pf-clear svg { display: block; width: 11px; height: 11px; }
+.pf-clear svg path { stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; fill: none; }
+.pf-clear:hover svg path { stroke-width: 1.9; }
+/* 悬停不铺底、不缩放，只把笔画加粗 —— 与 ④ 页那枚同款（开发者 2026-11-28 口径） */
+.pf-clear:active { opacity: .72; }
+.pf-clear[hidden] { display: none; }
+.pf-clear.frozen svg path { stroke-width: 1.9; }
+
+/* ===== 稿台（不是界面）===== */
+.ck-page { margin: 0; padding: 28px 24px 56px; background: #E6E3DA; color: #1B1D1E;
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
+.ck-wrap { max-width: 1120px; margin: 0 auto; }
+.ck-h1 { font-size: 19px; font-weight: 600; margin: 0 0 6px; letter-spacing: .04em; }
+.ck-sub { font-size: 12.5px; color: #5A5E61; line-height: 1.85; }
+.ck-bar { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; background: #DCD8CE;
+  border: 1px solid rgba(0,0,0,.08); padding: 9px 14px; margin: 14px 0 18px; font-size: 12px; color: #3F4346; }
+.ck-bar .g { display: flex; gap: 6px; align-items: center; }
+.ck-bar b { font-weight: 600; letter-spacing: .06em; margin-right: 2px; color: #33373A; }
+.ck-btn { font: inherit; padding: 3px 10px; border: 1px solid rgba(0,0,0,.18); background: #F3F1EA;
+  color: #33373A; cursor: pointer; border-radius: 2px; }
+.ck-btn.on { background: #1B1D1E; color: #F6F3EC; border-color: #1B1D1E; }
+.ck-stage { margin: 0 0 26px; }
+.ck-lab { font-size: 12.5px; color: #33373A; margin: 0 0 10px; display: flex; align-items: baseline; gap: 10px; }
+.ck-lab b { font-size: 14px; font-weight: 600; letter-spacing: .1em; }
+.ck-lab .why { color: #6B675C; }
+.ck-note { margin-top: 34px; padding-top: 16px; border-top: 1px solid rgba(0,0,0,.12);
+  font-size: 12.5px; line-height: 1.9; color: #4E5255; }
+.ck-note h3 { font-size: 12.5px; margin: 0 0 6px; color: #33373A; }
+.ck-note ul { margin: 0 0 16px; padding-left: 22px; }
+.ck-note code { font-size: 12px; }
+.ck-note table { border-collapse: collapse; font-size: 12px; margin: 0 0 16px; }
+.ck-note th, .ck-note td { border: 1px solid rgba(0,0,0,.14); padding: 4px 9px; text-align: left; }
+.ck-note th { background: rgba(0,0,0,.04); }
+
+</style>
+</head>
+<body class="ck-page">
+<div class="ck-wrap">
+<header>
+  <h1 class="ck-h1">活板 · 偏好页「输出到」：清空与换目录（改稿二）</h1>
+  <div class="ck-sub">
+    <b>这一稿按两处裁决重做</b>：<br>
+    ① <b>箭头永远在</b> —— 上一版让箭头随叉一起消失，是错的；箭头是「这一行可点、能换目录」的固定标识。<br>
+    ② <b>垂直居中重新量</b> —— 不再只量「字与箭头之间」，而是把<b>文字墨迹中线</b>、<b>箭头墨迹中线</b>、<b>行高中线</b>三个数一起摆出来。<br>
+    <b>结构照 <code>gui/ui.html</code> 原样</b>：真实 <code>.pf-pick</code>（字 + ›）不动，只在外面套一层加叉 —— 所以箭头不可能丢。
+  </div>
+</header>
+
+<div class="ck-bar">
+  <div class="g"><b>状态</b>
+    <button class="ck-btn" data-state="set">已指定目录（有叉）</button><button class="ck-btn on" data-state="none">与书稿放在一起（无叉）</button>
+  </div>
+  <div class="g"><b>路径</b>
+    <button class="ck-btn on" data-len="short">短</button><button class="ck-btn" data-len="long">长（截断）</button>
+  </div>
+  <div class="g"><b>悬停</b>
+    <button class="ck-btn on" data-hov="off">常态</button><button class="ck-btn" data-hov="clear">叉</button><button class="ck-btn" data-hov="open">字</button>
+  </div>
+</div>
+
+<div class="ck-stage">
+  <div class="ck-lab"><b>浅色</b><span class="why">—— 已指定 / 与书稿放在一起两种状态都在这一帧里切</span></div>
+  <div class="frame" data-view="prefs" data-dark="0">
+<div class="view" id="view-prefs">
+  <button class="pf-back" id="pf-back" type="button" aria-label="返回">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+         stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+  </button>
+  <div class="pf-sheet">
+    <div class="pf-col">
+      <h2 class="pf-title">偏好</h2>
+
+      <div class="pf-row">
+        <span class="pf-lab">输出格式</span>
+        <div class="pf-ctl">
+          <button class="pf-fmt epub" id="pf-fmt-epub" type="button" data-fmt="epub">EPUB</button>
+          <button class="pf-fmt azw3" id="pf-fmt-azw3" type="button" data-fmt="azw3">AZW3</button>
+        </div>
+      </div>
+
+      <div class="pf-row">
+        <span class="pf-lab">内嵌字体</span>
+        <div class="pf-ctl">
+          <button class="pf-chk" id="pf-fonts" type="button" role="checkbox" aria-checked="false">
+            <span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pf-row">
+        <span class="pf-lab">只留成书</span>
+        <div class="pf-ctl">
+          <button class="pf-chk" id="pf-single" type="button" role="checkbox" aria-checked="false">
+            <span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pf-row last">
+        <span class="pf-lab">输出到</span>
+        <div class="pf-ctl">
+          <span class="pf-pick2">
+            <button class="pf-pick" id="pf-outdir" type="button">
+              <span class="v" id="pf-outdir-v">与书稿放在一起</span><span class="chev" id="pf-chev">›</span>
+            </button>
+            <button class="pf-clear" id="pf-outdir-clear" type="button" aria-label="清空输出目录">
+              <svg viewBox="0 0 11 11" aria-hidden="true"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></svg>
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <div class="pf-cut"></div>
+
+      <div class="pf-danger" id="pf-danger">
+        <button class="pf-del" id="pf-del" type="button">
+          <span class="fill"></span>
+          <span class="cap"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span><span class="t">删去原稿</span></span>
+        </button>
+        <p class="pf-note" id="pf-note">原稿送进回收站，能捡回来</p>
+      </div>
+    </div>
+  </div>
+  <!-- 极轻提示：偏好存不下时只在角落闪一行，不弹错误页。 -->
+  <p class="pf-hint" id="pf-hint" hidden></p>
+</div>
+  </div>
+</div>
+<div class="ck-stage">
+  <div class="ck-lab"><b>深色</b><span class="why">—— 同一版，深色；叉用深色印色</span></div>
+  <div class="frame" data-view="prefs" data-dark="1">
+<div class="view" id="view-prefs">
+  <button class="pf-back" id="pf-back" type="button" aria-label="返回">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+         stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+  </button>
+  <div class="pf-sheet">
+    <div class="pf-col">
+      <h2 class="pf-title">偏好</h2>
+
+      <div class="pf-row">
+        <span class="pf-lab">输出格式</span>
+        <div class="pf-ctl">
+          <button class="pf-fmt epub" id="pf-fmt-epub" type="button" data-fmt="epub">EPUB</button>
+          <button class="pf-fmt azw3" id="pf-fmt-azw3" type="button" data-fmt="azw3">AZW3</button>
+        </div>
+      </div>
+
+      <div class="pf-row">
+        <span class="pf-lab">内嵌字体</span>
+        <div class="pf-ctl">
+          <button class="pf-chk" id="pf-fonts" type="button" role="checkbox" aria-checked="false">
+            <span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pf-row">
+        <span class="pf-lab">只留成书</span>
+        <div class="pf-ctl">
+          <button class="pf-chk" id="pf-single" type="button" role="checkbox" aria-checked="false">
+            <span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pf-row last">
+        <span class="pf-lab">输出到</span>
+        <div class="pf-ctl">
+          <span class="pf-pick2">
+            <button class="pf-pick" id="pf-outdir" type="button">
+              <span class="v" id="pf-outdir-v">与书稿放在一起</span><span class="chev" id="pf-chev">›</span>
+            </button>
+            <button class="pf-clear" id="pf-outdir-clear" type="button" aria-label="清空输出目录">
+              <svg viewBox="0 0 11 11" aria-hidden="true"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></svg>
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <div class="pf-cut"></div>
+
+      <div class="pf-danger" id="pf-danger">
+        <button class="pf-del" id="pf-del" type="button">
+          <span class="fill"></span>
+          <span class="cap"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span><span class="t">删去原稿</span></span>
+        </button>
+        <p class="pf-note" id="pf-note">原稿送进回收站，能捡回来</p>
+      </div>
+    </div>
+  </div>
+  <!-- 极轻提示：偏好存不下时只在角落闪一行，不弹错误页。 -->
+  <p class="pf-hint" id="pf-hint" hidden></p>
+</div>
+  </div>
+</div>
+<div class="ck-note">
+  <h3>一、两处改了什么</h3>
+  <ul>
+    <li><b>箭头永远在</b>：真实 <code>.pf-pick</code> 原样保留（<code>&lt;span class="v"&gt;路径&lt;/span&gt;&lt;span class="chev"&gt;›&lt;/span&gt;</code>），
+      叉是它<b>外面</b>多出来的一个兄弟节点。所以「无叉」只是把叉 <code>hidden</code>，箭头一直画着。</li>
+    <li><b>清空后</b>：字回到「与书稿放在一起」（15px），叉消失，<b>箭头不动</b>。</li>
+    <li><b>叉</b>：视觉 11×11、热区 26×26、离箭头 10px；印色；悬停 10% 印色底；按下缩到 .92。</li>
+  </ul>
+
+  <h3>二、垂直居中：三个中线（4 倍截图逐像素量墨迹，不量盒子）</h3>
+  <table>
+    <thead><tr><th>元素</th><th>墨迹上缘</th><th>墨迹下缘</th><th>墨迹中线</th><th>与行高中线之差</th></tr></thead>
+    <tbody>
+      <tr><td>路径字（已指定，12.5px）</td><td>24.5</td><td>37.0</td><td><b>30.75</b></td><td>+0.75</td></tr>
+      <tr><td>箭头 ›（浅 / 深）</td><td>27.5 / 27.5</td><td>33.25 / 33.0</td><td><b>30.38 / 30.25</b></td><td>+0.38 / +0.25</td></tr>
+      <tr><td>红叉（视觉 11px，浅深同）</td><td>26.5</td><td>34.25</td><td><b>30.38</b></td><td>+0.38</td></tr>
+      <tr><td>「与书稿放在一起」（15px，无叉）</td><td>24.25</td><td>38.0</td><td><b>31.12</b></td><td>+1.12</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><b>行高中线 = 30.00</b>（<code>.pf-row</code> 高 60、flex 居中）。</li>
+    <li><b>两态字号不同（12.5 / 15px），是有意的</b>：路径是文件系统的值，用小一号的黑体（<code>.pf-pth</code>）、
+      与界面语言区分，长路径也省地方；「与书稿放在一起」是一句状态话，用 15px 的正文大小。
+      字号换来的是两态行盒高度不同（19 / 21），居中后盒子顶边天然差 1px —— 所以两态要各给一个偏移。</li>
+    <li><b>两态墨迹中线</b>：12.5px 那档 <b>30.75</b>、15px 那档 <b>31.12</b>，<b>差 0.37</b>（判据 ≤0.5，通过）。
+      改之前是 30.75 / 30.12、差 0.63 —— 超了，所以把 <code>top</code> 拆成两条：
+      <code>.v{top:0}</code>、<code>.v.pf-pth{top:-1px}</code>。</li>
+    <li><b>红叉出现时</b>：叉 30.38、路径字 30.75、箭头 30.38 —— 叉与路径差 <b>0.37</b>、与箭头差 <b>0.00</b>。</li>
+    <li><b>上一版为什么被看出不对</b>：改之前，字的中线是 <b>31.75</b>（低 <b>1.75px</b>）、箭头 30.38。
+      中文墨迹在行盒里天然偏下，而箭头是几何字形、几乎不偏 —— 两者一并排，字看着就往下坠。</li>
+    <li><b>箭头到字的上下是否对称</b>：两者中线差 0.37px（30.75 与 30.38），远小于 1px，肉眼看是齐的。</li>
+  </ul>
+
+  <h3>三、深浅两版</h3>
+  <ul>
+    <li>逐元素互比（已指定态）：<b>字中线差 0.00 / 字上缘差 0.00 / 箭头上缘差 0.00 / 箭头中线差 0.12</b>（深色箭头下缘少半个像素的抗锯齿）；
+      叉是 SVG、两版逐位相同。只允许颜色不同 —— 浅 <code>#A83A2E</code>、深 <code>#D65E4D</code>。</li>
+  </ul>
+</div>
+</div>
+<script>
+(function(){
+  var frames = [].slice.call(document.querySelectorAll('.frame'));
+  var st = {state:'none', len:'short', hov:'off'};
+  var SHORT = 'D:\\书稿\\西游记';
+  var LONG = 'D:\\小说\\2026年整理\\古典文学\\西游记\\成书';
+  function mid(s){
+    if (s.length < 40) return s;
+    return s.slice(0, 14) + '…' + s.slice(-12);
+  }
+  function apply(){
+    frames.forEach(function(f){
+      var v = f.querySelector('#pf-outdir-v');
+      var clr = f.querySelector('#pf-outdir-clear');
+      if (st.state === 'none') {
+        v.textContent = '与书稿放在一起';
+        v.classList.remove('pf-pth');
+        clr.hidden = true;
+      } else {
+        v.textContent = st.len === 'long' ? mid(LONG) : SHORT;
+        v.classList.add('pf-pth');
+        clr.hidden = false;
+      }
+      clr.classList.toggle('frozen', st.hov === 'clear');
+      f.querySelector('.pf-pick').classList.toggle('ck-hover', st.hov === 'open');
+    });
+  }
+  function on(sel, fn){
+    document.querySelectorAll(sel).forEach(function(b){
+      b.addEventListener('click', function(){ fn(b); });
+    });
+  }
+  on('.ck-bar [data-state]', function(b){
+    st.state = b.dataset.state;
+    document.querySelectorAll('.ck-bar [data-state]').forEach(function(x){ x.classList.toggle('on', x === b); });
+    apply();
+  });
+  on('.ck-bar [data-len]', function(b){
+    st.len = b.dataset.len;
+    document.querySelectorAll('.ck-bar [data-len]').forEach(function(x){ x.classList.toggle('on', x === b); });
+    apply();
+  });
+  on('.ck-bar [data-hov]', function(b){
+    st.hov = b.dataset.hov;
+    document.querySelectorAll('.ck-bar [data-hov]').forEach(function(x){ x.classList.toggle('on', x === b); });
+    apply();
+  });
+  frames.forEach(function(f){
+    f.querySelector('#pf-outdir-clear').addEventListener('click', function(){
+      st.state = 'none';
+      document.querySelectorAll('.ck-bar [data-state]').forEach(function(x){ x.classList.toggle('on', x.dataset.state === 'none'); });
+      apply();
+    });
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

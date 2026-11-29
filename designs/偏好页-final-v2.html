@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活板 · 偏好 · 完整原型 final-v2（含甲转场）</title>
+<style>
+:root{
+  /* 印的形状：gui/assets/pref_seal_mask_96.png（96×96，只含 alpha）原样内嵌。
+     file:// 下 CSS 蒙版写相对路径会被当跨源挡掉（实测），所以内嵌 —— 与关于页 .ab-mark 同一套做法。 */
+  --seal-mask:url(data:image/png;base64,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);
+}
+
+/* ============ 看稿台（不是界面） ============ */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#E6E3DA;color:#1B1D1E;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding:28px 24px 56px}
+.wrap{max-width:1120px;margin:0 auto}
+header{margin-bottom:12px}
+h1{font-size:19px;font-weight:600;margin:0 0 6px;letter-spacing:.04em}
+.sub{font-size:12.5px;color:#5A5E61;line-height:1.85}
+.bar{display:flex;gap:26px;align-items:center;flex-wrap:wrap;
+  background:#DCD8CE;border:1px solid rgba(0,0,0,.08);
+  padding:9px 14px;margin:14px 0 18px;font-size:12px;color:#3F4346}
+.bar .grp{display:flex;gap:6px;align-items:center}
+.bar .grp > b{font-weight:600;letter-spacing:.06em;margin-right:2px;color:#33373A}
+.bar button{font:inherit;padding:3px 10px;border:1px solid rgba(0,0,0,.18);background:#F3F1EA;
+  color:#33373A;cursor:pointer;border-radius:2px}
+.bar button.on{background:#1B1D1E;color:#F6F3EC;border-color:#1B1D1E}
+.bar .hint{color:#5A5E61;margin-left:auto}
+.stage{margin:0 0 26px}
+.stg-lab{font-size:12.5px;color:#33373A;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
+.stg-lab b{font-size:14px;font-weight:600;letter-spacing:.1em}
+.stg-lab .why{color:#6B675C}
+
+/* ============ 真窗口 1040×760 ============ */
+.frame{
+  position:relative;width:1040px;height:760px;overflow:hidden;
+  background:var(--paper);color:var(--ink);
+  border:1px solid rgba(0,0,0,.14);
+  font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+}
+.light{
+  --paper:#F1EFE8; --ink:#1B1D1E; --ink-2:#6B675C; --ink-3:#928C7E;
+  --seal:#A83A2E; --seal-rgb:168,58,46;
+  --rule:rgba(27,29,30,.16); --rule-soft:rgba(27,29,30,.09);
+  --hover:rgba(27,29,30,.04);
+  --zhu:#A83A2E; --zhu-rgb:168,58,46;
+  --dai:#35577D; --dai-rgb:53,87,125;
+}
+.dark{
+  --paper:#15181D; --ink:#E8E4DA; --ink-2:#A8A296; --ink-3:#77726A;
+  --seal:#D65E4D; --seal-rgb:214,94,77;
+  --rule:rgba(232,228,218,.20); --rule-soft:rgba(232,228,218,.11);
+  --hover:rgba(232,228,218,.05);
+  --zhu:#D65E4D; --zhu-rgb:214,94,77;
+  --dai:#8FB0D6; --dai-rgb:143,176,214;
+}
+
+/* ---------- 两屏叠放；淡入淡出不对称：走的快、来的慢 ---------- */
+.screen{position:absolute;inset:0}
+.s-drop{opacity:1;transition:opacity 200ms linear}
+.frame[data-nav="prefs"] .s-drop{opacity:0;pointer-events:none;transition:opacity 120ms linear}
+.s-prefs{opacity:0;pointer-events:none;transition:opacity 120ms linear}
+.frame[data-nav="prefs"] .s-prefs{opacity:1;pointer-events:auto;transition:opacity 200ms linear}
+
+/* ---------- 全局层：印 + 日月（两屏共用，转场时不叠出两个太阳） ---------- */
+.frame .chrome{position:absolute;right:12px;top:10px;z-index:10;
+  display:flex;align-items:center;gap:8px}
+.frame .pref{
+  width:28px;height:28px;padding:0;border:0;flex:none;
+  background:var(--seal);cursor:pointer;
+  -webkit-mask:var(--seal-mask) center/contain no-repeat;
+  mask:var(--seal-mask) center/contain no-repeat;
+  transition:transform 120ms ease, opacity 160ms linear;
+}
+/* 甲「盖印」：按下去先压深到 .80（120ms），压到底才换页，换页后印回弹并淡出 */
+.frame .pref.pressing{transform:scale(.80);transition:transform 120ms cubic-bezier(.4,0,1,1)}
+.frame[data-nav="prefs"] .chrome .pref{opacity:0;pointer-events:none;
+  transition:transform 90ms cubic-bezier(.2,.8,.3,1), opacity 160ms linear 40ms}
+.frame .theme{
+  width:28px;height:28px;flex:none;padding:0;border:0;background:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  color:var(--ink-3);cursor:pointer;border-radius:3px;
+  transition:color 140ms linear,background-color 140ms linear;
+}
+.frame .theme:hover{color:var(--ink);background:var(--hover)}
+.frame .theme svg{display:block;width:20px;height:20px}
+/* 悬停字：竖排，贴印左侧 8px */
+.frame .pref-label{
+  position:absolute;top:10px;right:84px;opacity:0;z-index:10;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12px;letter-spacing:.12em;line-height:1;color:var(--ink-2);
+  writing-mode:vertical-rl;text-orientation:upright;
+  transition:opacity 140ms linear;pointer-events:none;
+}
+.frame[data-nav="drop"] .chrome .pref:hover ~ .pref-label{opacity:1}
+
+/* ---------- 首屏 ---------- */
+.frame .title{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:30px;letter-spacing:.1em;line-height:1.25;color:var(--ink);pointer-events:none;
+}
+.frame .title span{position:relative;left:.05em}
+.frame .marks{position:absolute;inset:48px;pointer-events:none}
+.frame .marks i{position:absolute;width:20px;height:20px;border:0 solid var(--ink-3)}
+.frame .marks i:nth-child(1){top:0;left:0;border-top-width:1px;border-left-width:1px}
+.frame .marks i:nth-child(2){top:0;right:0;border-top-width:1px;border-right-width:1px}
+.frame .marks i:nth-child(3){bottom:0;left:0;border-bottom-width:1px;border-left-width:1px}
+.frame .marks i:nth-child(4){bottom:0;right:0;border-bottom-width:1px;border-right-width:1px}
+.frame .about{position:absolute;right:28px;bottom:14px;
+  font-size:11px;letter-spacing:.16em;line-height:1;color:var(--ink-3);padding:4px 4.24px 4px 6px}
+
+/* ---------- 偏好页（与 final-v1 一致） ---------- */
+.sheet{position:absolute;inset:0;padding:56px 40px;display:flex;
+  justify-content:center;align-items:center;overflow:hidden}
+.col{width:560px}
+.sk-back{
+  position:absolute;top:0;left:0;margin:12px 14px;padding:6px;
+  width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;
+  background:none;border:none;color:var(--ink-3);cursor:pointer;border-radius:3px;
+  transition:color 140ms linear,background-color 140ms linear;z-index:5;
+}
+.sk-back:hover{color:var(--ink);background:var(--hover)}
+.sk-back svg{width:20px;height:20px;display:block}
+.pg-title{font-size:26px;letter-spacing:.2em;color:var(--ink);margin:0 0 26px}
+.row{display:flex;align-items:center;justify-content:space-between;
+  height:60px;border-bottom:1px solid var(--rule-soft)}
+.row.last{border-bottom:none}
+.lab{font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12.5px;letter-spacing:.1em;color:var(--ink-2)}
+.ctl{display:flex;align-items:center;gap:10px;margin-left:auto}
+.fmt{
+  width:124px;height:40px;padding:0;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:14px;letter-spacing:.1em;line-height:1;
+  color:var(--ink-3);background:transparent;
+  border:1px solid rgba(var(--crgb), .45);
+  cursor:pointer;border-radius:2px;
+  transition:background-color 160ms linear,color 160ms linear,border-color 160ms linear,transform 80ms linear;
+}
+.fmt:active{transform:scale(.985)}
+.fmt.zh{--c:var(--zhu);--crgb:var(--zhu-rgb)}
+.fmt.dai{--c:var(--dai);--crgb:var(--dai-rgb)}
+.fmt.on{background:var(--c);border-color:var(--c);color:var(--paper)}
+.fmt:hover:not(.on){border-color:var(--c)}
+
+/* 勾：16px 实心印底，与文字按墨迹对齐 */
+.chk{
+  width:32px;height:32px;padding:0;border:0;background:none;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  cursor:pointer;border-radius:3px;margin-right:-8px;transition:background-color 140ms linear;
+}
+.chk:hover{background:var(--hover)}
+.chk .box{
+  position:relative;top:1px;width:16px;height:16px;flex:none;
+  border:1px solid var(--rule);border-radius:1px;background:transparent;
+  transition:background-color 160ms linear,border-color 160ms linear;
+}
+.chk .box svg{position:absolute;inset:-1px;width:16px;height:16px;display:block;overflow:visible}
+.chk .box svg path{
+  fill:none;stroke:var(--paper);stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity 140ms linear;
+}
+.chk:hover .box{border-color:var(--ink-2)}
+.chk.on .box{background:var(--seal);border-color:var(--seal)}
+.chk.on .box svg path{opacity:1}
+.chk.on:hover .box{border-color:var(--seal)}
+
+.pick{
+  display:inline-flex;align-items:center;gap:8px;padding:0;border:0;background:none;
+  font-family:inherit;font-size:15px;color:var(--ink);cursor:pointer;letter-spacing:.02em;
+}
+.pick .chev{color:var(--ink-3);font-size:13px;transition:transform 160ms linear}
+.pick:hover .chev{transform:translateX(3px)}
+.pick .pth{font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12.5px;color:var(--ink-2);letter-spacing:0}
+
+.cut{height:1px;background:var(--rule-soft);margin:34px 0 0}
+.danger{padding-top:30px}
+.del{
+  position:relative;width:100%;height:54px;padding:0 16px;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  background:none;border:1px solid var(--rule);border-radius:2px;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:14px;letter-spacing:.16em;line-height:1;color:var(--ink);
+  cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;
+  transition:color 220ms linear,border-color 220ms linear,background-color 220ms linear;
+}
+.del:hover:not(.armed){border-color:var(--ink-2)}
+.del .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(var(--seal-rgb), .16)}
+.del.filling .fill{width:100%;transition:width 1000ms linear}
+.del.retract .fill{transition:width 200ms cubic-bezier(.4,0,.2,1)}
+.del .cap{position:relative;z-index:1;display:inline-flex;align-items:center}
+.del .t{margin-right:-.16em}
+.del .tick{
+  position:relative;top:1px;flex:none;width:0;height:16px;margin-right:0;
+  border:0 solid var(--seal);border-radius:1px;
+  opacity:0;overflow:hidden;background:var(--seal);
+  transition:width 200ms cubic-bezier(.2,.7,.2,1),margin-right 200ms cubic-bezier(.2,.7,.2,1),
+    opacity 160ms linear;
+}
+.del .tick svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+.del .tick svg path{fill:none;stroke:var(--paper);stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round}
+.del.armed{background:rgba(var(--seal-rgb), .07);border-color:var(--seal);color:var(--seal)}
+.del.armed .fill{width:100%;background:none}
+.del.armed .tick{width:16px;margin-right:8px;border-width:1px;opacity:1}
+.note-del{
+  margin:14px 0 0;text-align:center;
+  font-family:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:12.5px;letter-spacing:.08em;color:var(--seal);
+  opacity:0;transition:opacity 200ms linear;
+}
+.danger.show-note .note-del{opacity:1}
+
+.note{margin-top:34px;padding-top:16px;border-top:1px solid rgba(0,0,0,.12);
+  font-size:12.5px;line-height:1.9;color:#4E5255}
+.note h3{font-size:12.5px;margin:0 0 6px;color:#33373A}
+.note ul,.note ol{margin:0 0 16px;padding-left:22px}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>活板 · 偏好 · 完整原型 final-v2（首屏 → 甲转场 → 偏好页）</h1>
+  <div class="sub">
+    转场你判了<b>甲「盖印」</b>，这是把三块判过的东西拼成一条完整路径：
+    <b>首屏</b>（入口印与日月在全局层）→ 点印（印先压深到 .80、120ms，压到底才换页，换页后回弹并淡出）→
+    <b>偏好页</b>（本体照 <code>偏好页-final-v1.html</code> 一字未动）→ Esc 或左上箭头回首屏。
+    两块都可点，深浅同步切。悬停右上那枚印会出竖排「偏好」二字。
+  </div>
+</header>
+
+<div class="bar">
+  <button id="reset">重置</button>
+  <span class="hint">两版各自固定；点右上角那枚印进偏好页，Esc 或左上箭头回来；帧内日月只管自己这帧</span>
+</div>
+
+<div class="stage">
+  <div class="stg-lab"><b>浅色</b><span class="why">—— 首屏 → 点印（盖印）→ 偏好页</span></div>
+  <div class="frame light" data-nav="drop" data-idx="1">
+
+    <div class="chrome">
+      <button class="pref seal" type="button" aria-label="偏好"></button>
+      <button class="theme js-theme" type="button" aria-label="主题">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+        <path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/>
+        <circle cx="8" cy="8" r="2.9"/></svg>
+      </button>
+      <span class="pref-label">偏好</span>
+    </div>
+
+    <!-- 首屏 -->
+    <div class="screen s-drop" >
+      <div class="title"><span>把书拖到这里</span></div>
+      <div class="marks"><i></i><i></i><i></i><i></i></div>
+      <span class="about">关于</span>
+    </div>
+
+    <!-- 偏好页 -->
+    <div class="screen s-prefs" >
+      <button class="sk-back back" type="button" aria-label="回上一步">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+           stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+      </button>
+
+      <div class="sheet">
+        <div class="col">
+          <h2 class="pg-title">偏好</h2>
+
+          <div class="row">
+            <span class="lab">输出格式</span>
+            <div class="ctl">
+              <button class="fmt zh on" type="button" data-fmt="epub">EPUB</button>
+              <button class="fmt dai" type="button" data-fmt="azw3">AZW3</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <span class="lab">内嵌字体</span>
+            <div class="ctl">
+              <button class="chk on" type="button" role="checkbox" aria-checked="true"><span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span></button>
+            </div>
+          </div>
+
+          <div class="row">
+            <span class="lab">只留成书</span>
+            <div class="ctl">
+              <button class="chk" type="button" role="checkbox" aria-checked="false"><span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span></button>
+            </div>
+          </div>
+
+          <div class="row last">
+            <span class="lab">输出到</span>
+            <div class="ctl">
+              <button class="pick" type="button">
+                <span class="v">与书稿放在一起</span><span class="chev">›</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="cut"></div>
+
+          <div class="danger">
+            <button class="del" type="button">
+              <span class="fill"></span>
+              <span class="cap"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span><span class="t">删去原稿</span></span>
+            </button>
+            <p class="note-del">原稿送进回收站，能捡回来</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="stg-lab"><b>深色</b><span class="why">—— 同上，深色</span></div>
+  <div class="frame dark" data-nav="drop" data-idx="2">
+
+    <div class="chrome">
+      <button class="pref seal" type="button" aria-label="偏好"></button>
+      <button class="theme js-theme" type="button" aria-label="主题">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+        <path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/>
+        <circle cx="8" cy="8" r="2.9"/></svg>
+      </button>
+      <span class="pref-label">偏好</span>
+    </div>
+
+    <!-- 首屏 -->
+    <div class="screen s-drop" >
+      <div class="title"><span>把书拖到这里</span></div>
+      <div class="marks"><i></i><i></i><i></i><i></i></div>
+      <span class="about">关于</span>
+    </div>
+
+    <!-- 偏好页 -->
+    <div class="screen s-prefs" >
+      <button class="sk-back back" type="button" aria-label="回上一步">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+           stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+      </button>
+
+      <div class="sheet">
+        <div class="col">
+          <h2 class="pg-title">偏好</h2>
+
+          <div class="row">
+            <span class="lab">输出格式</span>
+            <div class="ctl">
+              <button class="fmt zh on" type="button" data-fmt="epub">EPUB</button>
+              <button class="fmt dai" type="button" data-fmt="azw3">AZW3</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <span class="lab">内嵌字体</span>
+            <div class="ctl">
+              <button class="chk on" type="button" role="checkbox" aria-checked="true"><span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span></button>
+            </div>
+          </div>
+
+          <div class="row">
+            <span class="lab">只留成书</span>
+            <div class="ctl">
+              <button class="chk" type="button" role="checkbox" aria-checked="false"><span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span></button>
+            </div>
+          </div>
+
+          <div class="row last">
+            <span class="lab">输出到</span>
+            <div class="ctl">
+              <button class="pick" type="button">
+                <span class="v">与书稿放在一起</span><span class="chev">›</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="cut"></div>
+
+          <div class="danger">
+            <button class="del" type="button">
+              <span class="fill"></span>
+              <span class="cap"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span><span class="t">删去原稿</span></span>
+            </button>
+            <p class="note-del">原稿送进回收站，能捡回来</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <h3>甲「盖印」的三个动作（缺一个就不像盖印）</h3>
+  <ol>
+    <li><b>压深</b>：按下去印缩到 <code>scale(.80)</code>，120ms 走完 —— 这一下是「按」。早先的甲只有淡入，
+        开发者当场指出「完全没看出盖印体现在哪」。</li>
+    <li><b>压到底才换页</b>：换页发生在 120ms 之后那一刻，不是同时。</li>
+    <li><b>回弹淡出</b>：换页后印弹回原大、同时淡出（90ms 回弹 + 160ms 淡出），偏好页在它底下淡上来。</li>
+  </ol>
+
+  <h3>两处容易做错的地方</h3>
+  <ul>
+    <li><b>淡入淡出不对称</b>：走的屏 120ms、来的屏 200ms。对称交错会让两屏同时半透明，字压字出重影。</li>
+    <li><b>印与日月在全局一层</b>：进偏好页只淡出印、日月不动。否则两屏各带一枚日月，转场时叠成两个太阳。</li>
+  </ul>
+
+  <h3>状态</h3>
+  <ul>
+    <li>没动 <code>gui/ui.html</code>，也没动任何资产 —— <b>落地等你一句话</b>。</li>
+  </ul>
+</div>
+</div>
+
+<script>
+var frames = [].slice.call(document.querySelectorAll('.frame'));
+
+function setFrameTheme(f, t){
+  f.classList.toggle('light', t === 'light');
+  f.classList.toggle('dark', t === 'dark');
+}
+
+frames.forEach(function(f){
+  var sysTheme = f.querySelector('.js-theme');
+  if (sysTheme) sysTheme.addEventListener('click', function(){
+    setFrameTheme(f, f.classList.contains('dark') ? 'light' : 'dark');
+  });
+
+  function goPrefs(){ f.dataset.nav = 'prefs'; }
+  function goDrop(){ f.dataset.nav = 'drop'; }
+
+  /* 甲「盖印」：压深 120ms → 压到底才换页 → 回弹并淡出 */
+  var seal = f.querySelector('.seal');
+  seal.addEventListener('click', function(e){
+    e.stopPropagation();
+    seal.classList.add('pressing');
+    window.setTimeout(goPrefs, 120);
+    window.setTimeout(function(){ seal.classList.remove('pressing'); }, 210);
+  });
+  var back = f.querySelector('.back');
+  back.addEventListener('click', function(e){ e.stopPropagation(); goDrop(); });
+
+  var fmts = [].slice.call(f.querySelectorAll('.fmt'));
+  fmts.forEach(function(b){
+    b.addEventListener('click', function(){
+      var on = fmts.filter(function(x){ return x.classList.contains('on'); });
+      if (b.classList.contains('on') && on.length === 1) return;
+      b.classList.toggle('on');
+    });
+  });
+
+  f.querySelectorAll('.chk').forEach(function(b){
+    b.addEventListener('click', function(){
+      var on = b.classList.toggle('on');
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  });
+
+  var pick = f.querySelector('.pick');
+  var picked = false;
+  pick.addEventListener('click', function(){
+    picked = !picked;
+    var v = pick.querySelector('.v');
+    v.textContent = picked ? 'D:\\书稿\\活板成品' : '与书稿放在一起';
+    v.classList.toggle('pth', picked);
+  });
+
+  (function(){
+    var del = f.querySelector('.del');
+    var danger = f.querySelector('.danger');
+    var timer = null, armed = false, swallowClick = false;
+    function setArmed(on){
+      armed = on;
+      del.classList.toggle('armed', on);
+      danger.classList.toggle('show-note', on);
+    }
+    function stopHold(){
+      window.clearTimeout(timer); timer = null;
+      del.classList.remove('filling');
+      del.classList.add('retract');
+      window.setTimeout(function(){ del.classList.remove('retract'); }, 220);
+      if (!armed) danger.classList.remove('show-note');
+    }
+    del.addEventListener('pointerdown', function(e){
+      if (armed) return;
+      e.preventDefault();
+      try { del.setPointerCapture(e.pointerId); } catch (err) {}
+      del.classList.remove('retract');
+      danger.classList.add('show-note');
+      del.classList.add('filling');
+      timer = window.setTimeout(function(){
+        timer = null;
+        del.classList.remove('filling');
+        setArmed(true);
+        swallowClick = true;
+      }, 1000);
+    });
+    del.addEventListener('pointerup', function(){
+      if (timer) stopHold();
+      if (swallowClick) window.setTimeout(function(){ swallowClick = false; }, 260);
+    });
+    del.addEventListener('pointercancel', function(){
+      if (timer) stopHold();
+      if (swallowClick) window.setTimeout(function(){ swallowClick = false; }, 260);
+    });
+    del.addEventListener('pointerleave', function(){ if (timer) stopHold(); });
+    del.addEventListener('click', function(){
+      if (swallowClick){ swallowClick = false; return; }
+      if (!armed) return;
+      del.classList.remove('filling');
+      setArmed(false);
+    });
+  })();
+});
+
+/* Esc 回首屏（两帧一起回） */
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape') frames.forEach(function(f){ f.dataset.nav = 'drop'; });
+});
+
+document.getElementById('reset').addEventListener('click', function(){
+  frames.forEach(function(f){
+    setFrameTheme(f, f.dataset.idx === '1' ? 'light' : 'dark');
+    f.dataset.nav = 'drop';
+    f.querySelector('.seal').classList.remove('pressing');
+    var fmts = [].slice.call(f.querySelectorAll('.fmt'));
+    fmts.forEach(function(b){ b.classList.toggle('on', b.dataset.fmt === 'epub'); });
+    f.querySelectorAll('.chk').forEach(function(b, i){
+      b.classList.toggle('on', i === 0);
+      b.setAttribute('aria-checked', i === 0 ? 'true' : 'false');
+    });
+    var v = f.querySelector('.pick .v');
+    v.textContent = '与书稿放在一起'; v.classList.remove('pth');
+    f.querySelector('.del').classList.remove('armed','filling','retract');
+    f.querySelector('.danger').classList.remove('show-note');
+  });
+});
+</script>
+</body>
+</html>

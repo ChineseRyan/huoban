@@ -58,7 +58,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from .fonts import BODY_FAMILY, EXTB_FAMILY, HEADING_FAMILY, FontPlan, plan_fonts
+from .fonts import BODY_FAMILY, EXTB_FAMILY, HEADING_FAMILY, KAI_FAMILY, FontPlan, plan_fonts
 from .model import PARAGRAPH_KINDS, Book, Chapter, Paragraph
 
 __all__ = ["EpubResult", "build_epub", "write_epub"]
@@ -1296,7 +1296,7 @@ h1 {
     text-indent: 0;
     font-weight: normal;
     text-align: center;
-    font-family: __FONTS_HEAD__"Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi",
+    font-family: __FONTS_HEAD____FONTS_KAI__"Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi",
                  "Noto Serif CJK SC", serif;
     font-size: 1.35em;
     line-height: 1.6;
@@ -1335,7 +1335,7 @@ h1.vol {
 h2.sub {
     text-indent: 0;
     text-align: left;
-    font-family: "Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
+    font-family: __FONTS_KAI__"Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
     font-size: 1.02em;
     font-weight: bold;
     line-height: 1.6;
@@ -1378,7 +1378,7 @@ p.note {
 p.verse {
     text-indent: 0;
     text-align: center;
-    font-family: "Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
+    font-family: __FONTS_KAI__"Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
     font-size: 0.96em;
     line-height: 1.55;
     margin: 0.28em 0;
@@ -1459,7 +1459,7 @@ figure.img-strip {
 figcaption {
     text-indent: 0;
     text-align: center;
-    font-family: "Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
+    font-family: __FONTS_KAI__"Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
     font-size: 0.9em;
     line-height: 1.6;
     margin-top: 1em;
@@ -1494,7 +1494,7 @@ p.front-title {
     text-align: center;
     letter-spacing: 0.08em;
     margin: 1.6em 0;
-    font-family: "Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
+    font-family: __FONTS_KAI__"Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
 }
 
 /* 没有封面图时的文字封面：靠上留白 30% 左右，视觉重心在屏幕上半部。 */
@@ -1506,7 +1506,7 @@ p.front-title {
 
 .cover-title {
     text-indent: 0;
-    font-family: "Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
+    font-family: __FONTS_KAI__"Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
     font-size: 2.1em;
     font-weight: normal;
     line-height: 1.5;
@@ -1525,7 +1525,7 @@ __BACK_CSS__/* 目录页：去掉列表符号，卷下的章缩进一级。 */
 .toc-title {
     text-indent: 0;
     text-align: center;
-    font-family: "Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
+    font-family: __FONTS_KAI__"Kaiti SC", "STKaiti", "\u6977\u4f53", "KaiTi", serif;
     font-size: 1.5em;
     font-weight: normal;
     margin: 2em 0 1.6em;
@@ -1629,6 +1629,7 @@ def _css_text(plan: FontPlan | None, with_back: bool = False) -> str:
     body_family = ""
     head_family = ""
     extb_family = ""
+    kai_family = ""
     header = ""
     if plan is not None:
         for font in plan.fonts:
@@ -1638,6 +1639,8 @@ def _css_text(plan: FontPlan | None, with_back: bool = False) -> str:
                 head_family = f'"{font.family}", '
             elif font.family == EXTB_FAMILY:
                 extb_family = f'"{font.family}", '
+            elif font.family == KAI_FAMILY:
+                kai_family = f'"{font.family}", '
         # 补字 family 排在正文/标题后面：常用字先由思源（大陆字形）接住，
         # 它没有的扩展 B 区字才落到花园明朝。两条链都要挂，标题里也可能出现
         # 生僻字（人名、篇名）。它的 @font-face 带 unicode-range，不会抢常用字。
@@ -1647,6 +1650,7 @@ def _css_text(plan: FontPlan | None, with_back: bool = False) -> str:
     text = (
         _CSS.replace("__FONTS_BODY__", body_family)
         .replace("__FONTS_HEAD__", head_family)
+        .replace("__FONTS_KAI__", kai_family)
         .replace("__BACK_CSS__", _BACK_CSS if with_back else "")
     )
     if not header:

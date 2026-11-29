@@ -8,7 +8,8 @@
       ├─ model.py      章节树 JSON（中间态）
       ├─ render.py     章节树 → 干净 TXT
       ├─ epub.py       章节树 → EPUB3 包（zipfile 手写）
-      ├─ azw3.py       EPUB → AZW3（调外部 Calibre，可选依赖）
+      ├─ azw3.py       EPUB → AZW3 的入口（调 kf8.py 写出，内置能力）
+      ├─ kf8.py        AZW3 写入器（自研 KF8，零新增依赖，不调外部程序）
       ├─ fonts.py      字体子集化；字库本体与许可见 docs/notes/fonts-57mb-not-in-git.md
       ├─ epubread.py   EPUB → 章节树 + 图片目录（reflow）
       ├─ cleanreport.py/report.py  清洗账单与 markdown 报告
