@@ -263,7 +263,7 @@
 | `import_file(path: str)` | `{job_id}` | worker 两条入口：`.txt` → encoding 解码 → `clean_text(text, source=..., encoding=..., confidence=..., size_bytes=..., adjust=None)`；`.epub` → `read_epub_with_report(path, image_dir=<工作区>/images)`（**不跑 clean.py**，章节边界由 OPF spine + nav/NCX 白送）→ 存 session；中间态留工作区，成品落点见「数据契约与产物目录」 |
 | `build_epub(job_id: str, meta: dict \| None = None)` | `{job_id2}` | worker：`write_epub(book, path, title=, author=, cover_path=, language=, modified=<输入 mtime>, fonts=)`；`meta.azw3` 为真时再调 `huoban.azw3.convert`（失败只记进 payload，不丢 EPUB） |
 | `cancel(job_id: str)` | `{ok}` | 只立取消旗子立刻返回（线程掐不断），界面不等转圈 |
-| `discard(job_id: str)` | `{ok}` | 结果页的「取消」：丢掉会话，只把本次成品收进回收站；产物目录只有在已空时才一并回收，输入文件不动 |
+| `discard(job_id: str)` | `{ok}` | 结果页的「取消」：丢掉会话，只把本次成品收进回收站；产物目录只有在已空时才一并回收，输入文件不动（仅指取消） |
 | `job_poll(job_id: str)` | `{done, error, payload}` | 只读、无副作用；payload 就是 report dict |
 | `review(job_id: str)` | 五类各前 `REVIEW_PAGE` 行 | 同步返回，不起 worker；清单算一次挂会话上缓存 |
 | `review_more(job_id, key: str, offset: int = 0, count: int = REVIEW_PAGE)` | `{rows, total, more}` | 复核页滚到底再要一批（决定 27）；`offset` 是「已有几行」不是页码 |
