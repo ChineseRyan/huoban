@@ -74,6 +74,14 @@ excludes = [
     "matplotlib",
     "numpy",
     "pytest",
+    # 本项目不用 pkg_resources / setuptools。新版 setuptools（>=71）不再把
+    # jaraco 等 vendored 包塞进 pkg_resources，而 PyInstaller 的运行时钩子
+    # pyi_rth_pkgres 仍会导入它 —— 打出来的 exe 一启动就 ImportError；
+    # 窗口版会因此弹一个错误对话框、看起来像卡死（0.4.1 CI 就挂在这）。
+    # 排除掉：既去掉了这个启动依赖，也让包小一点。
+    "pkg_resources",
+    "pkg_resources.extern",
+    "setuptools",
 ]
 
 block_cipher = None
@@ -125,3 +133,4 @@ coll = COLLECT(
     upx_exclude=[],
     name="huoban",
 )
+

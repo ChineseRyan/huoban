@@ -54,9 +54,22 @@ jobs:
       - name: 自检（正常路径）
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\huoban\huoban.exe" `
-                -ArgumentList "--selftest" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "自检失败，退出码 $($p.ExitCode)" }
+          $exe = "dist\huoban\huoban.exe"
+          $json = "dist\huoban\huoban-selftest.json"
+          if (Test-Path $json) { Remove-Item $json -Force }
+          # 窗口版 exe 若在启动阶段出错，会弹一个不可见的错误对话框、看起来像挂死；
+          # 必须自己设上限，别让 CI 干等 20 分钟。
+          $p = Start-Process -FilePath $exe -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(180000)) {
+            $p.Kill()
+            if (Test-Path $json) { Get-Content $json -Raw }
+            throw "自检 180 秒没有退出（很可能弹了错误对话框）"
+          }
+          $report = Get-Content $json -Raw | ConvertFrom-Json
+          Write-Host "自检退出码 $($p.ExitCode)，ok=$($report.ok)"
+          if ($p.ExitCode -ne 0 -or $report.ok -ne $true) {
+            throw "自检失败：exit=$($p.ExitCode) ok=$($report.ok)"
+          }
 
       - name: 自检反向注入（缺 ui.html 必须失败）
         shell: pwsh
@@ -65,8 +78,16 @@ jobs:
           Copy-Item -Recurse "dist\huoban" $pkg
           Move-Item (Join-Path $pkg "_internal\gui\ui.html") `
                     (Join-Path $pkg "_internal\gui\ui.html.off")
-          $p = Start-Process -FilePath (Join-Path $pkg "huoban.exe") `
-                -ArgumentList "--selftest" -Wait -PassThru
-          if ($p.ExitCode -eq 0) {
-            throw "ui.html 缺失时自检仍然返回 0（假成功）"
+          $json = Join-Path $pkg "huoban-selftest.json"
+          if (Test-Path $json) { Remove-Item $json -Force }
+          $p = Start-Process -FilePath (Join-Path $pkg "huoban.exe") -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(180000)) {
+            $p.Kill()
+            if (Test-Path $json) { Get-Content $json -Raw }
+            throw "反向注入后自检 180 秒没有退出（很可能弹了错误对话框）"
           }
+          $report = Get-Content $json -Raw | ConvertFrom-Json
+          Write-Host "反向注入退出码 $($p.ExitCode)，ok=$($report.ok)"
+          if ($p.ExitCode -eq 0) { throw "ui.html 缺失时自检仍然返回 0（假成功）" }
+          if ($report.ok -ne $false) { throw "ui.html 缺失时报告 ok=$($report.ok)" }
+
