@@ -9,6 +9,12 @@ on:
 jobs:
   test:
     runs-on: windows-latest
+    env:
+      # GitHub 的 windows-latest 控制台默认是 cp1252；测试脚本会 print 中文，
+      # 一打就 UnicodeEncodeError（与代码无关，是解释器的 stdio 编码）。
+      # 把 Python 的 stdio 固定成 UTF-8：两个开关一起加最稳。
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
 
