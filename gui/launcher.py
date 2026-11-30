@@ -308,7 +308,16 @@ def main() -> int:
             sys.path.insert(0, root)
 
     if "--selftest" in sys.argv:
-        return _selftest()
+        code = _selftest()
+        # 自检是命令行诊断入口：报告已经落盘，冻结版直接硬退出。
+        # 为什么不用正常 return：CI 的 windows runner 上实测过「报告写着
+        # ok:true、exe 却永远不退出」—— 解释器收尾阶段被某些第三方库
+        # （CLR / WebView2 / 字体）的关闭钩子卡住，外面的 Start-Process
+        # 只能等到超时。自检本身不承担清理责任（临时目录都在系统 TEMP），
+        # os._exit 最稳。源码模式照常 return，方便用例直接调 _selftest()。
+        if getattr(sys, "frozen", False):
+            os._exit(code)
+        return code
 
     # WebView2 在部分机器上会因为显卡驱动问题白屏。设这个开关后它走软件
     # 渲染，慢一点但一定能画出来。只在用户显式要求时开，别默认牺牲性能。
