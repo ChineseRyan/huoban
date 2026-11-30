@@ -15,8 +15,10 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
+import os
 import sys
 import tempfile
 import zipfile
@@ -280,6 +282,74 @@ def case_epub_clean_time_adjust_error_exits_2() -> None:
     assert "Traceback" not in both, both
 
 
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _run_allow_systemexit(argv: list[str]) -> int:
+    """跑一次 cli，把 `SystemExit` 折成返回码。
+
+    撞车检查在 cli 里是抛 `SystemExit` 的既有写法；测试要判的是「有没有
+    拒、原稿动没动」，不是「用哪种方式拒」。
+    """
+    try:
+        code, _out, _err = _run(argv)
+        return code
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else 1
+
+
+def case_diagnose_refuses_to_overwrite_its_input() -> None:
+    """R1-01：`diagnose 书.txt -o 书.txt` 必须拒绝，原稿一个字节都不许动。
+
+    这是本组最不可逆的一条：体检报告直接写回原稿，返回码还是 0，用户从
+    命令行看不出任何异常，原书已经没了。
+    """
+    p = _tmp_text()
+    before = _sha(p)
+    code = _run_allow_systemexit(["diagnose", str(p), "-o", str(p)])
+    assert code != 0, f"同路径 diagnose 应判失败，实际返回 {code}"
+    assert _sha(p) == before, "原稿被体检报告覆盖了"
+
+
+def case_clean_refuses_hardlink_alias_of_its_input() -> None:
+    """R1-02：输出目录里的 book.json 是输入的硬链接 → 必须拒绝。
+
+    只比 `resolve()` 抓不到硬链接；挡不住的话章节树 JSON 会顺着别名把原稿
+    换成 JSON，返回码仍是 0。三个产物（book.json / book.txt / report）都要挡。
+    """
+    p = _tmp_text()
+    before = _sha(p)
+    outdir = p.parent / "clean-out"
+    outdir.mkdir()
+    try:
+        os.link(p, outdir / "book.json")
+    except OSError as exc:
+        raise AssertionError(f"这台机器建不了硬链接，无法复现 R1-02：{exc}") from exc
+    code = _run_allow_systemexit(["clean", str(p), "-o", str(outdir)])
+    assert code != 0, f"硬链接别名应判失败，实际返回 {code}"
+    assert _sha(p) == before, "输入被章节树 JSON 覆盖了（硬链接别名没挡住）"
+
+
+def case_epub_azw3_refuses_hardlink_alias_of_the_source() -> None:
+    """R1-03：`book.azw3` 是输入 TXT 的硬链接 → 不许覆盖原稿。
+
+    AZW3 只防了中间 EPUB 那个路径；原稿顺着别名会被 KF8 内容覆盖，而 EPUB
+    与 AZW3 都报成功，退出码 0，用户完全看不出原书已经没了。
+    """
+    p = _tmp_text()
+    before = _sha(p)
+    outdir = p.parent / "azw3-out"
+    outdir.mkdir()
+    try:
+        os.link(p, outdir / "book.azw3")
+    except OSError as exc:
+        raise AssertionError(f"建不了硬链接，无法复现 R1-03：{exc}") from exc
+    code = _run_allow_systemexit(["epub", str(p), "-o", str(outdir), "--azw3"])
+    assert code != 0, f"AZW3 目标撞输入应判失败，实际返回 {code}"
+    assert _sha(p) == before, "原稿被 AZW3 内容覆盖了"
+
+
 _CASES = [
     case_load_adjust_none,
     case_load_adjust_json_text,
@@ -294,6 +364,9 @@ _CASES = [
     case_epub_back_cover_enters_package,
     case_bad_adjust_exits_2_on_both_subcommands,
     case_epub_clean_time_adjust_error_exits_2,
+    case_diagnose_refuses_to_overwrite_its_input,
+    case_clean_refuses_hardlink_alias_of_its_input,
+    case_epub_azw3_refuses_hardlink_alias_of_the_source,
 ]
 
 

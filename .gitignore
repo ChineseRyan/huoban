@@ -11,6 +11,8 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+# pyproject 的构建元数据（pip install / 打 wheel 时在根目录生成）
+*.egg-info/
 
 # 产物：清洗输出与电子书成品
 samples/out_*/

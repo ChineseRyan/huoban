@@ -727,6 +727,61 @@ SCENARIOS["buttons"] = SCENARIO_BUTTONS
 
 
 # ---------------------------------------------------------------------------
+# 场景：版式原子表（0.5.0）——主按钮高 46、勾 16px
+# ---------------------------------------------------------------------------
+
+
+SCENARIO_ATOMS = _COMMON + r"""
+  function boxSnap(sel){
+    var b = document.querySelector(sel);
+    if (!b) { return null; }
+    var r = b.getBoundingClientRect();
+    return {
+      top: +r.top.toFixed(2), bottom: +r.bottom.toFixed(2),
+      left: +r.left.toFixed(2), right: +r.right.toFixed(2),
+      w: +r.width.toFixed(2), h: +r.height.toFixed(2)
+    };
+  }
+  function cssSnap(sel, props){
+    var el = document.querySelector(sel);
+    if (!el) { return null; }
+    var cs = getComputedStyle(el), o = {};
+    for (var i = 0; i < props.length; i++) { o[props[i]] = cs[props[i]]; }
+    return o;
+  }
+  (async function(){
+    try {
+      var out = {vw: innerWidth, vh: innerHeight};
+      await importBook(E.sample);
+      await sleep(700);
+      out.review = boxSnap('#btn-review');
+      out.epub = boxSnap('#btn-epub');
+      $('btn-review').click();
+      await until(function(){ return view() === 'review'; }, 20000, '复核页');
+      await sleep(500);
+      out.accept = boxSnap('#btn-accept');
+      $('btn-accept').click();
+      await until(function(){ return view() === 'meta'; }, 60000, '④ 页');
+      await until(function(){ return (window.__calls.app_info || 0) >= 1; }, 20000, 'app_info');
+      await sleep(700);
+      out.build = boxSnap('#btn-build');
+      out.fontsBox = boxSnap('#m-fonts');
+      out.azw3Box = boxSnap('#m-azw3');
+      out.fontsCss = cssSnap('#m-fonts', ['appearance', 'width', 'height',
+                                         'borderRadius', 'accentColor']);
+      await post({__ok: true, data: out});
+    } catch (e) {
+      await post({__ok: false, error: String((e && e.stack) || e)});
+    }
+  })();
+})();
+</script>
+"""
+
+SCENARIOS["atoms"] = SCENARIO_ATOMS
+
+
+# ---------------------------------------------------------------------------
 # 场景七：④ 页文案与结构（#W29 第 4 条）
 # ---------------------------------------------------------------------------
 
@@ -864,6 +919,14 @@ def run_scenario(name: str, timeout: float = 600.0) -> dict:
     bridge = Bridge()
     bridge.ui_html = (ROOT / "gui" / "ui.html").read_text(encoding="utf-8")
     bridge.scenario = SCENARIOS[name]
+    # 场景脚本必须闭合：漏一个 </script> 时页面整段不执行，桥会静默等满
+    # timeout（实测白等 5 分钟、看不出任何错误）。开跑前先自检。
+    script = _stub_script(env) + bridge.scenario
+    if script.count("<script") != script.count("</script>"):
+        raise SystemExit(
+            f"场景 {name} 的脚本没闭合：<script {script.count('<script')} 个，"
+            f"</script> {script.count('</script>')} 个"
+        )
     bridge.env = env
 
     from gui.api import Api  # 延迟导入：环境变量先设好
@@ -1159,6 +1222,55 @@ def judge_metachrome(res: dict) -> list[dict]:
         f"border-top={d.get('moreBorderTopWidth')} / {d.get('moreBorderTopStyle')}，"
         f"summary 文本={d.get('moreSummaryText')!r}",
     ))
+    return checks
+
+
+def judge_atoms(res: dict) -> list[dict]:
+    """按 0.5.0 原子表判：主按钮高 46、勾 16px 自绘、右缘对齐（甲版）。"""
+    d = res.get("data") or {}
+    rev = d.get("review")
+    ep = d.get("epub")
+    acc = d.get("accept")
+    build = d.get("build")
+    MAIN_H = 46.0
+    TICK = 16.0
+    checks: list[dict] = []
+
+    for label, box in (("② 复核", rev), ("② 装帧", ep),
+                       ("③ 校定", acc), ("④ 付梓", build)):
+        if not box:
+            checks.append(_pass(False, f"{label}：量不到", "选择器没有渲染出来"))
+            continue
+        checks.append(_pass(
+            abs(box["h"] - MAIN_H) <= 0.5,
+            f"{label}：主按钮高 {MAIN_H:g}（表）",
+            f"实测 {box['h']}，差 {box['h'] - MAIN_H:+.2f}（宽 {box['w']}）",
+        ))
+
+    if acc and build:
+        checks.append(_pass(
+            abs(acc["right"] - build["right"]) <= 0.5,
+            "③ 校定右缘与 ④ 付梓重合（甲版：窗口层右缘对齐）",
+            f"校定 right={acc['right']}，付梓 right={build['right']}，"
+            f"差 {build['right'] - acc['right']:+.2f}",
+        ))
+
+    for label, box, css in (
+        ("④ 内嵌字体勾", d.get("fontsBox"), d.get("fontsCss")),
+        ("④ AZW3 勾", d.get("azw3Box"), None),
+    ):
+        if not box:
+            checks.append(_pass(False, f"{label}：量不到", "选择器没有渲染出来"))
+            continue
+        detail = f"实测 {box['w']}×{box['h']}"
+        if css:
+            detail += (f"，appearance={css.get('appearance')}，"
+                       f"border-radius={css.get('borderRadius')}")
+        checks.append(_pass(
+            abs(box["w"] - TICK) <= 0.5 and abs(box["h"] - TICK) <= 0.5,
+            f"{label}：{TICK:g}×{TICK:g}（表：勾 16px 自绘）",
+            detail,
+        ))
     return checks
 
 
@@ -1460,7 +1572,7 @@ def main() -> int:
 
     names = [ns.only] if ns.only else [
         "tick", "outdir", "chev", "prefclear", "metaoutdir", "metachrome",
-        "outdiralign", "buttons",
+        "outdiralign", "buttons", "atoms",
     ]
     judges = {
         "tick": lambda r: judge_tick(r),
@@ -1471,6 +1583,7 @@ def main() -> int:
         "metachrome": lambda r: judge_metachrome(r),
         "outdiralign": lambda r: judge_outdiralign(r),
         "buttons": lambda r: judge_buttons(r),
+        "atoms": lambda r: judge_atoms(r),
     }
     bad = 0
     for name in names:

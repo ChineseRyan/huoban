@@ -36,6 +36,7 @@
 
 from __future__ import annotations
 
+import codecs
 import re
 import struct
 import subprocess
@@ -1621,6 +1622,121 @@ def case_calibre_reads_the_kf8_book_back():
 # ---------------------------------------------------------------------------
 
 
+def case_build_never_leaves_a_half_written_target():
+    """R1-07：AZW3 写一半失败 → 正式目标不许留下半截件。
+
+    `kf8.build` 直接 `dst.write_bytes()`：磁盘满或进程被掐时，用户的书目录里
+    会留一个半截 AZW3 —— 下次打开是一本坏书，而报错说「写不出」，像是根本
+    没写过。写盘必须走同目录临时名 + 原子改名。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = _make_epub(tmp / "book.epub")
+        dst = tmp / "book.azw3"
+        real_write = Path.write_bytes
+
+        def partial(self, data):
+            with open(self, "wb") as fh:
+                fh.write(data[: max(1, len(data) // 2)])
+            raise OSError(28, "模拟磁盘写满")
+
+        Path.write_bytes = partial
+        try:
+            try:
+                kf8.build(src, dst)
+            except kf8.Kf8Error:
+                pass
+        finally:
+            Path.write_bytes = real_write
+        assert not dst.exists(), "正式目标留下了半截文件"
+        leftovers = [p.name for p in tmp.iterdir() if p.name != "book.epub"]
+        assert not leftovers, f"写失败的临时件留在盘上：{leftovers}"
+
+
+def case_nested_opf_and_ncx_relative_src_resolve():
+    """R3-03：OPF 在嵌套目录、正文 href 带 `..` 时，AZW3 必须读得出正文与目录。
+
+    合法 EPUB 允许 OPF 放在 `OPS/Content/package.opf`，正文写
+    `../Nav/ch1.xhtml`。原实现只做字符串拼接，得到
+    `OPS/Content/../Nav/ch1.xhtml` 这种未归一化的名字，`namelist()` 里当然没有
+    这一条 —— 明明 `epubread` 能导入的同一本书，KF8 却报「spine 里没有可读正文」。
+
+    同时钉 NCX：`content src` 是相对 **NCX 文件所在目录**解析的，不是相对 OPF。
+    这里把 NCX 放在 `OPS/Nav/`、正文也放在 `OPS/Nav/`，src 只写文件名；若误用
+    OPF 目录去拼，会落到不存在的 `OPS/Content/ch1.xhtml`，目录就空了。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = tmp / "nested.epub"
+        chapter = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml">'
+            "<head><title>第一章</title></head>"
+            "<body><h1>第一章</h1><p>嵌套目录里的正文。</p></body></html>"
+        )
+        opf = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<package xmlns="http://www.idpf.org/2007/opf" version="3.0"'
+            ' unique-identifier="id">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            "<dc:title>嵌套书</dc:title><dc:language>zh-CN</dc:language>"
+            '<dc:identifier id="id">urn:uuid:nested</dc:identifier></metadata>'
+            "<manifest>"
+            '<item id="c1" href="../Nav/ch1.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="ncx" href="../Nav/toc.ncx" media-type="application/x-dtbncx+xml"/>'
+            "</manifest><spine toc=\"ncx\"><itemref idref=\"c1\"/></spine></package>"
+        )
+        ncx = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
+            '<head><meta name="dtb:uid" content="nested"/></head>'
+            "<docTitle><text>嵌套书</text></docTitle><navMap>"
+            '<navPoint id="n1" playOrder="1"><navLabel><text>第一章</text></navLabel>'
+            '<content src="ch1.xhtml"/></navPoint>'
+            "</navMap></ncx>"
+        )
+        with zipfile.ZipFile(src, "w") as zf:
+            zf.writestr("mimetype", "application/epub+zip")
+            zf.writestr(
+                "META-INF/container.xml",
+                '<?xml version="1.0"?>'
+                '<container version="1.0"'
+                ' xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                '<rootfiles><rootfile full-path="OPS/Content/package.opf"'
+                ' media-type="application/oebps-package+xml"/></rootfiles></container>',
+            )
+            zf.writestr("OPS/Content/package.opf", opf)
+            zf.writestr("OPS/Nav/toc.ncx", ncx)
+            zf.writestr("OPS/Nav/ch1.xhtml", chapter)
+
+        data = kf8._read_epub(src)
+        assert data.chapters == 1, f"正文文档数不对：{data.chapters}"
+        assert "嵌套目录里的正文。" in data.docs[0], data.docs[0][:200]
+        assert "<body" not in data.docs[0].lower(), "body 边界没剥掉"
+        assert data.toc == [("第一章", 0)], f"NCX 目录没按 NCX 目录解析：{data.toc}"
+
+        got = kf8.build(src, tmp / "nested.azw3")
+        assert got.path.is_file() and got.size_bytes > 0, got
+
+
+def case_body_of_decodes_utf16_and_keeps_the_body_boundary():
+    """R3-04：UTF-16 的 XHTML 交到 `_body_of` → 正文干净、body 边界保住。
+
+    按 UTF-8 replace 解时连 `<body>` 都找不到（每个字符都夹着 NUL），于是
+    整份文档（含 head 与 XML 声明）被当成正文写进 AZW3。
+    """
+    doc = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>页</title></head>'
+        "<body><h2>第1章</h2><p>正文一段。</p></body></html>"
+    )
+    raw = codecs.BOM_UTF16_LE + doc.encode("utf-16-le")
+    text = kf8._body_of(raw)
+    assert "正文一段。" in text, f"UTF-16 没解出来：{text[:120]!r}"
+    assert "\x00" not in text, "正文里还有 NUL"
+    assert "<body" not in text.lower(), "body 边界没剥掉"
+
+
 _CASES = [
     case_vwi_roundtrips,
     case_vwi_is_shortest_form,
@@ -1682,6 +1798,9 @@ _CASES = [
     case_calibre_reads_the_mobi7_book_back,
     case_calibre_reads_the_kf8_book_back,
     case_calibre_restores_the_embedded_font,
+    case_nested_opf_and_ncx_relative_src_resolve,
+    case_build_never_leaves_a_half_written_target,
+    case_body_of_decodes_utf16_and_keeps_the_body_boundary,
 ]
 
 

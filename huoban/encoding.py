@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 COMMON_CHARS = frozenset(
@@ -39,6 +40,33 @@ _BOMS = (
 # 直接采信，不再参与打分排序 —— 否则一本 UTF-16 的书会按 gb18030 解成满篇
 # 乱码，章节一个都切不出来，而报告里只会写"编码 gb18030，置信度 -0.296"。
 _BOM_DECISIVE = ("utf-16", "utf-32")
+
+
+_XML_ENC = re.compile(r"""encoding\s*=\s*["']([\w.+-]+)["']""")
+
+
+def decode_markup(raw: bytes) -> str:
+    """按 BOM / XML 声明解开一份 XML 或 XHTML 字节。
+
+    能装进 EPUB 的 XHTML 不只 UTF-8 一种：UTF-16（BOM 开头）和带
+    `<?xml encoding=...?>` 的文档都合法。一律按 UTF-8 `replace` 解，会把
+    UTF-16 的每个字符拆成「字 + NUL」——正文成了乱码，连 `<body>` 都找不到。
+
+    三步，都认不出来就按 UTF-8 replace（不抛）：BOM → XML 声明 → 默认。
+    与 TXT 那条路的 `detect()` 分开：标记语言有自述编码，不需要靠常用字占比猜。
+    """
+    for bom, enc in _BOMS:
+        if raw.startswith(bom):
+            # utf-16 / utf-32 / utf-8-sig 的解码器自己吃 BOM，不要再剥一次。
+            return raw.decode(enc, "replace")
+    head = raw[:256].decode("ascii", "ignore").lower()
+    match = _XML_ENC.search(head)
+    if match:
+        try:
+            return raw.decode(match.group(1), "replace")
+        except LookupError:
+            pass
+    return raw.decode("utf-8", "replace")
 
 
 @dataclass

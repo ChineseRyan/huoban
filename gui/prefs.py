@@ -24,7 +24,14 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 from pathlib import Path
+
+# 进程内写锁：偏好的读—改—写必须当成一个整体。两个 JS 调用同时改不同的键时，
+# 各读各的旧值再各写整份，后写的那份会把另一个键盖回旧值 —— 两边都回 ok:true，
+# 用户下次启动却发现一个选项自己变回去了（R4-02）。
+# 用 RLock 而不是 Lock：`patch()` 持锁时会调用 `save()`，将来 save 若也加锁不致命。
+_WRITE_LOCK = threading.RLock()
 
 # 偏好文件格式版本。加项/改语义时 +1；读取时不做版本校验（见 _read_raw），
 # 老版本读到新文件也只会"忽略不认识的键"，不会崩。
@@ -208,6 +215,25 @@ def save(prefs: dict, path: Path | str | None = None) -> bool:
             except OSError:
                 pass
         return False
+
+
+def patch(changes: dict, path: Path | str | None = None) -> tuple[bool, dict]:
+    """只改 `changes` 里给出的键，返回 `(写成功没, 完整五项)`。
+
+    为什么不能沿用「调用方 load → 改一个键 → save 整份」：两次并发 save 各带
+    自己读到的旧值，后写的那次会把另一个键盖回去。读—改—写在这里**同一把锁内**
+    完成，且只合并 `DEFAULTS` 认识的键（不认识的键由 `save()` 原样保留）。
+
+    返回值是 `(ok, shown)`：`ok=False` 时 shown 是内存里清理过的值（本次运行仍
+    生效），调用方不需要再读一次盘 —— 再读一次反而会撞上另一个线程的原子替换。
+    """
+    with _WRITE_LOCK:
+        current = load(path)
+        for key in DEFAULTS:
+            if key in changes:
+                current[key] = changes[key]
+        ok = save(current, path)
+        return ok, (load(path) if ok else _clean(current, DEFAULTS))
 
 
 # ---------------------------------------------------------------------------

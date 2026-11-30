@@ -114,6 +114,69 @@ def case_convert_wraps_kf8_errors():
         raise AssertionError("坏输入却成功了")
 
 
+def case_convert_wraps_corrupt_member_data():
+    """R3-05：ZIP 成员数据 CRC 被破坏 → Azw3Error，不许漏 BadZipFile。
+
+    `zipfile` 打开包时不校验成员；真正 `zf.read()` 到坏条目才抛 `BadZipFile`。
+    那一层在 `_read_epub` 的中段，原实现只包了「打开」这一步，`BadZipFile` 会
+    一路漏出 `convert()`，违背该模块「失败一律 `Azw3Error`」的契约。
+    """
+    import zipfile
+
+    tmp = _tmpdir()
+    src = tmp / "坏CRC.epub"
+    chapter = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head>'
+        "<body><h1>第一章</h1><p>正文一段。</p></body></html>"
+    )
+    with zipfile.ZipFile(src, "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr("mimetype", "application/epub+zip")
+        zf.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?>'
+            '<container version="1.0"'
+            ' xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/content.opf"'
+            ' media-type="application/oebps-package+xml"/></rootfiles></container>',
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            '<?xml version="1.0"?>'
+            '<package xmlns="http://www.idpf.org/2007/opf" version="2.0">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            "<dc:title>坏 CRC</dc:title></metadata><manifest>"
+            '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>'
+            "</manifest><spine><itemref idref=\"c1\"/></spine></package>",
+        )
+        zf.writestr("OEBPS/c1.xhtml", chapter)
+
+    # 只改正文条目的数据字节，不动 central directory：ZIP 结构仍然可打开，
+    # 只有读到这个成员时 CRC 对不上（正是要模拟的「包里某章坏了」）。
+    with zipfile.ZipFile(src) as zf:
+        info = zf.getinfo("OEBPS/c1.xhtml")
+    data = bytearray(src.read_bytes())
+    start = (
+        info.header_offset
+        + 30
+        + len(info.filename.encode("utf-8"))
+        + len(info.extra)
+    )
+    data[start + 5] ^= 0xFF
+    src.write_bytes(data)
+
+    try:
+        azw3.convert(src, tmp / "out.azw3")
+    except azw3.Azw3Error as exc:
+        assert str(exc).strip(), "Azw3Error 没带人话"
+    except Exception as exc:  # noqa: BLE001
+        raise AssertionError(
+            f"漏出了别的异常：{type(exc).__name__}: {exc}"
+        ) from exc
+    else:
+        raise AssertionError("坏 CRC 的包却转换成功了")
+
+
 def case_module_no_longer_shells_out_to_calibre():
     """代码里不许再有子进程 / Calibre 环境变量（防回退到委派）。
 
@@ -135,6 +198,7 @@ _CASES = [
     case_convert_refuses_missing_input,
     case_convert_refuses_overwriting_the_input,
     case_convert_wraps_kf8_errors,
+    case_convert_wraps_corrupt_member_data,
     case_module_no_longer_shells_out_to_calibre,
 ]
 

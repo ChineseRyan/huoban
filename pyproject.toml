@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "huoban"
+description = "活板：优雅、一键式精排 EPUB"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["version"]
+# 核心库（huoban/）只用标准库：TXT/EPUB/AZW3 的读写不引第三方包。
+dependencies = []
+
+[project.optional-dependencies]
+# 桌面界面：pywebview 提供窗口与 JS 桥，Pillow 画封面封底。
+gui = ["pywebview", "Pillow"]
+# 字体子集化内嵌（可选能力：没装就退回系统字体回退链）。
+fonts = ["fonttools"]
+# 开发/跑测试要的全套（逐个脚本直跑，不依赖 pytest）。
+dev = ["pywebview", "Pillow", "fonttools"]
+# 打发行包（build/gui.spec）用。
+build = ["pyinstaller"]
+
+[tool.setuptools]
+packages = ["huoban", "gui"]
+
+[tool.setuptools.dynamic]
+# 版本只有一个来源：huoban/__init__.py 的 __version__。
+version = { attr = "huoban.__version__" }
+

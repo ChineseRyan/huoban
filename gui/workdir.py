@@ -29,6 +29,8 @@ import json
 import os
 from pathlib import Path
 
+from huoban.writes import WriteConflict, same_file
+
 
 def work_root() -> Path:
     """work 区的根：`%LOCALAPPDATA%\\huoban\\work`。
@@ -91,14 +93,27 @@ def _claim_path(source: Path | str) -> Path:
 
 
 def write_claim(source: Path | str, outdir: Path | str) -> bool:
-    """记下"这本书用的产物目录是哪个"，供归属判断用。写不进去返回 False。
+    """记下"这本书用的产物目录是哪个"，供归属判断用。
+
+    写不进去只返回 False（权限、目录不可建）；但**目标若是输入文件本身**
+    （硬链接/大小写别名）必须抛出去：静默跳过会让导入报成功、而归属记录
+    没落盘 —— 下一趟同源重导认不出这个目录，会增生 `(2)`（R1-10 的症状）。
 
     为什么要有这份记录：产物目录里现在只有成品，没地方记"这目录是谁的"了。
     记录放在 work 区（用户看不见），归属判断查它即可，不靠目录名反推。
     """
     try:
         d = ensure(source)
-        (d / "claim.json").write_text(
+        claim = d / "claim.json"
+        # 输入永远只读：claim.json 被做成源文件的硬链接时，写它会把原稿换成
+        # 一行 JSON。这种情况不许静默降级 —— 原稿一个字节都不许动，而且
+        # 导入必须当场失败、让用户看见。
+        if same_file(claim, source):
+            raise WriteConflict(
+                f"归属记录 {claim} 的落点就是你要处理的原书本身（硬链接），"
+                "写它会覆盖原稿。请删掉那个硬链接再导入。"
+            )
+        claim.write_text(
             json.dumps(
                 {"source": _norm(source), "outdir": _norm(outdir)},
                 ensure_ascii=False, indent=2,

@@ -1,0 +1,66 @@
+# 0.4.1 R5-04：Windows 门禁。
+# 项目约定：测试**逐个脚本直跑**、看末行 N/M passed，不用 pytest。
+name: windows
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 装依赖（开发组 + 构建组）
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip install ".[build]"
+
+      - name: 逐个直跑测试脚本（不用 pytest）
+        shell: pwsh
+        run: |
+          $failed = @()
+          Get-ChildItem tests/test_*.py | Sort-Object Name | ForEach-Object {
+            Write-Host "===== $($_.Name)"
+            python -B $_.FullName
+            if ($LASTEXITCODE -ne 0) { $failed += $_.Name }
+          }
+          if ($failed.Count -gt 0) {
+            Write-Host ("失败的脚本： " + ($failed -join ", "))
+            exit 1
+          }
+
+      - name: 端到端冒烟
+        run: python -B tools/smoke_test.py
+
+      - name: 版本一致性（__version__ / CHANGELOG / tag）
+        run: python -B tools/check_version.py
+
+      - name: 打 onedir 包（自检要用打包版）
+        run: python -m PyInstaller build/gui.spec --noconfirm --clean
+
+      - name: 自检（正常路径）
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\huoban\huoban.exe" `
+                -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "自检失败，退出码 $($p.ExitCode)" }
+
+      - name: 自检反向注入（缺 ui.html 必须失败）
+        shell: pwsh
+        run: |
+          $pkg = Join-Path $env:RUNNER_TEMP "huoban-selftest-missing-ui"
+          Copy-Item -Recurse "dist\huoban" $pkg
+          Move-Item (Join-Path $pkg "_internal\gui\ui.html") `
+                    (Join-Path $pkg "_internal\gui\ui.html.off")
+          $p = Start-Process -FilePath (Join-Path $pkg "huoban.exe") `
+                -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -eq 0) {
+            throw "ui.html 缺失时自检仍然返回 0（假成功）"
+          }

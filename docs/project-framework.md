@@ -40,5 +40,5 @@ GUI 是第五条入口，设计权威是 `docs/gui-design.md`（视图数、js_a
 基线条数以实跑为准，不要抄进文档。
 
 ## 环境
-- Windows 10 / Python 3.12.1（开发机；项目本身跨平台，项目根就是仓库根）
+- Windows 10 / Python 3.12.1（**开发机**；最低支持 3.10，以 `pyproject.toml` 的 `requires-python` 为准；项目本身跨平台，项目根就是仓库根）
 - 样本与输出一律留在项目目录内。

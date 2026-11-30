@@ -1180,6 +1180,30 @@ def case_toc_reprint_at_tail_idempotent() -> None:
     assert render_txt(twice.book) == first, "两遍清洗结果不同，幂等破了"
 
 
+def case_duplicate_title_merge_does_not_copy_trailing_blank() -> None:
+    """R2-01：同名章合并时不许把前章尾部空段复制过来（回洗段数不变）。
+
+    最小例（审计报告原文）：`第十章 高潮 / 正文 / 空行 / 第十章 高潮 / 空行 /
+    诗曰…`。旧行为：首洗出 `[正文, 空, 空, 诗曰]`（4 段、2 空段），渲染后回洗
+    只剩 `[正文, 空, 诗曰]`（3 段、1 空段）—— book.json 与报告统计跟着变，
+    虽然渲染出来的 TXT 本身是稳定的。
+    """
+    from huoban.render import render_txt
+
+    text = _text("第十章 高潮", "正文", "", "第十章 高潮", "", "诗曰：云生")
+    once = clean_text(text, source="样本.txt")
+    twice = clean_text(render_txt(once.book), source="样本.txt")
+
+    def shape(book, report) -> dict:
+        kinds = [p.kind for c in book.chapters for p in (c.paragraphs or [])]
+        return {"stats": report["stats"], "kinds": kinds}
+
+    first = shape(once.book, once.report)
+    second = shape(twice.book, twice.report)
+    assert first == second, f"回洗前后不一致：\n首洗 {first}\n回洗 {second}"
+    assert render_txt(once.book) == render_txt(twice.book), "渲染文本不稳"
+
+
 def case_volume_container_line_upgraded_to_level2() -> None:
     """「卷之一 觉后禅——春」这种不带「第」的卷行要升级成 level=2 卷标题。
 
@@ -4670,6 +4694,7 @@ _CASES = [
     case_repeated_titles_without_toc_kept,
     # 第四轮只读复核提出的回归用例（文末重印目录 / 卷容器行）
     case_toc_reprint_at_tail_idempotent,
+    case_duplicate_title_merge_does_not_copy_trailing_blank,
     # 《书A》真实书驱动的回归用例（卷标题升级 / 书名作者提取）
     case_volume_container_line_upgraded_to_level2,
     case_volume_word_inside_body_not_upgraded,

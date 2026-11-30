@@ -34,7 +34,9 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from .clean import _is_separator_line
+from .encoding import decode_markup
 from .model import Book, Chapter, Paragraph, parse_heading
+from .writes import same_file
 
 # 图片扩展名与 media-type。与 epub.py 的 _IMAGE_TYPES 保持一致（那边是打包侧）。
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".gif")
@@ -1211,7 +1213,8 @@ def _finalize_refs(book) -> None:
 
 def _parse_doc(data: bytes) -> list[list]:
     parser = _DocParser()
-    parser.feed(data.decode("utf-8", "replace"))
+    # 按 BOM / XML 声明解：UTF-16 的 XHTML 按 UTF-8 replace 解会变成「字 + NUL」。
+    parser.feed(decode_markup(data))
     parser.close()
     items = parser.items
     _resolve_refs(items)
@@ -1369,6 +1372,96 @@ def _merge_pieces(chapters: list[Chapter]) -> tuple[list[Chapter], int, int]:
 
 # ---------- 主流程 ----------
 
+# 解压预算：ZIP 头里的 uncompressed size 是包自己声明的，一个几百 KB 的包
+# 可以声明展开后几 GB（压缩炸弹）。原来十几处 `zf.read()` 是整条目读进内存，
+# 没有条目数 / 单条目 / 累计量 / 膨胀比任何一层上限 —— 一本构造过的 EPUB
+# 足以把机器打爆，而界面只会停在"导入中"。
+#
+# 这些数不是"最优值"，是"远大于任何正常书、远小于能压垮机器"：
+# 一本 746 章的小说连插图通常在 100 MB 以内；单张插图 64 MB 已经很离谱。
+MAX_ZIP_ENTRIES = 20000
+MAX_ENTRY_BYTES = 64 * 1024 * 1024
+MAX_TOTAL_BYTES = 512 * 1024 * 1024
+MAX_EXPANSION_RATIO = 200
+_RATIO_MIN_TOTAL = 8 * 1024 * 1024
+
+
+class _ZipBudget:
+    """`zipfile.ZipFile` 的只读外壳：每次 `read()` 都先过预算，再流式计数。
+
+    为什么套这一层而不是逐处改：`_import` 与它的六个辅助函数都直接 `zf.read()`，
+    一处一处加检查必然会漏（这次审计已经证明了这点）。外壳让"所有读"只有一条路。
+
+    为什么流式读：`zipfile` 的 `read()` 会把整个条目一次读进内存，等拿到 `len()`
+    再拦就已经分配完了。这里按 1 MB 一块读、边读边数，超限立刻停。
+    """
+
+    def __init__(self, zf: zipfile.ZipFile, src: Path) -> None:
+        infos = zf.infolist()
+        if len(infos) > MAX_ZIP_ENTRIES:
+            raise EpubReadError(
+                f"这本 EPUB 里有 {len(infos)} 个文件条目，超过 {MAX_ZIP_ENTRIES} 的上限："
+                "包结构不正常，已拒绝导入。"
+            )
+        self._zf = zf
+        self._infos = {info.filename: info for info in infos}
+        declared = sum(info.file_size for info in infos)
+        try:
+            compressed = src.stat().st_size
+        except OSError:
+            compressed = 0
+        if declared > MAX_TOTAL_BYTES:
+            raise EpubReadError(
+                f"这本 EPUB 解压后约 {declared / 1024 / 1024:.0f} MB，"
+                f"超过 {MAX_TOTAL_BYTES // 1024 // 1024} MB 上限，已拒绝导入。"
+            )
+        if (
+            declared > _RATIO_MIN_TOTAL
+            and compressed > 0
+            and declared / compressed > MAX_EXPANSION_RATIO
+        ):
+            raise EpubReadError(
+                f"这本 EPUB 的解压膨胀比异常（约 {declared / compressed:.0f} 倍，"
+                f"上限 {MAX_EXPANSION_RATIO} 倍）：包里高度压缩的内容展开会吃掉"
+                "大量内存，已拒绝导入。"
+            )
+        self._read = 0
+
+    def namelist(self) -> list[str]:
+        return self._zf.namelist()
+
+    def read(self, name: str) -> bytes:
+        info = self._infos.get(name)
+        if info is None:
+            raise KeyError(name)
+        if info.file_size > MAX_ENTRY_BYTES:
+            raise EpubReadError(
+                f"包里的 {name} 解压后约 {info.file_size / 1024 / 1024:.1f} MB，"
+                f"超过单条目 {MAX_ENTRY_BYTES // 1024 // 1024} MB 上限，已拒绝导入。"
+            )
+        chunks: list[bytes] = []
+        size = 0
+        with self._zf.open(name) as fh:
+            while True:
+                chunk = fh.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_ENTRY_BYTES:
+                    raise EpubReadError(
+                        f"包里的 {name} 实际解压超过单条目 "
+                        f"{MAX_ENTRY_BYTES // 1024 // 1024} MB 上限，已拒绝导入。"
+                    )
+                if self._read + size > MAX_TOTAL_BYTES:
+                    raise EpubReadError(
+                        f"这本 EPUB 累计解压超过 "
+                        f"{MAX_TOTAL_BYTES // 1024 // 1024} MB 上限，已拒绝导入。"
+                    )
+                chunks.append(chunk)
+        self._read += size
+        return b"".join(chunks)
+
+
 
 def read_epub(path, image_dir=None) -> Book:
     """把一本 EPUB 读成章节树（图片按需落盘到 image_dir）。
@@ -1396,7 +1489,7 @@ def read_epub_with_report(path, image_dir=None) -> EpubImport:
         ) from exc
     with zf:
         try:
-            return _import(zf, src, image_dir)
+            return _import(_ZipBudget(zf, src), src, image_dir)
         except EpubReadError:
             raise
         except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as exc:
@@ -1682,7 +1775,18 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
                 _warn_once(warnings, f"图片 {posixpath.basename(target)} 的格式不认识（只支持 jpg/png/gif），已跳过")
                 return
             out_name = f"img{len(name_map) + 1:03d}{ext}"
-            (out_dir / out_name).write_bytes(data)
+            dest = out_dir / out_name
+            # 输入永远只读：图片按序列名落盘，用户目录里恰好有同名文件、而它
+            # 又是输入 EPUB 的硬链接时，原书会被一张 PNG 覆盖（返回码仍是 0）。
+            if same_file(dest, src):
+                # 不是「跳过这一张、其它继续」：那样命令会报成功，用户拿到
+                # 一本缺图的书还以为没事（2026-11-30 管家定：一律判失败）。
+                raise EpubReadError(
+                    f"插图 {out_name} 的落点就是你要导入的这本 EPUB 本身"
+                    f"（{src.name} 的硬链接）：拒绝覆盖原稿。"
+                    "请换一个图片目录，或先删掉那个硬链接。"
+                )
+            dest.write_bytes(data)
             name_map[target] = out_name
             size_cache[target] = _image_size(data)
         width, height = size_cache.get(target, (0, 0))

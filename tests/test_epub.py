@@ -1195,6 +1195,25 @@ def case_modified_string_and_invalid() -> None:
         else:
             raise AssertionError(f"modified={bad!r} 应该当场报错，不该悄悄写出坏元数据")
 
+    # R3-02：带时区的值要**明确转成 UTC**，不许静默把时区丢掉当 UTC。
+    shifted = build_epub(book, modified="2026-11-29T12:34:56+08:00")
+    assert b"2026-11-29T04:34:56Z" in _read(shifted, "OEBPS/content.opf")
+
+    # 尾部垃圾、非法日期、非法时刻都必须拒绝（旧实现 re.match 只吃前缀）
+    for bad in (
+        "2026-11-29T12:34:56junk",
+        "2026-99-99",
+        "2026-02-30",
+        "2026-11-29T25:00:00Z",
+        "2026-11-29T12:34:56+8:00",
+    ):
+        try:
+            build_epub(book, modified=bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"modified={bad!r} 应该被拒（全匹配 + 真日期校验）")
+
     # 固定 modified 时两次打包逐字节相同（确定性）
     assert build_epub(book, modified=FIXED_MODIFIED).data == \
            build_epub(book, modified=FIXED_MODIFIED).data
@@ -1423,6 +1442,37 @@ def case_font_subset_includes_front_matter() -> None:
     assert "甲" in chars and "正" in chars and "文" in chars, "章节正文的字不能丢"
 
 
+def case_manifest_ids_unique_when_stems_collide() -> None:
+    """R3-01：`same.png` 与 `same.jpg` 同时出现 → manifest 的 id 必须唯一。
+
+    id 原来只由 `Path(name).stem` 推出来，两个扩展名同 stem 的图会得到同一个
+    `id="img-same"`。XML 仍然良构，但 OPF 不合规，阅读器行为不确定（可能只显示
+    一张、也可能整本拒绝）。判据只认事实：manifest 里所有 id 两两不同。
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp) / "images"
+        d.mkdir()
+        (d / "same.png").write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(range(64)))
+        (d / "same.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x11" * 64)
+        book = _book(
+            _chapter(
+                "第一章",
+                [
+                    "正文。",
+                    Paragraph(text="same.png", kind="image"),
+                    Paragraph(text="same.jpg", kind="image"),
+                ],
+            )
+        )
+        result = _build(book, image_dir=d)
+        ids = [item.get("id") for item in _manifest(result)]
+        assert all(ids), f"manifest 里有条目没有 id：{ids}"
+        assert len(ids) == len(set(ids)), f"manifest id 不唯一：{ids}"
+        # 两张图都要真的进包（id 去重不能顺手把图吞掉）
+        assert "OEBPS/Images/same.png" in result.files, result.files
+        assert "OEBPS/Images/same.jpg" in result.files, result.files
+
+
 def main() -> int:
     cases = [
         case_package_structure,
@@ -1461,6 +1511,7 @@ def main() -> int:
         case_no_chapters_front_matter_kept,
         case_cover_bytes_validated,
         case_chapter_images_are_read_whole_at_zip_time,
+        case_manifest_ids_unique_when_stems_collide,
         case_modified_string_and_invalid,
         # 成品观感：分页留白 / 注释区 / 卷标题页
         case_page_break_and_spacing,

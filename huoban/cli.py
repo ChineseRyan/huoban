@@ -23,6 +23,7 @@ from .model import validate
 from .render import render_txt
 from .redact import load_name_map, redact_diagnose, redact_report, scrub_line, shape
 from .report import render_markdown
+from .writes import conflicts, same_file
 
 # clean 子命令的产物文件名。固定名字而不是拼输入文件名：
 # 输出目录本来就是按书分的（默认 <书名>_clean/），在里面再用书名当前缀，
@@ -124,10 +125,9 @@ def _write_clean_outputs(
         "book_txt": outdir / BOOK_TXT,
         "clean_report": outdir / CLEAN_REPORT,
     }
-    src_resolved = src.resolve()
-    for path in targets.values():
-        if path.resolve() == src_resolved:
-            raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{path}")
+    hit = conflicts(targets.values(), src)
+    if hit:
+        raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{hit[0]}")
 
     save_book(result.book, targets["book_json"])
     targets["book_txt"].write_text(render_txt(result.book), encoding="utf-8")
@@ -159,14 +159,9 @@ def _write_epub_output(
     """
     # 用 samefile 而不是只比 resolve()：同一份文件可以有两个路径（硬链接），
     # 也可以有大小写不同的写法。resolve() 只解决后者，硬链接会把输入覆盖掉，
-    # 而"永不修改输入文件"是这个项目的铁律。
-    if outpath.exists():
-        try:
-            same = outpath.samefile(src)
-        except OSError:
-            same = outpath.resolve() == src.resolve()
-        if same:
-            raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{outpath}")
+    # 而"永不修改输入文件"是这个项目的铁律。判定收在 writes.same_file 一份。
+    if same_file(outpath, src):
+        raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{outpath}")
     return write_epub(
         book,
         outpath,
@@ -547,7 +542,13 @@ def main(argv: list[str] | None = None) -> int:
             else render_markdown(shown)
         )
         if args.out:
-            Path(args.out).write_text(text, encoding="utf-8")
+            out = Path(args.out)
+            # 体检报告写回原稿是最不可逆的一条：返回码仍是 0，用户看不出异常，
+            # 原书已经没了。判定与 clean/epub 走同一份 writes.same_file。
+            if same_file(out, target):
+                print(f"输出路径与输入文件相同，拒绝写入：{out}")
+                return 2
+            out.write_text(text, encoding="utf-8")
             print(f"已写入 {args.out}")
         else:
             print(text)
@@ -635,11 +636,20 @@ def main(argv: list[str] | None = None) -> int:
         azw3_error = ""
         if args.azw3:
             azw3_out = outpath.with_suffix(".azw3")
-            try:
-                azw3_result = convert_azw3(outpath, azw3_out)
-            except Azw3Error as exc:
-                names = (src.name, outpath.name, azw3_out.name)
-                azw3_error = _mask_error(exc, names, args.redact)
+            # AZW3 目标也要对**原始输入**查同文件：只防中间 EPUB 的话，
+            # book.azw3 做成原稿的硬链接就会把 TXT 覆盖成 KF8，而两头都报成功。
+            names = (src.name, outpath.name, azw3_out.name)
+            if conflicts([azw3_out], src, outpath):
+                azw3_error = _mask_error(
+                    f"AZW3 输出路径与输入文件相同，拒绝写入：{azw3_out}",
+                    names,
+                    args.redact,
+                )
+            else:
+                try:
+                    azw3_result = convert_azw3(outpath, azw3_out)
+                except Azw3Error as exc:
+                    azw3_error = _mask_error(exc, names, args.redact)
         if args.json:
             _print_epub_summary(result, outpath, book, stream=sys.stderr,
                                 masked=args.redact)
@@ -731,10 +741,7 @@ def main(argv: list[str] | None = None) -> int:
         # 后者更隐蔽 —— --images 指到输入文件所在的目录并不会覆盖它，
         # 但会把图片撒进用户的原始书库，还是等于动了不该动的地方。
         def _collides(out_path: Path) -> bool:
-            try:
-                return out_path.exists() and out_path.samefile(target)
-            except OSError:
-                return False
+            return same_file(out_path, target)
 
         for label, out_path in (("章节树", book_json), ("图片目录", img_dir)):
             if _collides(out_path):

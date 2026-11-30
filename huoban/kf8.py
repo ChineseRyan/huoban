@@ -89,6 +89,7 @@ AZW3 不是逐字节可复现的（`docs/notes/azw3-not-byte-reproducible.md`）
 from __future__ import annotations
 
 import io
+import os
 import posixpath
 import re
 import struct
@@ -100,6 +101,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote
 from xml.etree import ElementTree as ET
+
+from .encoding import decode_markup
 
 __all__ = [
     "Kf8Error",
@@ -1278,6 +1281,23 @@ def _rewrite_image_srcs(
 
 
 def _read_epub(path: Path) -> _EpubData:
+    """`_read_epub_raw` 的稳定外壳：包内条目的坏 CRC / 坏压缩流一律转 `Kf8Error`。
+
+    `zipfile` 在**打开**时不校验成员，读到坏条目才抛 `BadZipFile`；`zlib.error`
+    则来自解压流本身。两者若不在这里收掉，会一路漏出 `convert()`，违背
+    「失败一律 `Azw3Error`」的契约（界面拿到一个不认识的类名只能报通用错误）。
+    """
+    try:
+        return _read_epub_raw(path)
+    except Kf8Error:
+        raise
+    except (zipfile.BadZipFile, zlib.error) as exc:
+        raise Kf8Error(
+            f"这个 EPUB 的压缩数据坏了（{exc.__class__.__name__}）：{path.name}"
+        ) from exc
+
+
+def _read_epub_raw(path: Path) -> _EpubData:
     """从 EPUB 里取出 KF8 需要的东西：元数据 + 一份 HTML 串流。"""
     try:
         zf = zipfile.ZipFile(path)
@@ -1530,6 +1550,11 @@ def _read_toc(
         return []
 
     out: list[tuple[str, int]] = []
+    # NCX 的 content src 是**相对 NCX 文件所在目录**的，不是相对 OPF。
+    # 两者通常在同一层（结果相同），但 NCX 放进子目录时用错基准就找不到条目，
+    # 目录会静默退化成一条「正文」。
+    ncx_dir = posixpath.dirname(ncx_path)
+    ncx_base = f"{ncx_dir}/" if ncx_dir else ""
     for point in root.iter():
         if _ns(point.tag) != "navPoint":
             continue
@@ -1545,8 +1570,7 @@ def _read_toc(
                 src = child.get("src") or ""
         if not label or not src:
             continue
-        # content src 是相对 OPF 的路径；对到 spine 里第几份文档。
-        target = _zip_path(base_dir, src)
+        target = _zip_path(ncx_base, src)
         index = doc_offsets.get(target)
         if index is None:
             continue
@@ -1573,13 +1597,27 @@ def _char_to_byte_offsets(html: str, char_offsets: list[int]) -> list[int]:
 
 
 def _zip_path(base_dir: str, href: str) -> str:
-    """把 manifest 里的相对 href 拼成 ZIP 内的路径（去掉锚点与查询串）。"""
+    """把 manifest 里的相对 href 拼成 ZIP 内的路径（去掉锚点与查询串）。
+
+    拼完必须 `posixpath.normpath`：合法 EPUB 在 OPF 嵌套时会把正文写成
+    `../Text/ch1.xhtml`，只做字符串拼接会得到 `OPS/Content/../Text/ch1.xhtml`
+    —— `namelist()` 里没有这种名字，于是同一本 `epubread` 能导入的书，KF8
+    却报「spine 里没有可读的正文」。
+    """
     href = unquote(href.split("#", 1)[0].split("?", 1)[0])
     if not href:
         return ""
-    if base_dir and not href.startswith(base_dir):
-        return base_dir + href
-    return href
+    if href.startswith("/"):
+        joined = href
+    elif base_dir and not href.startswith(base_dir):
+        joined = base_dir + href
+    else:
+        joined = href
+    normalized = posixpath.normpath(joined)
+    # normpath 会把开头的 "/" 留下（除非全是 ..）；ZIP 名不带前导斜杠。
+    if joined.startswith("/") and not normalized.startswith("/"):
+        normalized = "/" + normalized
+    return "" if normalized == "." else normalized
 
 
 def _font_media_type(data: bytes) -> str:
@@ -1690,7 +1728,7 @@ def _body_of(raw: bytes) -> str:
     取不到 body 就退回整份文本（有的 EPUB 直接放 HTML 片段）。
     这一步**不改内容**：只剥掉外层的 html/head/body，保留段落与行内标签。
     """
-    text = raw.decode("utf-8", "replace")
+    text = decode_markup(raw)
     lower = text.lower()
     start = lower.find("<body")
     if start >= 0:
@@ -2129,11 +2167,20 @@ def build(
     if len(blob) != first_offset + sum(len(r) for r in records):
         raise Kf8Error("总装长度与偏移表对不上（内部错误）")
 
+    # 先写同目录临时名、再原子改名：直接写正式目标的话，磁盘满或进程被掐
+    # 会在用户的书目录里留下半截 AZW3 —— 下次打开是一本坏书，而报错说的是
+    # 「写不出」，像是根本没写过。临时名带 `.part`，不与任何真实书重名。
+    part = dst.with_name(dst.name + ".part")
     try:
         if dst.parent and not dst.parent.is_dir():
             dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes(bytes(blob))
+        part.write_bytes(bytes(blob))
+        os.replace(part, dst)
     except OSError as exc:
+        try:
+            part.unlink(missing_ok=True)
+        except OSError:
+            pass
         raise Kf8Error(f"写不出 AZW3：{exc}") from exc
 
     return Kf8Result(

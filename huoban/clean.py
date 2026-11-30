@@ -4276,6 +4276,16 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
         ))
 
     for lst in [book.front_matter, *(c.paragraphs for c in book.chapters)]:
+        # 相邻空段最多留一个：同名章合并（上面 `len(prev.paragraphs) <= _STUB_MAX`
+        # 那支）会把前章尾部空段一起复制过来，与后一章章首空行叠成两个；不折叠
+        # 的话首洗是 4 段、渲染后回洗变 3 段（R2-01，报告统计跟着变）。
+        # 空行在上游 `_collapse_blanks` 已压到一行，这里只处理合并带来的重复。
+        compacted: list[Paragraph] = []
+        for para in lst:
+            if para.kind == "blank" and compacted and compacted[-1].kind == "blank":
+                continue
+            compacted.append(para)
+        lst[:] = compacted
         while lst and lst[-1].kind == "blank":
             lst.pop()
 

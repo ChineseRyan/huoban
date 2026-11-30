@@ -54,7 +54,7 @@ import re
 import uuid
 import zipfile
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -190,14 +190,51 @@ def _format_modified(modified) -> str:
     # 只有 None 才代表"没指定、用当前时间"。空串是调用方给了个空值，
     # 那多半是上游字段没填对 —— 静默当成"当前时间"会把 bug 藏起来，
     # 而它表现出来的现象是"同样的输入两次打包字节不同"，极难查。
-    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", raw)
+    #
+    # 全部用 fullmatch + strptime：旧实现是 re.match，只吃前缀 ——
+    # `2026-11-29T12:34:56+08:00` 会被截成 `...56Z`（时区悄悄丢掉）、
+    # `...56junk` 也照收、`2026-99-99` 更是原样写成 Z 时间（R3-02）。
+    # 带时区的值统一**换算到 UTC** 再写：EPUB3 的 dcterms:modified 只能是 UTC，
+    # 换算比拒绝更符合"用户给了明确时刻"的意图。
+    if raw and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        try:
+            day = datetime.strptime(raw, "%Y-%m-%d")
+        except ValueError as exc:
+            raise ValueError(
+                f"modified 不是合法日期：{raw!r}（{exc}）"
+            ) from exc
+        return day.strftime("%Y-%m-%dT00:00:00Z")
+    m = (
+        re.fullmatch(
+            r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(Z|[+-]\d{2}:\d{2})?",
+            raw,
+        )
+        if raw
+        else None
+    )
     if m:
-        return f"{raw}T00:00:00Z"
-    m = re.match(r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})", raw)
-    if m:
-        return f"{m.group(1)}T{m.group(2)}Z"
+        try:
+            naive = datetime.strptime(
+                f"{m.group(1)}T{m.group(2)}", "%Y-%m-%dT%H:%M:%S"
+            )
+        except ValueError as exc:
+            raise ValueError(
+                f"modified 不是合法时间：{raw!r}（{exc}）"
+            ) from exc
+        tz_part = m.group(3)
+        if tz_part and tz_part != "Z":
+            sign = 1 if tz_part[0] == "+" else -1
+            hours, minutes = int(tz_part[1:3]), int(tz_part[4:6])
+            aware = naive.replace(
+                tzinfo=timezone(sign * timedelta(hours=hours, minutes=minutes))
+            )
+        else:
+            # 没写时区 = 按 UTC 理解（与"不猜本机时区"的确定性口径一致）。
+            aware = naive.replace(tzinfo=timezone.utc)
+        return aware.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     raise ValueError(
-        f"modified 不是合法的时间格式：{raw!r}（要 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM:SSZ）"
+        f"modified 不是合法的时间格式：{raw!r}"
+        "（要 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM:SS[Z|±HH:MM]）"
     )
 
 
@@ -1086,6 +1123,27 @@ def _container_doc() -> str:
         "  </rootfiles>\n"
         "</container>\n"
     )
+
+
+def _dedupe_item_ids(items: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """把 manifest 条目的 id 去重，返回同样顺序的新列表。
+
+    为什么需要：id 由文件名 stem 推出来，`same.png` 与 `same.jpg` 会撞成同一个
+    `id="img-same"`。OPF 里 id 重复是结构性错误（XML 仍良构，所以自检发现不了）。
+    去重加 `-2`、`-3` 后缀，按传入顺序稳定递增 —— 不能用随机数/时间，否则同一本
+    书两次打包的字节就不同了（确定性是既有契约）。
+    """
+    seen: set[str] = set()
+    out: list[tuple[str, str, str]] = []
+    for base, href, media in items:
+        candidate = base
+        n = 2
+        while candidate in seen:
+            candidate = f"{base}-{n}"
+            n += 1
+        seen.add(candidate)
+        out.append((candidate, href, media))
+    return out
 
 
 def _opf_doc(
@@ -2034,27 +2092,33 @@ def build_epub(
     # 好在它内部自己吞掉所有失败并降级，不会把异常抛到这里。
     font_plan = _plan_embed_fonts(view, fonts, warnings)
     # 包内路径 → (manifest 里的 id, href, media-type)。
-    font_items = [
-        (
-            # manifest id 直接由包内文件名推出来（serif.ttf → font-serif），
-            # 这样 id 与 href 不可能对不上。
-            f"font-{Path(f.filename).stem}",
-            f.filename[len("OEBPS/"):],
-            f.media_type,
-        )
-        for f in (font_plan.fonts if font_plan else [])
-    ]
+    font_items = _dedupe_item_ids(
+        [
+            (
+                # manifest id 直接由包内文件名推出来（serif.ttf → font-serif），
+                # 这样 id 与 href 不可能对不上。
+                f"font-{Path(f.filename).stem}",
+                f.filename[len("OEBPS/"):],
+                f.media_type,
+            )
+            for f in (font_plan.fonts if font_plan else [])
+        ]
+    )
 
     # 章节内插图的 manifest 条目：id 由文件名推出来（img003.jpg → img-img003），
     # 保证 id 与 href 不可能对不上。id 里只留 NCName 合法字符。
-    image_items = [
-        (
-            "img-" + re.sub(r"[^A-Za-z0-9_.-]", "-", Path(name).stem),
-            f"Images/{name}",
-            media,
-        )
-        for name, (_src, media) in chapter_images.items()
-    ]
+    # **必须去重**：`same.png` 与 `same.jpg` 的 stem 都是 `same`，原样拼会得到
+    # 两个 `id="img-same"` —— XML 良构但 OPF 不合规，阅读器行为不确定。
+    image_items = _dedupe_item_ids(
+        [
+            (
+                "img-" + re.sub(r"[^A-Za-z0-9_.-]", "-", Path(name).stem),
+                f"Images/{name}",
+                media,
+            )
+            for name, (_src, media) in chapter_images.items()
+        ]
+    )
 
     nav_doc = _nav_doc(lang, view)
     ncx_doc = _ncx_doc(view, book_title, book_id)
@@ -2079,6 +2143,11 @@ def build_epub(
         image_items=image_items,
     )
     _selfcheck("content.opf", opf, warnings, strict=True)
+    # manifest id 必须全局唯一。上面按条目类型各自去了重，这里再从成品里数一遍：
+    # 将来新增条目类型时，漏了去重会在这里当场失败，而不是打出一个不合规的包。
+    _item_ids = re.findall(r'<item id="([^"]+)"', opf)
+    if len(_item_ids) != len(set(_item_ids)):
+        raise ValueError("内部错误：content.opf 的 manifest id 重复，已停止打包")
 
     cover_doc = _cover_doc(lang, book_title, book_author, cover_href)
     _selfcheck("cover.xhtml", cover_doc, warnings)

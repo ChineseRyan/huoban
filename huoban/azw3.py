@@ -12,6 +12,8 @@
 from __future__ import annotations
 
 import time
+import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -79,6 +81,12 @@ def convert(epub_path: Path | str, out_path: Path | str) -> Azw3Result:
         got = kf8.build(src, dst)
     except kf8.Kf8Error as exc:
         raise Azw3Error(str(exc)) from exc
+    except (zipfile.BadZipFile, zlib.error) as exc:
+        # 兜底：`_read_epub` 已经把这两种收成 Kf8Error 了；万一将来有别的读法
+        # 绕过它，这一层也不许把 `BadZipFile` / `zlib.error` 漏给界面。
+        raise Azw3Error(
+            f"这个 EPUB 的压缩数据坏了（{exc.__class__.__name__}）：{src.name}"
+        ) from exc
     except OSError as exc:
         raise Azw3Error(f"写不出 AZW3：{exc.strerror or exc}") from exc
     return Azw3Result(

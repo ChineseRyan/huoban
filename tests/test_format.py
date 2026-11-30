@@ -976,14 +976,20 @@ def case_failed_write_keeps_the_old_file():
 
 
 def case_confirmed_overwrite_of_source_never_deletes_the_new_book():
-    """撞原稿确认后：原稿进回收站，但新书**不能**被「删去原稿」再删一次。"""
+    """撞原稿（已授权覆盖）后：原稿进回收站，但新书**不能**被「删去原稿」再删一次。
+
+    2026-11-30 起：偏好勾了「删去原稿」时，撞原稿**不再弹窗**（已授权），
+    所以第一趟直接出书；第二趟用 `confirm_overwrite=True` 显式走确认分支，
+    验「新书不会再被删稿逻辑回收一次」。
+    """
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         session = _same_dir_session(tmp)
         _set_delete_source(True)   # 就算偏好也勾了删除，新书也得活着
         try:
             first = _build_once(session, {"title": "同书", "format": "epub"})
-            assert first.payload.get("needs_confirm") is True
+            assert first.payload.get("needs_confirm") is None, first.payload
+            assert session.source.read_bytes()[:2] == b"PK", "第一趟没出书"
             second = _build_once(
                 session, {"title": "同书", "format": "epub", "confirm_overwrite": True}
             )
@@ -1058,6 +1064,10 @@ def case_build_epub_answers_the_conflict_synchronously():
         assert spawned == [res2["job_id"]], f"确认之后没起 worker：{spawned}"
 
         # 没冲突时同样直接回 job_id —— 界面凭它才知道该进忙态。
+        # 上面的 `_spawn` 是打桩（没有真 worker 去收尾），R4-01 起 Session 的
+        # 阶段由 worker 的 finally 收回 idle；这里手动还原，只继续验 build_epub
+        # 的正常路径，不是放行并发第二次 build。
+        session.state = "idle"
         api2 = Api()
         with api2._lock:
             api2._sessions["s2"] = session

@@ -30,21 +30,60 @@ def _log_dir() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+def _append_error_log(text: str) -> None:
+    """把一段完整栈追加进 `huoban-error.log`；写不进去就静默放弃。
+
+    单独抽出来是因为现在有两个写入点：`sys.excepthook`（真正未捕获的异常）
+    与 `main()` 里的显式捕获（`SystemExit` 不走 excepthook，见 R5-02）。
+    """
+    try:
+        target = _log_dir() / "huoban-error.log"
+        with open(target, "a", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.write("\n" + "-" * 60 + "\n")
+    except Exception:  # noqa: BLE001 - 记日志本身不能把程序再弄崩一次
+        pass
+
+
 def _install_excepthook() -> None:
     def hook(exc_type, exc_value, exc_tb) -> None:
         text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
-        try:
-            target = _log_dir() / "huoban-error.log"
-            with open(target, "a", encoding="utf-8") as fh:
-                fh.write(text)
-                fh.write("\n" + "-" * 60 + "\n")
-        except Exception:  # noqa: BLE001 - 记日志本身不能把程序再弄崩一次
-            pass
+        _append_error_log(text)
         # 有控制台（开发期 / 调试）就照常打出来。
         if sys.stderr is not None:
             sys.stderr.write(text)
 
     sys.excepthook = hook
+
+
+# 自检里「缺了程序就真的用不了」的模块。PIL / fontTools 不在名单里：
+# 它们是可选依赖（没有 Pillow 时封面退回纯文字，没有 fontTools 时不内嵌字体），
+# 记进报告但不让整份自检失败。
+_CRITICAL_IMPORTS = (
+    "webview",
+    "huoban.clean",
+    "huoban.epub",
+    "huoban.azw3",
+    "huoban.epubread",
+    "gui.api",
+    "gui.cover",
+)
+
+
+def _step_is_ok(name: str, detail) -> bool:
+    """关键步骤的返回值算不算过关（没抛异常还不够）。
+
+    `imports` / `resources` 的失败是**返回值里的错误字符串或 False**，不抛异常；
+    0.4.1 之前的 step() 只看有没有抛异常，于是 webview 导不进来、ui.html 不在，
+    自检照样 ok:true（R5-01）。
+    """
+    if name == "imports":
+        return all(detail.get(mod) is True for mod in _CRITICAL_IMPORTS)
+    if name == "resources":
+        ui = detail.get("ui_html") or []
+        # 必须是 (路径, 是文件, 字节数>0)：空文件与缺文件同样打不开窗口。
+        return bool(len(ui) >= 3 and ui[1] and ui[2] > 0)
+    return True
 
 
 def _selftest() -> int:
@@ -72,7 +111,13 @@ def _selftest() -> int:
 
     report: dict = {"frozen": bool(getattr(sys, "frozen", False)), "steps": []}
 
-    def step(name: str, fn):
+    def step(name: str, fn, *, critical: bool = True):
+        """跑一步；关键项还要看返回值本身，不只看"有没有抛异常"。
+
+        R5-01 的根因就在这里：`s_imports` 把失败写成错误字符串、`s_resources`
+        把缺失写成 `False`，都不抛异常，`step()` 于是判成功，整体 `ok:true`
+        且退回 0 —— console=False 的 exe 上等于告诉用户"一切正常"。
+        """
         t0 = time.perf_counter()
         try:
             detail = fn()
@@ -81,13 +126,21 @@ def _selftest() -> int:
                 {
                     "step": name,
                     "ok": False,
+                    "critical": critical,
                     "error": f"{type(exc).__name__}: {exc}",
                     "traceback": traceback.format_exc()[-1200:],
                 }
             )
             return None
+        ok = (not critical) or _step_is_ok(name, detail)
         report["steps"].append(
-            {"step": name, "ok": True, "ms": round((time.perf_counter() - t0) * 1000), "detail": detail}
+            {
+                "step": name,
+                "ok": ok,
+                "critical": critical,
+                "ms": round((time.perf_counter() - t0) * 1000),
+                "detail": detail,
+            }
         )
         return detail
 
@@ -226,10 +279,13 @@ def _selftest() -> int:
     step("version", s_version)
     step("imports", s_imports)
     step("resources", s_resources)
-    step("fonts", s_fonts)
+    # 字体只是"封面用哪份"的信息项；缺了不影响出书，不让整份自检失败。
+    step("fonts", s_fonts, critical=False)
     step("pipeline", s_pipeline)
 
-    report["ok"] = all(s["ok"] for s in report["steps"])
+    report["ok"] = all(
+        s["ok"] for s in report["steps"] if s.get("critical", True)
+    )
     target = _log_dir() / "huoban-selftest.json"
     try:
         target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -259,9 +315,27 @@ def main() -> int:
     if os.environ.get("HUOBAN_SOFTWARE_RENDER"):
         os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu")
 
-    from gui.app import main as run_app
+    # 启动阶段必须自己兜住一切（R5-02）：`console=False` 时 `SystemExit` 不会
+    # 走 `sys.excepthook`，`_read_ui()` 抛的那句「界面文件读取失败」就随进程消失，
+    # 用户双击看到的是"什么都没发生"，也没有 `huoban-error.log` 可查。
+    try:
+        from gui.app import main as run_app
 
-    run_app()
+        run_app()
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        if code == 0:
+            return 0
+        text = "".join(
+            traceback.format_exception(type(exc), exc, exc.__traceback__)
+        )
+        _append_error_log(text)
+        if sys.stderr is not None:
+            sys.stderr.write(text)
+        return code or 1
+    except BaseException as exc:  # noqa: BLE001 - 无控制台时这是唯一的线索
+        sys.excepthook(type(exc), exc, exc.__traceback__)
+        return 1
     return 0
 
 

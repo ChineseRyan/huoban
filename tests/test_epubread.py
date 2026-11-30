@@ -20,8 +20,10 @@
 
 from __future__ import annotations
 
+import codecs
 import io
 import json
+import os
 import sys
 import tempfile
 import zipfile
@@ -1920,6 +1922,183 @@ def case_cli_reflow_redact_hides_paths_and_errors() -> None:
         assert str(payload["epub"]).startswith("〔"), payload["epub"]
 
 
+def case_reflow_refuses_to_overwrite_input_with_an_image() -> None:
+    """R1-04：图片目录里的 img001.png 是输入 EPUB 的硬链接 → 不许覆盖输入。
+
+    `_emit_image` 按 img001 这样的序列名直接 `write_bytes`。用户目录里正好
+    有同名文件、而它又是输入 EPUB 的硬链接时，原书会被一张 PNG 覆盖，
+    返回码仍是 0。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        entries = {
+            "OEBPS/Images/pic.png": _png(400, 600),
+            "OEBPS/Text/c1.xhtml": XHTML.format(
+                body='<h2>第1章</h2><p>正文。</p><p><img src="../Images/pic.png"/></p>'
+            ),
+        }
+        opf = _opf(
+            spine=["c1"],
+            manifest=[
+                ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                ("pic", "Images/pic.png", "image/png", ""),
+                ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+            ],
+        )
+        entries["OEBPS/content.opf"] = opf
+        entries["OEBPS/toc.ncx"] = _ncx(_navpoint("第1章", "Text/c1.xhtml"))
+        epub = _epub(tmp, entries)
+
+        # 先跑一次，拿到它会把图写成什么名字（img001.png 这类序列名）
+        probe = tmp / "probe"
+        read_epub_with_report(epub, image_dir=probe)
+        made = sorted(p.name for p in probe.iterdir())
+        assert made, "探针没落出图片，无法复现 R1-04"
+
+        out = tmp / "out"
+        out.mkdir()
+        for name in made:
+            os.link(epub, out / name)
+        before = epub.read_bytes()
+        try:
+            read_epub_with_report(epub, image_dir=out)
+        except (EpubReadError, ValueError) as exc:
+            message = str(exc)
+        else:
+            message = ""
+        assert message, "图片撞输入时没有失败，导入仍会报成功"
+        assert "img00" in message or "插图" in message, f"报错没说清是哪张图：{message}"
+        assert epub.read_bytes() == before, "输入 EPUB 被图片覆盖了"
+
+
+def case_utf16_xhtml_decodes_to_clean_text() -> None:
+    """R3-04：UTF-16（带 BOM）的 XHTML → 正文里不许有 NUL 与替换符。
+
+    合法 EPU B 允许 UTF-16 编码的 XHTML；按 UTF-8 replace 解会把每个字符
+    拆成「字 + NUL」，正文就成了乱码。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        doc = XHTML.format(body="<h2>第1章</h2><p>正文一段。</p>")
+        entries = {
+            "OEBPS/Text/c1.xhtml": codecs.BOM_UTF16_LE + doc.encode("utf-16-le"),
+        }
+        opf = _opf(
+            spine=["c1"],
+            manifest=[
+                ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+            ],
+        )
+        entries["OEBPS/content.opf"] = opf
+        entries["OEBPS/toc.ncx"] = _ncx(_navpoint("第1章", "Text/c1.xhtml"))
+        imp = read_epub_with_report(_epub(tmp, entries))
+        texts = [p.text for p in _all_paragraphs(imp.book)]
+        assert "正文一段。" in texts, f"UTF-16 正文没解出来：{texts}"
+        for t in texts:
+            assert "\x00" not in t and "\ufffd" not in t, f"正文里有 NUL/替换符：{t!r}"
+
+
+def case_cli_reflow_untouched_claim_is_always_true() -> None:
+    """S-01：reflow 说「原始文件未改动」时，输入必须真的没被动过。
+
+    两半都要钉住（2026-11-30 管家定：撞输入一律判失败，不许跳过+报成功）：
+      · 正常一趟：退出码 0、打「原始文件未改动」，输入哈希不变；
+      · 图片撞输入：退出码非零、**不许**再打「原始文件未改动」当成功声明，
+        输入哈希不变。第二半就是 R1-04 的 CLI 出口，底层那条见
+        `case_reflow_refuses_to_overwrite_input_with_an_image`。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        entries = {
+            "OEBPS/Images/pic.png": _png(400, 600),
+            "OEBPS/Text/c1.xhtml": XHTML.format(
+                body='<h2>第1章</h2><p>正文。</p><p><img src="../Images/pic.png"/></p>'
+            ),
+        }
+        opf = _opf(
+            spine=["c1"],
+            manifest=[
+                ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                ("pic", "Images/pic.png", "image/png", ""),
+                ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+            ],
+        )
+        entries["OEBPS/content.opf"] = opf
+        entries["OEBPS/toc.ncx"] = _ncx(_navpoint("第1章", "Text/c1.xhtml"))
+        epub = _epub(tmp, entries)
+        before = epub.read_bytes()
+
+        # 正常一趟：这句话要为真
+        probe = tmp / "probe"
+        read_epub_with_report(epub, image_dir=probe)
+        made = sorted(p.name for p in probe.iterdir())
+        assert made, "探针没落出图片"
+        normal_out = tmp / "out-normal"
+        code, so, se = _run_cli(["reflow", str(epub), "-o", str(normal_out)])
+        combined = so + se
+        assert code == 0, (code, combined[-300:])
+        assert "原始文件未改动" in combined, combined[-300:]
+        assert epub.read_bytes() == before, "正常 reflow 把输入改了"
+
+        # 撞输入：必须失败，且不许再宣布「未改动」当成功收尾
+        out = tmp / "out"
+        imgdir = tmp / "imgs"
+        out.mkdir()
+        imgdir.mkdir()
+        for name in made:
+            os.link(epub, imgdir / name)
+        code, so, se = _run_cli(
+            ["reflow", str(epub), "-o", str(out), "--images", str(imgdir)]
+        )
+        combined = so + se
+        assert epub.read_bytes() == before, "reflow 把输入改了"
+        assert code != 0, (code, combined[-300:])
+        assert "img00" in combined or "插图" in combined, combined[-300:]
+
+
+def case_high_compression_epub_is_refused() -> None:
+    """R3-06：压缩炸弹式的 EPUB 必须拒绝，而不是整包展开进内存。
+
+    12 MB 的零压成十几 KB：包本身很小，但 `zf.read()` 一旦整条目读进来就是
+    十几 MB，乘上条目数足以打爆内存。判据是"拒绝 + 说人话"，不是"能不能读完"。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        path = tmp / "bomb.epub"
+        opf = _opf(
+            spine=["c1"],
+            manifest=[
+                ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                ("bomb", "Images/bomb.png", "image/png", ""),
+                ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+            ],
+        )
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
+            zf.writestr("META-INF/container.xml", CONTAINER)
+            zf.writestr("OEBPS/content.opf", opf)
+            zf.writestr(
+                "OEBPS/Text/c1.xhtml",
+                XHTML.format(body="<h2>第1章</h2><p>正文。</p>"),
+            )
+            zf.writestr("OEBPS/toc.ncx", _ncx(_navpoint("第1章", "Text/c1.xhtml")))
+            zf.writestr("OEBPS/Images/bomb.png", b"\x00" * (12 * 1024 * 1024))
+
+        with zipfile.ZipFile(path) as zf:
+            declared = sum(i.file_size for i in zf.infolist())
+        ratio = declared / path.stat().st_size
+        assert ratio > 200, f"样本膨胀比不够（{ratio:.0f}），用例构造失败"
+
+        try:
+            read_epub_with_report(path)
+        except EpubReadError as exc:
+            text = str(exc)
+            assert "膨胀" in text or "解压" in text, f"拒绝理由不是人话：{text}"
+        else:
+            raise AssertionError("高压缩比的包没有被拒绝：内存预算缺失")
+
+
 def main() -> int:
     cases = [
         case_epub2_basic_split,
@@ -1958,6 +2137,10 @@ def main() -> int:
         case_spine_non_xhtml_not_silent,
         case_cli_reflow_output_collisions,
         case_cli_reflow_redact_hides_paths_and_errors,
+        case_reflow_refuses_to_overwrite_input_with_an_image,
+        case_utf16_xhtml_decodes_to_clean_text,
+        case_cli_reflow_untouched_claim_is_always_true,
+        case_high_compression_epub_is_refused,
     ]
     failed = 0
     for c in cases:

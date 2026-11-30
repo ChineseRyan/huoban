@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec：huoban 桌面版（onedir）。
 
-为什么 onedir 不用 onefile（§1 决策表）：onefile 每次启动都要把几十 MB 解压到
+为什么 onedir 不用 onefile（见 `docs/gui-design.md` 的「目标与边界」一节那张决策表）：onefile 每次启动都要把几十 MB 解压到
 `%TEMP%`（很多人那儿的 TEMP 还在慢盘或内存盘上），解压慢、还多一份重复占用。
 onedir 首次启动直接把 exe 交给用户，启动快、目录里能看到 `_internal` 是什么。
 

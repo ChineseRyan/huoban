@@ -10,7 +10,7 @@
 
 ### 桌面版
 
-**目前只有 Windows 版。** 需要 Python 3 和 WebView2 运行时——Windows 11 自带，Windows 10 若从没装过，得先装一次，否则窗口起不来。
+**目前只有 Windows 版。** 需要 Python 3.10 或更新的版本，以及 WebView2 运行时——Windows 11 自带，Windows 10 若从没装过，得先装一次，否则窗口起不来。
 
     pip install pywebview Pillow
     python -m gui.app

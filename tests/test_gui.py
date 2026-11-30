@@ -10,6 +10,7 @@ apply_adjust 的形状校验）都能在无窗口环境下直接跑 —— 这�
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -670,6 +671,31 @@ def _tmp_root(tag: str) -> Path:
     return Path(tempfile.mkdtemp(prefix=f"t2e-{tag}-"))
 
 
+@contextlib.contextmanager
+def _prefs_for(**values):
+    """临时改偏好（单条用例用），退出时原样还原。
+
+    `single_file` 默认是开的：「只留成书」勾上时成品直接落源文件目录、不建
+    `<书名>_gui`。要测 `_gui` 那条老路的用例必须显式关掉它，不能靠
+    「本机/上一条用例没设过」这种运气。
+    """
+    from gui import prefs as prefs_mod
+
+    path = Path(os.environ["HUOBAN_PREFS_PATH"])
+    backup = path.read_bytes() if path.is_file() else None
+    try:
+        prefs_mod.save(values, path)
+        yield
+    finally:
+        if backup is None:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        else:
+            path.write_bytes(backup)
+
+
 def case_import_outdir_reuses_only_same_source():
     """TXT 入口的目录归属：同源重导复用，异源撞名另起（review #5 的 1）。
 
@@ -786,6 +812,162 @@ def case_import_outdir_treats_broken_book_json_as_taken():
     (root2 / "同本书_gui").mkdir()
     got2 = _import_outdir(src2, "同本书")
     assert got2.name == "同本书 (2)_gui", got2.name
+
+
+def case_single_file_on_puts_product_beside_the_source():
+    """「只留成书」勾上 → 成品直接落源文件目录，**不建** `<书名>_gui`（2026-11-30 开发者定）。
+
+    背景原话：「不要这个文件夹」——原文件在某个文件夹里，拖进来转完，出来一个
+    与源文件同名的文件夹；原文件删了那个文件夹还在，新书在里面。
+    """
+    root = _tmp_root("sf-on")
+    src = root / "书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+
+    with _prefs_for(single_file=True, outdir=""):
+        api = Api()
+        session = Session(source=src, adjust=None)
+        api._run_import(Job("sf-on-imp"), session)
+        build = Job("sf-on-build")
+        api._run_build(build, session, {"title": "书", "format": "epub", "fonts": False})
+
+    names = sorted(p.name for p in root.iterdir())
+    assert not (root / "书_gui").exists(), f"勾了只留成书还建了 _gui 目录：{names}"
+    assert "书.epub" in names, f"成品没落在源文件目录：{names}"
+    assert names == ["书.epub", "书.txt"], f"源目录里多了别的东西：{names}"
+
+    # 成品直接落源目录后更容易撞上已有的书：第二趟必须先问，不自动改名。
+    api._sessions["sf-on-again"] = session
+    probe = api.build_epub("sf-on-again", {"title": "书", "format": "epub", "fonts": False})
+    assert probe.get("needs_confirm") is True, probe
+    assert (probe.get("conflict") or {}).get("kind") == "product", probe
+    assert not (root / "书 (2).epub").exists(), "撞车时自动改名了"
+
+
+def case_single_file_off_keeps_the_gui_dir():
+    """「只留成书」没勾 → 照旧建 `<书名>_gui`，成品与中间文件都在里面。"""
+    root = _tmp_root("sf-off")
+    src = root / "书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+
+    with _prefs_for(single_file=False, outdir=""):
+        api = Api()
+        session = Session(source=src, adjust=None)
+        api._run_import(Job("sf-off-imp"), session)
+        build = Job("sf-off-build")
+        api._run_build(build, session, {"title": "书", "format": "epub", "fonts": False})
+
+    gui_dir = root / "书_gui"
+    assert gui_dir.is_dir(), "没勾只留成书却不建 _gui 目录了"
+    files = sorted(p.name for p in gui_dir.iterdir())
+    assert (gui_dir / "书.epub").is_file(), files
+    # 没勾时中间文件也复制一份进产物目录（用户就是要看得到它们）
+    assert "book.json" in files and "report.json" in files, files
+    assert not (root / "书.epub").exists(), "没勾时成品不该直接落在源文件目录"
+
+
+def case_single_file_on_with_delete_source_keeps_the_product_beside_source():
+    """「删去原稿」只把原文件送进回收站，不改成品落在哪。"""
+    root = _tmp_root("sf-del")
+    src = root / "书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+
+    with _prefs_for(single_file=True, outdir=""):
+        api = Api()
+        session = Session(source=src, adjust=None)
+        api._run_import(Job("sf-del-imp"), session)
+        build = Job("sf-del-build")
+        api._run_build(
+            build, session,
+            {"title": "书", "format": "epub", "fonts": False, "delete_source": True},
+        )
+
+    assert not src.exists(), "勾了删原稿，原稿却没进回收站"
+    assert (root / "书.epub").is_file(), "删原稿把成品一起带走了"
+    assert not (root / "书_gui").exists(), "只留成书时又建了 _gui"
+
+
+def case_single_file_epub_import_cancel_never_recycles_the_source_folder():
+    """只留成书 + EPUB 导入晚期取消：outdir 就是源目录，绝不许整目录回收。"""
+    from gui import workdir as wd
+
+    root = _tmp_root("sf-epub-cancel")
+    src = root / "有封底.epub"
+    _book_epub_with_back(src)
+
+    with _prefs_for(single_file=True, outdir=""):
+        session = Session(source=src, adjust=None)
+        job = Job("sf-epub-cancel")
+        real_claim = wd.write_claim
+
+        def claim_then_cancel(*args, **kw):
+            out = real_claim(*args, **kw)
+            job.cancel_requested = True
+            return out
+
+        wd.write_claim = claim_then_cancel
+        try:
+            try:
+                Api()._run_import_epub(job, session)
+            except BaseException:  # noqa: BLE001 - 取消就是这条路径
+                pass
+        finally:
+            wd.write_claim = real_claim
+
+    assert src.exists(), "取消 EPUB 导入把输入书也回收了"
+    assert root.exists(), "取消 EPUB 导入把源文件夹整个回收了"
+    assert not (root / "有封底的书_gui").exists(), "只留成书时还建了 _gui"
+
+
+def case_cancel_build_cleans_work_intermediates():
+    """S-04：打包中取消 → 产物回滚，work 区本次的封面/封底也收掉。
+
+    book.json / report.json 不撤 —— 它们是「重跑复用 / 报告复查」的权威副本，
+    撤了下次打开这本书就等于退回从头来。
+    """
+    import huoban.azw3 as azw3_mod
+
+    root = _tmp_root("s04")
+    src = root / "书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+    api = Api()
+    session = Session(source=src, adjust=None)
+    api._run_import(Job("s04-imp"), session)
+    work = Path(session.work)
+    # 上一次打包留下的封面/封底（每次打包都会重画，取消后不该留）
+    (work / "cover.png").write_bytes(b"OLD COVER")
+    (work / "back.png").write_bytes(b"OLD BACK")
+
+    class Got:
+        def __init__(self, path: Path):
+            self.path = path
+            self.size_bytes = 5
+            self.seconds = 0.0
+
+    def fake_convert(epub_path, out_path, **kw):
+        Path(out_path).write_bytes(b"AZW3")
+        job.cancel_requested = True
+        return Got(Path(out_path))
+
+    real = azw3_mod.convert
+    azw3_mod.convert = fake_convert
+    job = Job("s04-build")
+    try:
+        try:
+            api._run_build(
+                job, session,
+                {"title": "书", "format": "epub+azw3", "fonts": False,
+                 "delete_source": True},
+            )
+        except BaseException:  # noqa: BLE001
+            pass
+    finally:
+        azw3_mod.convert = real
+
+    assert src.exists(), "取消后原稿被删了"
+    assert not (work / "cover.png").exists(), "取消后 work 区还留着封面"
+    assert not (work / "back.png").exists(), "取消后 work 区还留着封底"
+    assert (work / "book.json").is_file(), "取消把重跑复用的 book.json 也撤了"
 
 
 def case_build_failure_says_packaging_not_cleaning():
@@ -4261,7 +4443,665 @@ def case_ui_meta_facts_row_is_gone():
 
 # ---------- 用例表 ----------
 
+def case_reimport_reuses_outdir_when_path_has_uppercase():
+    """R1-10：源路径含大写字母时，同源重导必须复用目录，不增生 `(2)`。
+
+    `claim.json` 里存的是 casefold 后的路径，比较端却拿 `resolve()` 的原样
+    字符串 —— Windows 上 `D:\\Books\\BookOne.txt` 与 casefold 后的写法永远不等。
+    后果是同一个文件每导一次就多一个 `<书名> (2)_gui`，用户以为程序在复制书。
+    """
+    from gui import workdir as wd
+    from gui.api import _import_outdir
+
+    root = _tmp_root("r110")
+    bookdir = root / "Books"
+    bookdir.mkdir()
+    src = bookdir / "BookOne.TXT"
+    src.write_text(SAMPLE, encoding="utf-8")
+
+    old_root = os.environ.get("HUOBAN_WORK_ROOT")
+    try:
+        os.environ["HUOBAN_WORK_ROOT"] = str(root / "appwork")
+        # 这条测的是 `<书名>_gui` 的复用；「只留成书」勾上时根本没有这个目录
+        # （成品直接落源文件目录），所以显式关掉它。
+        with _prefs_for(single_file=False, outdir=""):
+            # 第一段：端到端连跑两次 GUI 导入（就是报告里复现的那个场景）
+            s1 = Session(source=src, adjust=None)
+            Api()._run_import(Job(job_id="r110a"), s1)
+            s2 = Session(source=src, adjust=None)
+            Api()._run_import(Job(job_id="r110b"), s2)
+        assert s2.outdir == s1.outdir, (
+            f"端到端同源重导增生：第一次 {s1.outdir.name}，第二次 {s2.outdir.name}"
+        )
+        assert not [
+            p.name for p in s1.outdir.parent.iterdir() if p.name.endswith("(2)_gui")
+        ], "同源重导增生出了 (2) 目录"
+
+        # 第二段：直接钉 `_import_outdir` 这个判定点（不经过清洗，失败时定位更近）
+        first = _import_outdir(src, "同一本")
+        first.mkdir()
+        assert wd.write_claim(src, first) is True, "claim 没写进去，用例无法复现"
+        again = _import_outdir(src, "同一本")
+    finally:
+        if old_root is None:
+            os.environ.pop("HUOBAN_WORK_ROOT", None)
+        else:
+            os.environ["HUOBAN_WORK_ROOT"] = old_root
+
+    assert again == first, f"路径含大写时同源重导没有复用，给了：{again.name}"
+
+
+def case_failed_azw3_commit_does_not_claim_source_deleted():
+    """R1-11：原稿与 AZW3 目标是硬链接、转换失败 → `source_deleted` 必须与磁盘一致。
+
+    撞原稿走的是「覆盖确认」分支：旧代码无条件把 `source_deleted` 标真，理由是
+    「原稿已经在 `_commit_part` 里进了回收站」。可 AZW3 转换失败时根本没提交，
+    真正的原稿路径还好端端在盘上 —— 界面却告诉用户「原稿已删除」。
+    """
+    root = _tmp_root("r111")
+    src = root / "原书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+    before = src.read_bytes()
+    session = _fake_session(root)
+    session.source = src
+    azw3_path = session.outdir / "假书.azw3"
+    os.link(src, azw3_path)  # 目标与原稿同一 inode：_build_plan 会认成撞原稿
+
+    import gui.api as api_mod
+
+    real = api_mod.Api._export_azw3
+
+    def fail(_self, _epub_path, _azw3_path):
+        return {"error": "模拟转换失败"}
+
+    api_mod.Api._export_azw3 = fail
+    job = Job(job_id="r111")
+    try:
+        Api()._run_build(
+            job,
+            session,
+            {
+                "title": "假书",
+                "format": "epub+azw3",
+                "delete_source": True,
+                "confirm_overwrite": True,
+                "fonts": False,
+            },
+        )
+    finally:
+        api_mod.Api._export_azw3 = real
+
+    assert src.exists() and src.read_bytes() == before, "原稿被动了"
+    payload = job.payload or {}
+    assert payload.get("source_deleted") is False, (
+        "payload 说原稿已删除，但原路径还在盘上："
+        f"source_deleted={payload.get('source_deleted')!r}"
+    )
+
+
+def case_second_build_before_the_first_finishes_is_refused():
+    """R4-01：同一 Session 在首个 build 完成前再调 `build_epub` → 第二次被拒。
+
+    原来两个调用各自起 worker、各自做同步预检：预检那一刻目标文件还不存在，
+    于是两个 worker 写同一路径，都报「成功」，后者静默盖掉前者。判据：第二次
+    必须立刻拿到错误、不起 worker；最后成品只有一份。
+    """
+    import threading
+
+    root = _tmp_root("r401")
+    session = _fake_session(root)
+    session.source = root / "假书.txt"
+    session.source.write_text(SAMPLE, encoding="utf-8")
+
+    api = Api()
+    with api._lock:
+        api._sessions["s1"] = session
+
+    started = threading.Event()
+    release = threading.Event()
+    real_run = api._run_build
+
+    def slow_run(job, sess, meta):
+        started.set()
+        if not release.wait(30):
+            raise RuntimeError("用例卡住：没有放行第一个 build")
+        return real_run(job, sess, meta)
+
+    api._run_build = slow_run
+    try:
+        first = api.build_epub("s1", {"title": "假书", "fonts": False})
+        assert first.get("job_id"), f"第一个 build 没起任务：{first}"
+        assert started.wait(10), "第一个 build 没跑起来"
+        second = api.build_epub("s1", {"title": "假书", "fonts": False})
+        assert not second.get("job_id"), f"并发第二次 build 没被拒绝：{second}"
+        assert second.get("error"), f"拒绝时没给一句人话：{second}"
+        builds = [j for j in api._jobs.values() if j.stage == "build"]
+        assert len(builds) == 1, f"起了 {len(builds)} 个 build worker"
+    finally:
+        release.set()
+
+    job_id = first["job_id"]
+    deadline = time.time() + 60
+    while time.time() < deadline and not api.job_poll(job_id).get("done"):
+        time.sleep(0.02)
+    poll = api.job_poll(job_id)
+    assert poll.get("done"), "第一个 build 没跑完"
+    assert not poll.get("error"), poll
+    products = [p.name for p in session.outdir.iterdir() if p.suffix == ".epub"]
+    assert products == ["假书.epub"], f"成品不是恰好一份：{products}"
+
+
+def case_concurrent_prefs_saves_keep_both_keys():
+    """R4-02：两个并发 `prefs_save` 各改不同键 → 两个键都要留住。
+
+    原实现是「load → 改一个键 → save 整份」：两个调用都读到旧值后再各写整份，
+    后写的那份把另一个键盖回旧值。界面两次都回 `ok: true`，用户却在下次启动
+    发现有一个选项自己变回去了。
+    """
+    import threading
+
+    from gui import prefs as prefs_mod
+
+    root = _tmp_root("r402")
+    old_path = os.environ.get("HUOBAN_PREFS_PATH")
+    os.environ["HUOBAN_PREFS_PATH"] = str(root / "prefs.json")
+    real_save = prefs_mod.save
+    results: list[dict] = []
+
+    def slow_save(prefs, path=None):
+        # 把「两个调用都读完、都准备写」的那个窗口固定下来：不加这一下，
+        # 线程可能读完就写完了，竞态能不能撞上全看调度，用例会时红时绿。
+        time.sleep(0.08)
+        return real_save(prefs, path)
+
+    start = threading.Barrier(3)
+
+    def one(patch):
+        start.wait(timeout=10)
+        results.append(Api().prefs_save(patch))
+
+    prefs_mod.save = slow_save
+    try:
+        t1 = threading.Thread(target=one, args=({"format": "azw3"},))
+        t2 = threading.Thread(target=one, args=({"fonts": False},))
+        t1.start()
+        t2.start()
+        start.wait(timeout=10)
+        t1.join(30)
+        t2.join(30)
+        saved = prefs_mod.load()
+    finally:
+        prefs_mod.save = real_save
+        if old_path is None:
+            os.environ.pop("HUOBAN_PREFS_PATH", None)
+        else:
+            os.environ["HUOBAN_PREFS_PATH"] = old_path
+
+    assert len(results) == 2 and all(r.get("ok") for r in results), results
+    assert saved["format"] == "azw3", f"format 被另一个键的写入盖掉了：{saved}"
+    assert saved["fonts"] is False, f"fonts 被另一个键的写入盖掉了：{saved}"
+
+
+def case_discard_releases_every_alias_of_the_session():
+    """R4-03：`apply_adjust` 之后用新 jobId 丢弃 → 旧 jobId 与正文缓存都要释放。
+
+    重跑清洗会在新 jobId 下登记同一个 Session，旧 id 为了兼容撤销保留着。
+    但「不要了」只 pop 了传进来的那一个键：旧 id 继续指着同一个 Session，
+    `CleanResult`（整本正文）与复核缓存永远不释放。
+    """
+    root = _tmp_root("r403")
+    src = root / "原书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+
+    def wait(api, jid, timeout=60):
+        deadline = time.time() + timeout
+        poll = api.job_poll(jid)
+        while time.time() < deadline and not poll.get("done"):
+            time.sleep(0.02)
+            poll = api.job_poll(jid)
+        return poll
+
+    api = Api()
+    jid = api.import_file(str(src))["job_id"]
+    first = wait(api, jid)
+    assert first.get("done") and not first.get("error"), first
+
+    again = api.apply_adjust(jid, None)
+    jid2 = again.get("job_id")
+    assert jid2, f"apply_adjust 没起任务：{again}"
+    second = wait(api, jid2)
+    assert second.get("done") and not second.get("error"), second
+
+    session = api._sessions.get(jid)
+    assert session is not None and api._sessions.get(jid2) is session
+    session.extra["review"] = ("stamp", [])
+    session.extra["raw_lines"] = ["原始正文"]
+
+    api.discard(jid2)
+
+    assert jid not in api._sessions, "旧 jobId 还留在会话表里（正文缓存释放不掉）"
+    assert jid2 not in api._sessions, "新 jobId 没释放"
+    assert "review" not in session.extra, "复核缓存没释放"
+    assert "raw_lines" not in session.extra, "正文缓存没释放"
+
+
+def case_import_refuses_work_files_that_alias_the_source():
+    """R1-05：work 区的 claim.json / adjust.json 是输入的硬链接 → 必须失败。
+
+    只做到「原稿没被改」不够：写入被静默跳过时界面仍报导入成功，用户拿到
+    一份没有归属记录/没有调整记录的会话，后面重导还会增生 `(2)`。判据是
+    **明确报错**，不是静默降级。
+    """
+    import gui.api as api_mod
+    from gui import workdir as wd
+
+    root = _tmp_root("alias")
+    for name in ("claim.json", "adjust.json"):
+        src = root / f"原书_{name}.txt"
+        src.write_text(SAMPLE, encoding="utf-8")
+        before = src.read_bytes()
+
+        old_root = os.environ.get("HUOBAN_WORK_ROOT")
+        try:
+            os.environ["HUOBAN_WORK_ROOT"] = str(root / "appwork" / name)
+            work = wd.ensure(src)
+            os.link(src, work / name)
+            job = Job(job_id=f"alias-{name}")
+            session = Session(source=src, adjust={"protect_lines": [1]})
+            try:
+                api_mod.Api()._run_import(job, session)
+                raised = ""
+            except BaseException as exc:  # noqa: BLE001
+                raised = type(exc).__name__
+        finally:
+            if old_root is None:
+                os.environ.pop("HUOBAN_WORK_ROOT", None)
+            else:
+                os.environ["HUOBAN_WORK_ROOT"] = old_root
+        assert raised, f"{name} 是输入硬链接时没有失败（界面会显示导入成功）"
+        assert src.read_bytes() == before, "原稿被 work 区的归属/调整 JSON 覆盖了"
+
+
+def case_build_refuses_to_write_book_json_over_the_source():
+    """S-02：打包回写的 work/book.json 是输入的硬链接 → 必须失败。
+
+    与 R1-05 同类，属漏网的写盘点：导入那一步查了 book.json，打包回写
+    这一步没查；本书名改过之后，原稿会被章节树 JSON 换掉。只加一句警告
+    继续把书打出来不算合格——用户看到的是一次「成功」。
+    """
+    root = _tmp_root("s02")
+    result = clean_text(SAMPLE, source="原书.txt")
+    src = root / "原书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+    before = src.read_bytes()
+    outdir = root / "原书_gui"
+    outdir.mkdir()
+    work = root / "work"
+    work.mkdir()
+    os.link(src, work / "book.json")
+    session = Session(source=src, result=result, outdir=outdir, work=work)
+    job = Job(job_id="s02")
+    try:
+        Api()._run_build(job, session, {"title": "原书", "fonts": False})
+        raised = ""
+    except BaseException as exc:  # noqa: BLE001
+        raised = type(exc).__name__
+    assert raised, "打包回写 book.json 撞输入时没有失败（只加警告、构建仍成功）"
+    assert src.read_bytes() == before, "原稿被回写的 book.json 覆盖了"
+    assert not (outdir / "原书.epub").exists(), "失败前不该已经把成品写进产物目录"
+
+
+def case_cancel_during_azw3_keeps_the_source():
+    """R1-06：AZW3 转换期间取消、且勾了「删去原稿」→ 原稿必须还在。
+
+    取消旗子在 AZW3 那一步之后没有任何检查点：AZW3 照样提交、原稿照样进
+    回收站，而「取消」本该等于「这次没发生」。用户以为没事，书却没了。
+    """
+    import huoban.azw3 as azw3_mod
+    from gui.api import Cancelled
+
+    root = _tmp_root("r106")
+    src = root / "原书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+    session = _fake_session(root)
+    session.source = src
+    job = Job(job_id="r106")
+    real_convert = azw3_mod.convert
+
+    class _Got:
+        def __init__(self, path: Path):
+            self.path = path
+            self.size_bytes = 1234
+            self.seconds = 0.1
+
+    def fake_convert(epub_path, out_path, **_kw):
+        job.cancel_requested = True  # 用户在 AZW3 转换期间点了取消
+        out = Path(out_path)
+        out.write_bytes(b"fake azw3")
+        return _Got(out)
+
+    cancelled = False
+    azw3_mod.convert = fake_convert
+    try:
+        try:
+            Api()._run_build(
+                job,
+                session,
+                {
+                    "title": "原书",
+                    "format": "azw3",
+                    "delete_source": True,
+                    "fonts": False,
+                },
+            )
+        except Cancelled:
+            cancelled = True
+        except SystemExit:
+            pass  # 明确报错也算合格，只要原稿没被动过
+    finally:
+        azw3_mod.convert = real_convert
+
+    assert src.exists(), "AZW3 转换中取消后，原稿被送进回收站了"
+    assert cancelled, "取消没有被认成取消（应抛 Cancelled，而不是走完成功）"
+
+
+def case_reimport_failed_image_swap_does_not_claim_success():
+    """R1-08：旧图撤走了、新图没换进来 → 不许静默报成功。
+
+    换图是「先回收旧目录、再 rename 换入」：rename 失败时旧图已经没了、
+    新图还在暂存里，代码建个空目录继续走 —— 报告说保留了图，磁盘上没有。
+    """
+    import zipfile
+
+    root = _tmp_root("r108")
+    src = root / "带图书.epub"
+    png = (
+        b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR"
+        + (60).to_bytes(4, "big") + (80).to_bytes(4, "big") + b"\x08\x06\x00\x00\x00"
+    )
+    with zipfile.ZipFile(src, "w") as zf:
+        zf.writestr("mimetype", "application/epub+zip")
+        zf.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?><container version="1.0" '
+            'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+            '<rootfile full-path="OEBPS/content.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>',
+        )
+        zf.writestr(
+            "OEBPS/content.opf",
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            "<dc:title>带图书</dc:title></metadata><manifest>"
+            '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="p1" href="Images/pic.png" media-type="image/png"/></manifest>'
+            '<spine><itemref idref="c1"/></spine></package>',
+        )
+        zf.writestr(
+            "OEBPS/c1.xhtml",
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head>'
+            '<body><h1>第一章</h1><p><img src="Images/pic.png"/></p></body></html>',
+        )
+        zf.writestr("OEBPS/Images/pic.png", png)
+
+    real_rename = Path.rename
+
+    def flaky_rename(self, target):
+        if self.name == "images" and Path(target).name == "images":
+            raise OSError(13, "模拟改不了名")
+        return real_rename(self, target)
+
+    old_root = os.environ.get("HUOBAN_WORK_ROOT")
+    raised = None
+    Path.rename = flaky_rename
+    try:
+        os.environ["HUOBAN_WORK_ROOT"] = str(root / "appwork")
+        job = Job(job_id="r108")
+        session = Session(source=src, adjust=None)
+        try:
+            Api()._run_import_epub(job, session)
+        except BaseException as exc:  # noqa: BLE001
+            raised = exc
+    finally:
+        Path.rename = real_rename
+        if old_root is None:
+            os.environ.pop("HUOBAN_WORK_ROOT", None)
+        else:
+            os.environ["HUOBAN_WORK_ROOT"] = old_root
+
+    assert raised is not None, "换图失败却静默继续，界面会报成导入成功"
+
+
+def case_cancel_import_keeps_the_previous_product():
+    """R1-09：复用带旧成品的产物目录后取消导入 → 旧成品必须还在。
+
+    导入阶段的「取消」回收的是**整个 outdir**；复用时里面躺着用户上一次
+    的成书，一起进回收站就找不回来了。
+    """
+    root = _tmp_root("r109")
+    src = root / "原书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+
+    old_root = os.environ.get("HUOBAN_WORK_ROOT")
+    outdir = None
+    old_product = None
+    try:
+        os.environ["HUOBAN_WORK_ROOT"] = str(root / "appwork")
+        # 这条测 `<书名>_gui` 的复用与取消；只留成书时根本没有这个目录，
+        # 显式关掉它再跑。
+        with _prefs_for(single_file=False, outdir=""):
+            # 第一趟：正常导入，建立归属（claim 记下这个产物目录）
+            first = Session(source=src, adjust=None)
+            Api()._run_import(Job(job_id="first"), first)
+            outdir = Path(first.outdir)
+            # 用户上一次的成品已经在里面
+            old_product = outdir / "上一本.epub"
+            old_product.write_bytes(b"PD old")
+            # 第二趟：让它**真的复用**同一个产物目录（同源复用的自动判断另有
+            # R1-10 那条大小写 bug 挡着，这里先把它打桩绕开，只测取消回收）。
+            from gui import workdir as wd
+            import gui.api as api_mod
+
+            job = Job(job_id="second")
+            real_claim = wd.write_claim
+            real_pick = api_mod._import_outdir
+
+            def claiming_then_cancel(src_path, outdir_path):
+                got = real_claim(src_path, outdir_path)
+                job.cancel_requested = True
+                return got
+
+            wd.write_claim = claiming_then_cancel
+            api_mod._import_outdir = lambda _src, _title: outdir
+            try:
+                Api()._run_import(job, Session(source=src, adjust=None))
+            except BaseException:  # noqa: BLE001
+                pass
+            finally:
+                wd.write_claim = real_claim
+                api_mod._import_outdir = real_pick
+    finally:
+        if old_root is None:
+            os.environ.pop("HUOBAN_WORK_ROOT", None)
+        else:
+            os.environ["HUOBAN_WORK_ROOT"] = old_root
+
+    assert outdir is not None and old_product is not None, "第一趟导入没跑通"
+    assert old_product.exists(), "取消导入后，复用目录里上一次的成品被一起回收了"
+
+
+def case_discard_only_recycles_this_tasks_product():
+    """R1-09/S-03：结果页「不要了」只收本任务的成品，目录里用户自己的东西不动。
+
+    原来回收的是**整个 outdir**：复用一个目录时，里面上一次的成书、甚至用户
+    自己放进去的文件，会跟着一起进回收站。
+    """
+    root = _tmp_root("discard")
+    outdir = root / "书_gui"
+    outdir.mkdir()
+    product = outdir / "书.epub"
+    product.write_bytes(b"PD new")
+    mine = outdir / "我自己放的.txt"
+    mine.write_bytes("别动我".encode("utf-8"))
+
+    api = Api()
+    job = Job(job_id="d1")
+    job.payload = {"outdir": str(outdir), "product": str(product), "epub": str(product)}
+    api._jobs["d1"] = job
+
+    r = api.discard("d1")
+    assert r.get("ok") is True, r
+    assert not product.exists(), "本任务的成品没收进回收站"
+    assert mine.exists(), "用户自己放的文件被一起回收了"
+    assert outdir.exists(), "整个复用目录被回收了"
+
+
+def case_build_refuses_cover_png_that_aliases_the_source():
+    """R1-05：work 的 cover.png 被做成原稿的硬链接 → 不许写。
+
+    封面是每次打包都重画的中间态，写盘前不查；`cover.png` 做成原稿的硬链接，
+    原书就被一张 PNG 换掉了，而界面报打包成功。
+    """
+    root = _tmp_root("cover-alias")
+    src = root / "原书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+    before = src.read_bytes()
+    work = root / "work"
+    work.mkdir()
+    os.link(src, work / "cover.png")
+    session = Session(
+        source=src,
+        result=clean_text(SAMPLE, source="原书.txt"),
+        outdir=root,
+        work=work,
+    )
+    meta = {"title": "原书", "author": "", "cover_mode": "auto"}
+    got = Api()._cover_for_build(session, meta)
+    assert src.read_bytes() == before, "原稿被封面 PNG 覆盖了"
+    assert got is None, f"撞车的目标不该写回：{got}"
+    # 自证：同样的调用在一个干净的 work 目录里能出封面 —— 上面的 None 是拒绝，
+    # 不是封面功能坏了（否则这条用例会假过）。
+    work2 = root / "work2"
+    work2.mkdir()
+    session2 = Session(
+        source=src,
+        result=clean_text(SAMPLE, source="原书.txt"),
+        outdir=root,
+        work=work2,
+    )
+    assert Api()._cover_for_build(session2, meta) is not None, "封面功能本身坏了"
+
+
+def _epub_source_with_same_product_name(root: Path) -> Path:
+    """造一本 `书.epub` 的输入：成品名与源文件同名（撞原稿场景）。"""
+    src = root / "书.epub"
+    _book_epub_with_back(src)
+    return src
+
+
+def case_source_overwrite_with_delete_source_skips_the_dialog():
+    """撞原稿 + 偏好勾了「删去原稿」= 已授权：不弹窗，直接付梓。
+
+    `docs/notes/reject-write-dialog.md` 的口径：弹窗条件是「删去原稿」**没勾**。
+    旧实现只要 conflict 非空就返回 needs_confirm，把这条盖掉了。
+    """
+    root = _tmp_root("src-overwrite-ok")
+    src = _epub_source_with_same_product_name(root)
+    original = src.read_bytes()
+
+    with _prefs_for(single_file=True, outdir="", delete_source=True):
+        api = Api()
+        jid = api.import_file(str(src))["job_id"]
+        assert _poll_job(api, jid).get("error") == "", "导入就失败了，用例没法复现"
+        res = api.build_epub(jid, {"title": "书", "format": "epub", "fonts": False})
+        assert "needs_confirm" not in res, f"已授权删原稿，却还弹窗：{res}"
+        assert res.get("job_id"), res
+        done = _poll_job(api, res["job_id"])
+
+    assert not done.get("error"), done.get("error")
+    assert src.read_bytes().startswith(b"PK"), "成品没有落在原稿路径上"
+    assert src.read_bytes() != original, "原稿没被换掉"
+    assert not [p.name for p in root.iterdir() if ".part" in p.name], "留下了临时件"
+    assert (done.get("payload") or {}).get("source_deleted") is True, done.get("payload")
+
+
+def case_source_overwrite_failure_keeps_the_original():
+    """同上但写盘失败：原稿必须还在，成品不存在（安全顺序与弹窗无关）。"""
+    import huoban.epub as epub_mod
+
+    root = _tmp_root("src-overwrite-fail")
+    src = _epub_source_with_same_product_name(root)
+    original = src.read_bytes()
+    real = epub_mod.write_epub
+
+    def boom(*args, **kwargs):
+        raise OSError("模拟写盘失败")
+
+    with _prefs_for(single_file=True, outdir="", delete_source=True):
+        api = Api()
+        jid = api.import_file(str(src))["job_id"]
+        assert _poll_job(api, jid).get("error") == ""
+        epub_mod.write_epub = boom
+        try:
+            res = api.build_epub(jid, {"title": "书", "format": "epub", "fonts": False})
+            assert res.get("job_id"), f"已授权删原稿，却先去弹窗了：{res}"
+            done = _poll_job(api, res["job_id"])
+        finally:
+            epub_mod.write_epub = real
+
+    assert done.get("error"), "写盘失败没有报成失败"
+    assert src.read_bytes() == original, "失败时原稿被动了"
+    assert not [p.name for p in root.iterdir() if ".part" in p.name], "留下了临时件"
+
+
+def case_source_overwrite_without_delete_source_still_asks():
+    """偏好没勾「删去原稿」→ 撞原稿仍然要问（kind=source）。"""
+    root = _tmp_root("src-overwrite-ask")
+    src = _epub_source_with_same_product_name(root)
+    original = src.read_bytes()
+
+    with _prefs_for(single_file=True, outdir="", delete_source=False):
+        api = Api()
+        jid = api.import_file(str(src))["job_id"]
+        assert _poll_job(api, jid).get("error") == ""
+        res = api.build_epub(jid, {"title": "书", "format": "epub", "fonts": False})
+
+    assert res.get("needs_confirm") is True, res
+    assert (res.get("conflict") or {}).get("kind") == "source", res
+    assert src.read_bytes() == original, "问之前动了原稿"
+
+
+def case_product_overwrite_still_asks_even_with_delete_source():
+    """撞旧产物（kind=product）：偏好勾没勾「删去原稿」都仍要弹窗。"""
+    root = _tmp_root("product-overwrite-ask")
+    src = root / "书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+
+    with _prefs_for(single_file=True, outdir="", delete_source=True):
+        api = Api()
+        jid = api.import_file(str(src))["job_id"]
+        assert _poll_job(api, jid).get("error") == ""
+        (root / "书.epub").write_bytes(b"OLD PRODUCT")
+        res = api.build_epub(jid, {"title": "书", "format": "epub", "fonts": False})
+
+    assert res.get("needs_confirm") is True, res
+    assert (res.get("conflict") or {}).get("kind") == "product", res
+    assert (root / "书.epub").read_bytes() == b"OLD PRODUCT", "问之前动了旧产物"
+
+
 _CASES = [
+    # 0.4.1：只留成书不建 _gui（成品直接落源文件目录）
+    case_single_file_on_puts_product_beside_the_source,
+    case_single_file_off_keeps_the_gui_dir,
+    case_single_file_on_with_delete_source_keeps_the_product_beside_source,
+    case_single_file_epub_import_cancel_never_recycles_the_source_folder,
+    case_cancel_build_cleans_work_intermediates,
+    # 撞原稿 + 已勾「删去原稿」= 已授权，不弹窗；撞旧产物照旧问
+    case_source_overwrite_with_delete_source_skips_the_dialog,
+    case_source_overwrite_failure_keeps_the_original,
+    case_source_overwrite_without_delete_source_still_asks,
+    case_product_overwrite_still_asks_even_with_delete_source,
     case_safe_name_keeps_chinese_and_spaces,
     case_safe_name_replaces_illegal_chars,
     case_safe_name_handles_reserved_names,
@@ -4445,6 +5285,18 @@ _CASES = [
     # 设计复验打回：④ 页七条里的 ①②③④（文案与「更多选项」上面那条横线）
     case_ui_meta_option_labels_have_no_explanations,
     case_ui_meta_facts_row_is_gone,
+    case_reimport_reuses_outdir_when_path_has_uppercase,
+    case_failed_azw3_commit_does_not_claim_source_deleted,
+    case_second_build_before_the_first_finishes_is_refused,
+    case_concurrent_prefs_saves_keep_both_keys,
+    case_discard_releases_every_alias_of_the_session,
+    case_import_refuses_work_files_that_alias_the_source,
+    case_build_refuses_to_write_book_json_over_the_source,
+    case_cancel_during_azw3_keeps_the_source,
+    case_reimport_failed_image_swap_does_not_claim_success,
+    case_cancel_import_keeps_the_previous_product,
+    case_discard_only_recycles_this_tasks_product,
+    case_build_refuses_cover_png_that_aliases_the_source,
 ]
 
 
@@ -4468,3 +5320,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
