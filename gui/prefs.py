@@ -27,6 +27,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+from huoban.writes import WriteConflict, file_lock
+
 # 进程内写锁：偏好的读—改—写必须当成一个整体。两个 JS 调用同时改不同的键时，
 # 各读各的旧值再各写整份，后写的那份会把另一个键盖回旧值 —— 两边都回 ok:true，
 # 用户下次启动却发现一个选项自己变回去了（R4-02）。
@@ -227,13 +229,20 @@ def patch(changes: dict, path: Path | str | None = None) -> tuple[bool, dict]:
     返回值是 `(ok, shown)`：`ok=False` 时 shown 是内存里清理过的值（本次运行仍
     生效），调用方不需要再读一次盘 —— 再读一次反而会撞上另一个线程的原子替换。
     """
-    with _WRITE_LOCK:
-        current = load(path)
-        for key in DEFAULTS:
-            if key in changes:
-                current[key] = changes[key]
-        ok = save(current, path)
-        return ok, (load(path) if ok else _clean(current, DEFAULTS))
+    p = Path(path) if path is not None else default_path()
+    current = load(p)
+    try:
+        with _WRITE_LOCK, file_lock(p):
+            # 锁内以磁盘最新版本为基底，只合并本次明确变化的键。这样两个进程
+            # 可以同时完成初次读取，但后提交者不会把先提交者的改动覆盖掉。
+            latest = load(p)
+            for key in DEFAULTS:
+                if key in changes:
+                    latest[key] = changes[key]
+            ok = save(latest, p)
+            return ok, (load(p) if ok else _clean(latest, DEFAULTS))
+    except (OSError, WriteConflict):
+        return False, _clean(current, DEFAULTS)
 
 
 # ---------------------------------------------------------------------------

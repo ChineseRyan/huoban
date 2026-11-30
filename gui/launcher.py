@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import traceback
 from pathlib import Path
@@ -83,7 +84,108 @@ def _step_is_ok(name: str, detail) -> bool:
         ui = detail.get("ui_html") or []
         # 必须是 (路径, 是文件, 字节数>0)：空文件与缺文件同样打不开窗口。
         return bool(len(ui) >= 3 and ui[1] and ui[2] > 0)
+    if name == "fonts":
+        # 源码运行允许系统字体回退；frozen 发行包必须自带三份字库。
+        return not getattr(sys, "frozen", False) or not (
+            (detail.get("release") or {}).get("missing") or []
+        )
+    if name == "pipeline":
+        chapters = detail.get("chapters")
+        epub_bytes = detail.get("epub_bytes")
+        epub_entries = detail.get("epub_entries")
+        azw3 = detail.get("azw3") or {}
+        imported = detail.get("epub_import") or {}
+        # A22：字体嵌入与子集化必须真的跑过并留下证据。只把默认开关改成
+        # true 不算覆盖 —— 记录不到「字体条目几条、@font-face 几处」就判失败。
+        fonts = detail.get("fonts")
+        if not isinstance(fonts, dict) or fonts.get("requested") is not True:
+            return False
+        if fonts.get("available"):
+            if not (isinstance(fonts.get("embedded"), int) and fonts["embedded"] >= 1):
+                return False
+            if not (isinstance(fonts.get("font_face"), int) and fonts["font_face"] >= 1):
+                return False
+        elif fonts.get("degraded") is not True:
+            return False
+        return (
+            isinstance(chapters, int)
+            and chapters > 0
+            and isinstance(epub_bytes, int)
+            and epub_bytes > 4
+            and isinstance(epub_entries, int)
+            and epub_entries > 0
+            and azw3.get("available") is True
+            and isinstance(azw3.get("bytes"), int)
+            and azw3["bytes"] > 0
+            and isinstance(imported.get("chapters"), int)
+            and imported["chapters"] > 0
+        )
     return True
+
+
+def _validate_epub(path: Path) -> None:
+    """真开一次 EPUB：截断件、坏 ZIP 或缺核心条目都不能算自检成功。"""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+            bad = archive.testzip()
+            if bad is not None:
+                raise ValueError(f"EPUB 损坏：{bad}")
+            names = set(archive.namelist())
+            required = {"mimetype", "META-INF/container.xml", "OEBPS/content.opf"}
+            missing = sorted(required - names)
+            if missing:
+                raise ValueError(f"EPUB 缺核心条目：{', '.join(missing)}")
+            if archive.read("mimetype") != b"application/epub+zip":
+                raise ValueError("EPUB mimetype 不正确")
+    except ValueError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - 统一成自检可读的领域错误
+        raise ValueError(f"EPUB 无法读取：{exc}") from exc
+
+
+def _redact_selftest(value):
+    """递归洗掉自检报告里的本机目录，保留步骤名与诊断事实。
+
+    自检报告会随发行包交给开发者，资源路径、字体路径和异常栈都可能带出
+    构建机用户名或项目绝对路径。这里只改输出副本，不改变自检本身的判断。
+    """
+    roots = []
+    candidates = (
+        (Path(__file__).resolve().parents[1], "<项目目录>"),
+        (Path.home(), "<用户目录>"),
+        (getattr(sys, "_MEIPASS", None), "<打包目录>"),
+        (os.environ.get("LOCALAPPDATA"), "<用户数据目录>"),
+    )
+    for raw, label in candidates:
+        if not raw:
+            continue
+        try:
+            text = str(Path(raw))
+        except (TypeError, ValueError):
+            continue
+        if text in ("", ".", str(Path(text).anchor)):
+            continue
+        roots.append((text, label))
+    roots.sort(key=lambda item: len(item[0]), reverse=True)
+    flags = re.IGNORECASE if os.name == "nt" else 0
+
+    def clean(text: str) -> str:
+        for root, label in roots:
+            text = re.sub(re.escape(root), label, text, flags=flags)
+        return text
+
+    def walk(item):
+        if isinstance(item, str):
+            return clean(item)
+        if isinstance(item, dict):
+            return {key: walk(child) for key, child in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [walk(child) for child in item]
+        return item
+
+    return walk(value)
 
 
 def _selftest() -> int:
@@ -188,6 +290,7 @@ def _selftest() -> int:
         系统里装的另一份（字重/字形会有差异）。两条都空 = 这台机器出不了封面。
         """
         from gui import cover
+        from huoban.fonts import RELEASE_FONTS
 
         out = {}
         for kind in ("serif", "sans"):
@@ -198,11 +301,23 @@ def _selftest() -> int:
                 "bundled": bool(path) and Path(path).parent == bundled,
             }
         out["font_dirs"] = [str(d) for d in cover._font_dirs()[:3]]
+        if getattr(sys, "frozen", False):
+            bundled = Path(sys._MEIPASS) / "fonts"
+        else:
+            bundled = Path(__file__).resolve().parents[1] / "fonts"
+        out["release"] = {
+            "required": list(RELEASE_FONTS),
+            "missing": [name for name in RELEASE_FONTS if not (bundled / name).is_file()],
+        }
         return out
 
     def s_pipeline():
         from gui.api import Api
+        from huoban.fonts import available_fonts
 
+        # A22：字体链路过去从来不被自检覆盖（固定 fonts: False）。这里真跑一次
+        # 带字体的打包：本机没有可用字库时明确记成降级，绝不静默当成已覆盖。
+        fonts_available = bool(available_fonts())
         book = "第一章 开始\n\n正文一段。\n\n天才一秒记住本站\n\n正文二段。\n\n第二章 结束\n\n又一段。\n"
         with tempfile.TemporaryDirectory(prefix="huoban-selftest-") as tmp:
             src = Path(tmp) / "selftest.txt"
@@ -218,7 +333,8 @@ def _selftest() -> int:
                 raise RuntimeError(f"清洗失败：{poll['error']}")
             payload = poll["payload"]
             built = api.build_epub(
-                jid, {"title": "自检", "author": "", "language": "zh-CN", "fonts": False}
+                jid, {"title": "自检", "author": "", "language": "zh-CN",
+                      "fonts": fonts_available}
             )
             for _ in range(1200):
                 poll2 = api.job_poll(built["job_id"])
@@ -228,12 +344,30 @@ def _selftest() -> int:
             if poll2.get("error"):
                 raise RuntimeError(f"打包失败：{poll2['error']}")
             ep = poll2["payload"]
+            _validate_epub(Path(ep["epub"]))
+            # A22：把「字体到底进没进包」量出来，作为 pipeline 关键判定的一部分。
+            import zipfile
+
+            with zipfile.ZipFile(Path(ep["epub"])) as archive:
+                names = archive.namelist()
+                css = ""
+                for name in names:
+                    if name.endswith(".css"):
+                        css += archive.read(name).decode("utf-8", "replace")
+            embedded = [n for n in names if n.startswith("OEBPS/Fonts/")]
             out = {
                 "chapters": payload["stats"]["chapters"],
                 "dropped_ad": payload["dropped"]["ad"],
                 "epub_name": ep["name"],
                 "epub_bytes": ep["size_bytes"],
                 "epub_entries": ep["entries"],
+                "fonts": {
+                    "requested": True,
+                    "available": fonts_available,
+                    "embedded": len(embedded),
+                    "font_face": css.count("@font-face"),
+                    "degraded": bool(not fonts_available and not embedded),
+                },
             }
             # 顺手验一下 AZW3：打包版里最容易出问题的是「自研 KF8 在 frozen
             # 环境里能不能写盘」。2026-11-28 起不依赖外部 Calibre，也不再是
@@ -279,17 +413,21 @@ def _selftest() -> int:
     step("version", s_version)
     step("imports", s_imports)
     step("resources", s_resources)
-    # 字体只是"封面用哪份"的信息项；缺了不影响出书，不让整份自检失败。
-    step("fonts", s_fonts, critical=False)
+    # 源码缺字体仍可回退系统字体；frozen 发行包缺字体必须关键失败。
+    step("fonts", s_fonts, critical=bool(getattr(sys, "frozen", False)))
     step("pipeline", s_pipeline)
 
     report["ok"] = all(
         s["ok"] for s in report["steps"] if s.get("critical", True)
     )
+    safe_report = _redact_selftest(report)
     target = _log_dir() / "huoban-selftest.json"
     try:
-        target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        report["written_to"] = str(target)
+        target.write_text(
+            json.dumps(safe_report, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        safe_report["written_to"] = "<日志目录>/huoban-selftest.json"
     except Exception:  # noqa: BLE001
         pass
     code = 0 if report["ok"] else 1
@@ -300,7 +438,7 @@ def _selftest() -> int:
         # Start-Process 只能等超时。自检不承担资源清理责任，os._exit 最稳。
         os._exit(code)
     if sys.stdout is not None:
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print(json.dumps(safe_report, ensure_ascii=False, indent=2))
     return code
 
 

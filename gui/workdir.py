@@ -29,7 +29,7 @@ import json
 import os
 from pathlib import Path
 
-from huoban.writes import WriteConflict, same_file
+from huoban.writes import WriteConflict, atomic_write_text, ensure_safe_directory
 
 
 def work_root() -> Path:
@@ -84,8 +84,7 @@ def ensure(source: Path | str) -> Path:
     中间态落不下时打包本身就该失败，比"悄悄写到别处"清楚。
     """
     d = work_dir(source)
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return ensure_safe_directory(d)
 
 
 def _claim_path(source: Path | str) -> Path:
@@ -105,20 +104,14 @@ def write_claim(source: Path | str, outdir: Path | str) -> bool:
     try:
         d = ensure(source)
         claim = d / "claim.json"
-        # 输入永远只读：claim.json 被做成源文件的硬链接时，写它会把原稿换成
-        # 一行 JSON。这种情况不许静默降级 —— 原稿一个字节都不许动，而且
-        # 导入必须当场失败、让用户看见。
-        if same_file(claim, source):
-            raise WriteConflict(
-                f"归属记录 {claim} 的落点就是你要处理的原书本身（硬链接），"
-                "写它会覆盖原稿。请删掉那个硬链接再导入。"
-            )
-        claim.write_text(
+        # 统一安全写盘会同时拒绝输入硬链接与 claim 符号链接；失败必须让导入看见。
+        atomic_write_text(
+            claim,
             json.dumps(
                 {"source": _norm(source), "outdir": _norm(outdir)},
                 ensure_ascii=False, indent=2,
             ) + "\n",
-            encoding="utf-8",
+            inputs=(source,),
         )
         return True
     except OSError:

@@ -1,76 +1,128 @@
-# 0.4.1 R5-04：Windows 门禁。
-# 项目约定：测试**逐个脚本直跑**、看末行 N/M passed，不用 pytest。
-name: windows
+name: ci
 
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
 
 jobs:
   test:
-    runs-on: windows-latest
-    env:
-      # GitHub 的 windows-latest 控制台默认是 cp1252；测试脚本会 print 中文，
-      # 一打就 UnicodeEncodeError（与代码无关，是解释器的 stdio 编码）。
-      # 把 Python 的 stdio 固定成 UTF-8：两个开关一起加最稳。
-      PYTHONIOENCODING: utf-8
-      PYTHONUTF8: "1"
+    name: test-${{ matrix.os }}-py${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        python: ["3.10", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          python-version: "3.12"
-
-      - name: 装依赖（开发组 + 构建组）
+          python-version: ${{ matrix.python }}
+      - name: 安装锁定依赖
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
-          python -m pip install ".[build]"
-
+          python -m pip install -c requirements-ci.lock ".[dev]" ".[build]"
       - name: 逐个直跑测试脚本（不用 pytest）
-        shell: pwsh
+        shell: bash
         run: |
-          $failed = @()
-          Get-ChildItem tests/test_*.py | Sort-Object Name | ForEach-Object {
-            Write-Host "===== $($_.Name)"
-            python -B $_.FullName
-            if ($LASTEXITCODE -ne 0) { $failed += $_.Name }
-          }
-          if ($failed.Count -gt 0) {
-            Write-Host ("失败的脚本： " + ($failed -join ", "))
-            exit 1
-          }
-
+          failed=0
+          for file in tests/test_*.py; do
+            echo "===== $file"
+            python -B "$file" || failed=1
+          done
+          exit "$failed"
       - name: 端到端冒烟
         run: python -B tools/smoke_test.py
-
-      - name: 版本一致性（__version__ / CHANGELOG / tag）
+      - name: 版本一致性
         run: python -B tools/check_version.py
+      - name: 构建 wheel 并检查 GUI 资源
+        run: |
+          python -m pip wheel . --no-deps -w dist
+          python -B tools/check_package_assets.py --wheel-dir dist
 
-      - name: 打 onedir 包（自检要用打包版）
+  browser-e2e:
+    name: browser-e2e
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: 安装锁定依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c requirements-ci.lock ".[dev]"
+      - name: 真实浏览器回归
+        shell: pwsh
+        run: |
+          $sample = Join-Path $env:RUNNER_TEMP "huoban-e2e-sample.txt"
+          $lines = @(
+            '第一章 开始',
+            '',
+            '他在山里走了三天，终于看见灯火。',
+            '',
+            '第二章 结束',
+            '',
+            '风停了。'
+          )
+          $lines | Set-Content -Encoding utf8 $sample
+          $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+          if (-not (Test-Path $chrome)) { throw "找不到 Chrome：$chrome" }
+          python -B tools/e2e_ui.py --only tick --sample $sample --chrome $chrome
+
+  build-windows:
+    name: build-windows
+    needs: [test, browser-e2e]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: 安装锁定依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c requirements-ci.lock ".[dev]" ".[build]"
+      - name: 版本与 tag 硬门禁
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            python -B tools/check_version.py --require-tag
+          else
+            python -B tools/check_version.py
+          fi
+      - name: 取得三字体并校验 SHA256
+        run: python -B tools/fetch_fonts.py
+      - name: 构建 wheel 并检查 GUI 资源
+        run: |
+          python -m pip wheel . --no-deps -w dist
+          python -B tools/check_package_assets.py --wheel-dir dist
+      - name: 打 onedir 发行包
         run: python -m PyInstaller build/gui.spec --noconfirm --clean
-
       - name: 自检（正常路径）
         shell: pwsh
         run: |
           $exe = "dist\huoban\huoban.exe"
           $json = "dist\huoban\huoban-selftest.json"
-          if (Test-Path $json) { Remove-Item $json -Force }
-          # 窗口版 exe 若在启动阶段出错，会弹一个不可见的错误对话框、看起来像挂死；
-          # 必须自己设上限，别让 CI 干等 20 分钟。
           $p = Start-Process -FilePath $exe -ArgumentList "--selftest" -PassThru
           if (-not $p.WaitForExit(180000)) {
             $p.Kill()
-            if (Test-Path $json) { Get-Content $json -Raw }
-            throw "自检 180 秒没有退出（很可能弹了错误对话框）"
+            throw "自检 180 秒没有退出"
           }
           $report = Get-Content $json -Raw | ConvertFrom-Json
           Write-Host "自检退出码 $($p.ExitCode)，ok=$($report.ok)"
-          if ($p.ExitCode -ne 0 -or $report.ok -ne $true) {
-            throw "自检失败：exit=$($p.ExitCode) ok=$($report.ok)"
-          }
-
+          if ($p.ExitCode -ne 0 -or $report.ok -ne $true) { throw "自检失败" }
       - name: 自检反向注入（缺 ui.html 必须失败）
         shell: pwsh
         run: |
@@ -79,15 +131,38 @@ jobs:
           Move-Item (Join-Path $pkg "_internal\gui\ui.html") `
                     (Join-Path $pkg "_internal\gui\ui.html.off")
           $json = Join-Path $pkg "huoban-selftest.json"
-          if (Test-Path $json) { Remove-Item $json -Force }
           $p = Start-Process -FilePath (Join-Path $pkg "huoban.exe") -ArgumentList "--selftest" -PassThru
           if (-not $p.WaitForExit(180000)) {
             $p.Kill()
-            if (Test-Path $json) { Get-Content $json -Raw }
-            throw "反向注入后自检 180 秒没有退出（很可能弹了错误对话框）"
+            throw "反向注入后自检 180 秒没有退出"
           }
           $report = Get-Content $json -Raw | ConvertFrom-Json
-          Write-Host "反向注入退出码 $($p.ExitCode)，ok=$($report.ok)"
-          if ($p.ExitCode -eq 0) { throw "ui.html 缺失时自检仍然返回 0（假成功）" }
-          if ($report.ok -ne $false) { throw "ui.html 缺失时报告 ok=$($report.ok)" }
-
+          if ($p.ExitCode -eq 0 -or $report.ok -ne $false) { throw "缺 ui.html 时自检仍成功" }
+      - name: 检查发行资产
+        run: python -B tools/check_package_assets.py --dist dist/huoban
+      - name: 生成 zip 与 SHA256
+        shell: pwsh
+        run: |
+          $version = python -c "from huoban import __version__; print(__version__)"
+          "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
+          $zip = "dist\huoban-$version-win64.zip"
+          Compress-Archive -Path "dist\huoban" -DestinationPath $zip
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower()
+          "$hash  $(Split-Path $zip -Leaf)" | Set-Content -Encoding ascii "$zip.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: huoban-${{ github.sha }}
+          path: |
+            dist/huoban-*.zip
+            dist/*.sha256
+          if-no-files-found: error
+      - name: 上传 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: 活板 ${{ env.RELEASE_VERSION }}
+          files: |
+            dist/huoban-*.zip
+            dist/*.sha256
+          fail_on_unmatched_files: true

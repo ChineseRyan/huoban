@@ -13,6 +13,7 @@ onedir 首次启动直接把 exe 交给用户，启动快、目录里能看到 `
 """
 
 from pathlib import Path
+import sys
 
 from PyInstaller.utils.hooks import collect_data_files
 
@@ -20,6 +21,11 @@ from PyInstaller.utils.hooks import collect_data_files
 # 踩过：这里多写一层 `.parent` 会指到项目的上一级，
 # PyInstaller 随之报 script '<上一级>/gui/launcher.py' not found。
 ROOT = Path(SPECPATH).resolve().parent         # 项目根
+sys.path.insert(0, str(Path(SPECPATH).resolve()))
+from release_assets import require_release_assets  # noqa: E402
+
+require_release_assets(ROOT)
+
 GUI = ROOT / "gui"
 PKG = ROOT / "huoban"
 
@@ -27,28 +33,20 @@ PKG = ROOT / "huoban"
 # app.py 用 `_resource()` 在 `sys._MEIPASS/gui/assets` 下找图标，ui.html 也从
 # 同一处读。整包收进来最省心，代价只多几十 KB（assets 的 4 个图标 ~930KB）。
 datas = [
+    (str(ROOT / "LICENSE"), "."),
+    (str(ROOT / "build" / "licenses"), "licenses"),
     (str(GUI / "ui.html"), "gui"),
     (str(GUI / "assets"), "gui/assets"),
 ]
 
-# 内嵌字库（fonts/，约 57MB）：思源宋体完整版 + 花园明朝 B。fonts.py 的
-# _font_dirs() 拿 __file__ 往上两级找 fonts/，冻结后在 _MEIPASS/fonts，
-# 正是这里的 target。不打包不会崩 —— 只是退回系统字体、扩展 B 区汉字出缺字
-# 告警；但那就等于把这个功能在 exe 里废掉了，所以还是收进来。
-# 目录不存在时跳过：字库不入 git，别人 clone 下来没有这份目录也不该构建失败。
+# 发行包必须带齐三份字库；缺一份就在 spec 阶段失败，不能悄悄退回系统字体。
+# 源码运行仍由 huoban/fonts.py 自行回退，不受这里影响。
 _FONTS = ROOT / "fonts"
-if _FONTS.is_dir():
-    datas.append((str(_FONTS), "fonts"))
+datas.append((str(_FONTS), "fonts"))
 
-# 字体的许可证原文。SIL OFL 1.1 第 2 条要求分发字体副本时附带版权声明与许可证，
-# 所以许可证必须跟包走，不能只躺在仓库里。真身在 docs/licenses/（入库、可复核），
-# 这里把它们并到 _internal/fonts/ 下，和两个 .otf 放一起 —— 用户翻到字体就看见许可。
-# 只收 *.txt：README.md 是给人看的地图，不进发行包。
+# 字体许可证原文必须跟字库一起进 _internal/fonts/。README.md 是地图，不进包。
 _LICENSES = ROOT / "docs" / "licenses"
-# 用 glob 而不是整目录：README.md 是给人看的地图，不该进发行包。注意
-# format_binaries_and_datas 在 glob 零命中时会 SystemExit，所以先确认有 .txt。
-if _LICENSES.is_dir() and any(_LICENSES.glob("*.txt")):
-    datas.append((str(_LICENSES / "*.txt"), "fonts"))
+datas.append((str(_LICENSES / "*.txt"), "fonts"))
 
 # webview 的 WebView2 平台层是**动态导入**的（webview/platforms/__init__.py 里
 # 按 os.name 挑），静态分析看不到，必须显式点名，否则打出来的 exe 一启动就

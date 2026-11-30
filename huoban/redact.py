@@ -238,6 +238,21 @@ def redact_batch_record(record: dict, *, name_map: dict[str, str] | None = None)
     return out
 
 
+def _redact_nested_text(value):
+    """递归处理所有 text/cut/kept/result 字段；已生成的形状描述不重复包裹。"""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if key in _TEXT_KEYS and isinstance(item, str) and not item.startswith(_DESC_PREFIX):
+                out[key] = shape(item)
+            else:
+                out[key] = _redact_nested_text(item)
+        return out
+    if isinstance(value, list):
+        return [_redact_nested_text(item) for item in value]
+    return value
+
+
 def redact_report(report: dict, *, name_map: dict[str, str] | None = None) -> dict:
     """返回一份**新** report：所有原文字段换成形状描述，所有计数原样保留。
 
@@ -341,5 +356,6 @@ def redact_report(report: dict, *, name_map: dict[str, str] | None = None) -> di
             for it in items
         ]
 
+    out = _redact_nested_text(out)
     out["redacted"] = True
     return out

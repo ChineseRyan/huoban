@@ -88,6 +88,7 @@ AZW3 不是逐字节可复现的（`docs/notes/azw3-not-byte-reproducible.md`）
 
 from __future__ import annotations
 
+import html.parser
 import io
 import os
 import posixpath
@@ -103,6 +104,8 @@ from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
 from .encoding import decode_markup
+from .epubread import EpubReadError, _ZipBudget
+from .writes import WriteConflict, atomic_write, ensure_safe_target
 
 __all__ = [
     "Kf8Error",
@@ -437,7 +440,7 @@ def _record0(
             # 写 99+503；老阅读器认 99，新的认 503。只写 99 时元数据页可能空。
             (EXTH_TITLE_ALT, title_bytes),
             (EXTH_AUTHOR, author.encode("utf-8")),
-            (EXTH_LANGUAGE, language.encode("ascii", "ignore")),
+            (EXTH_LANGUAGE, _safe_language(language).encode("ascii")),
             (EXTH_DOC_TYPE, b"EBOK"),
             (EXTH_DATE, _iso_date()),
         ]
@@ -1291,6 +1294,8 @@ def _read_epub(path: Path) -> _EpubData:
         return _read_epub_raw(path)
     except Kf8Error:
         raise
+    except EpubReadError as exc:
+        raise Kf8Error(str(exc)) from exc
     except (zipfile.BadZipFile, zlib.error) as exc:
         raise Kf8Error(
             f"这个 EPUB 的压缩数据坏了（{exc.__class__.__name__}）：{path.name}"
@@ -1304,13 +1309,14 @@ def _read_epub_raw(path: Path) -> _EpubData:
     except (OSError, zipfile.BadZipFile) as exc:
         raise Kf8Error(f"读不了这个 EPUB（{exc.__class__.__name__}）：{path}") from exc
     with zf:
-        names = set(zf.namelist())
+        budget = _ZipBudget(zf, path)
+        names = set(budget.namelist())
         if CONTAINER_XML not in names:
             raise Kf8Error(f"这个 EPUB 里没有 {CONTAINER_XML}，不是标准的 EPUB")
 
         # ---- container.xml → OPF 路径 ----
         try:
-            container = ET.fromstring(zf.read(CONTAINER_XML))
+            container = ET.fromstring(budget.read(CONTAINER_XML))
         except ET.ParseError as exc:
             raise Kf8Error(f"{CONTAINER_XML} 不是合法 XML：{exc}") from exc
         opf_path = ""
@@ -1324,7 +1330,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
 
         # ---- OPF：元数据 + spine + manifest ----
         try:
-            opf = ET.fromstring(zf.read(opf_path))
+            opf = ET.fromstring(budget.read(opf_path))
         except ET.ParseError as exc:
             raise Kf8Error(f"{opf_path} 不是合法 XML：{exc}") from exc
 
@@ -1386,7 +1392,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
             inner = _zip_path(base_dir, href)
             if inner not in names:
                 continue
-            raw = zf.read(inner)
+            raw = budget.read(inner)
             body = _body_of(raw)
             base = posixpath.dirname(inner)
             # **封面页不进正文**：Kindle 的封面由 EXTH 201 提供，正文里再来一页
@@ -1412,7 +1418,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
             if inner in names:
                 try:
                     css_files.append(
-                        _CssFile(path=inner, text=zf.read(inner).decode("utf-8", "replace"))
+                        _CssFile(path=inner, text=budget.read(inner).decode("utf-8", "replace"))
                     )
                 except OSError:
                     continue
@@ -1447,7 +1453,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
                 warnings.append(f"跳过 WOFF 字体（Kindle 不支持）：{href}")
                 continue
             try:
-                payload = zf.read(inner)
+                payload = budget.read(inner)
             except OSError:
                 warnings.append(f"字体读不出来，已跳过：{href}")
                 continue
@@ -1483,7 +1489,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
             if not looks_image:
                 continue
             try:
-                payload = zf.read(inner)
+                payload = budget.read(inner)
             except OSError:
                 warnings.append(f"图片读不出来，已跳过：{href}")
                 continue
@@ -1507,7 +1513,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
             images.insert(0, cover_image)
 
         # ---- 目录：从 toc.ncx 取（nav.xhtml 是 EPUB3 的，老阅读器不认） ----
-        toc = _read_toc(zf, names, opf_path, manifest, base_dir, doc_offsets)
+        toc = _read_toc(budget, names, opf_path, manifest, base_dir, doc_offsets)
         return _EpubData(
             title=title or path.stem,
             author=author,
@@ -1524,7 +1530,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
 
 
 def _read_toc(
-    zf: zipfile.ZipFile,
+    budget,
     names: set[str],
     opf_path: str,
     manifest: dict[str, str],
@@ -1545,7 +1551,7 @@ def _read_toc(
     if not ncx_path or ncx_path not in names:
         return []
     try:
-        root = ET.fromstring(zf.read(ncx_path))
+        root = ET.fromstring(budget.read(ncx_path))
     except (ET.ParseError, KeyError):
         return []
 
@@ -1791,6 +1797,113 @@ def _strip_dead_urls(css: str) -> str:
     return re.sub(r"(?i)\b[\w-]+\s*:\s*;", "", out)
 
 
+def _esc_attr(text: str) -> str:
+    return _esc(text).replace('"', "&quot;").replace("'", "&#39;")
+
+
+def _safe_language(text: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9-]+", "", text or "")[:64]
+    return cleaned or "zh-CN"
+
+
+def _safe_css(text: str) -> str:
+    """只做确定性净化：截断 style 闭合、去掉可执行 CSS 表达式与外部导入。"""
+    out = re.sub(r"(?is)<\s*(script|iframe|object|embed)\b[^>]*>.*?</\s*\1\s*>", "", text or "")
+    out = re.sub(r"(?is)</\s*style", r"<\\/style", out)
+    out = re.sub(r"(?is)@import\s+(?:url\s*\([^)]*\)|['\"][^'\"]*['\"])\s*;?", "", out)
+    out = re.sub(r"(?is)\bexpression\s*\([^)]*\)", "", out)
+    out = re.sub(r"(?is)\b(?:javascript|vbscript)\s*:", "", out)
+    out = re.sub(r"(?is)\b(?:behavior|-moz-binding)\s*:[^;}]*;?", "", out)
+    return out
+
+
+class _SafeHtmlParser(html.parser.HTMLParser):
+    """白名单序列化正文：保留文字与安全标签，丢事件属性、脚本与主动容器。"""
+    _ALLOWED = {
+        "p", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "br", "hr",
+        "img", "image", "figure", "figcaption", "blockquote", "pre", "code",
+        "em", "strong", "b", "i", "u", "s", "sub", "sup", "a", "ul", "ol", "li",
+        "table", "thead", "tbody", "tfoot", "tr", "td", "th", "svg", "path", "rect",
+        "circle", "line", "polyline", "polygon", "g", "defs", "use",
+    }
+    _DROP_CONTENT = {
+        "script", "style", "iframe", "object", "embed", "form", "input", "button",
+        "textarea", "select", "option", "video", "audio", "source", "track", "canvas",
+        "link", "meta", "base",
+    }
+    _VOID = {"br", "hr", "img", "image", "input", "meta", "link", "source", "track"}
+    _ATTRS = {
+        "id", "aid", "class", "href", "src", "data-src", "xlink:href", "alt", "title",
+        "width", "height", "style", "colspan", "rowspan", "type", "viewbox", "x", "y",
+        "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "points", "d", "fill",
+        "stroke", "stroke-width", "transform", "preserveaspectratio",
+    }
+    _URL_ATTRS = {"href", "src", "data-src", "xlink:href"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self._drop: list[str] = []
+
+    def _attrs(self, attrs) -> str:
+        rendered = []
+        for name, value in attrs:
+            name = (name or "").lower()
+            value = "" if value is None else str(value)
+            if name not in self._ATTRS or name.startswith("on"):
+                continue
+            if name == "style":
+                value = _safe_css(value)
+                if not value.strip():
+                    continue
+            if name in self._URL_ATTRS:
+                folded = value.strip().lower()
+                if folded.startswith(("javascript:", "vbscript:", "data:text/html")):
+                    continue
+            rendered.append(f' {name}="{_esc_attr(value)}"')
+        return "".join(rendered)
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if self._drop:
+            if tag == self._drop[-1]:
+                self._drop.append(tag)
+            return
+        if tag in self._DROP_CONTENT:
+            self._drop.append(tag)
+            return
+        if tag not in self._ALLOWED:
+            return
+        self.out.append(f"<{tag}{self._attrs(attrs)}>")
+
+    def handle_startendtag(self, tag, attrs):
+        tag = tag.lower()
+        if self._drop or tag in self._DROP_CONTENT:
+            return
+        if tag in self._ALLOWED:
+            self.out.append(f"<{tag}{self._attrs(attrs)}/>")
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if self._drop:
+            if tag == self._drop[-1]:
+                self._drop.pop()
+            return
+        if tag in self._ALLOWED and tag not in self._VOID:
+            self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if not self._drop and data:
+            self.out.append(_esc(data))
+
+
+def _sanitize_html(text: str) -> str:
+    parser = _SafeHtmlParser()
+    parser.feed(text or "")
+    parser.close()
+    return "".join(parser.out)
+
+
 def _flatten_html(title: str, language: str, css_parts: list[str], docs: list[str]) -> str:
     """把多份 XHTML 正文拼成**一份** HTML 串流。
 
@@ -1804,10 +1917,10 @@ def _flatten_html(title: str, language: str, css_parts: list[str], docs: list[st
     返回 `(合并后的字符串, 每份文档在字符串里的起始下标)`。第二个值是 NCX 定位
     章节位置用的（调用方会再换算成 UTF-8 字节偏移）。
     """
-    style = "\n".join(css_parts)
+    style = _safe_css("\n".join(css_parts))
     head = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{language}">\n'
+        f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{_esc_attr(language)}">\n'
         "<head><title>"
         + _esc(title)
         + "</title>"
@@ -1826,7 +1939,7 @@ def _flatten_html(title: str, language: str, css_parts: list[str], docs: list[st
             end = text.find("?>", decl)
             if end >= 0:
                 text = text[end + 2:]
-        piece = text.strip() + "\n"
+        piece = _sanitize_html(text).strip() + "\n"
         starts.append(cursor)
         parts.append(piece)
         cursor += len(piece)
@@ -1878,10 +1991,10 @@ def _kf8_stream(
 
     # 样式表里的字体 url() 要先换成 kindle:embed，否则 Kindle 找不到字体。
     # 编号要跳过排在前面的图片记录（len(image_map)），见 `_rewrite_font_urls`。
-    style = "\n".join(
+    style = _safe_css("\n".join(
         _rewrite_font_urls(css.text, css.path, data.fonts, font_base)
         for css in data.css
-    )
+    ))
     style_bytes = style.encode("utf-8")
     # CSS 走**独立 flow**（flow 1），骨架里只放一条 `kindle:flow:0001` 链接。
     # 为什么不内联：每份骨架都抄一遍样式表的话，13 章就多出 159 KB；而且
@@ -1899,6 +2012,7 @@ def _kf8_stream(
         # 正文/封底页里的 <img> 换成 kindle:embed；封面页已在 _read_epub 里
         # 剔除，不会走到这里。
         base = data.doc_bases[index - 1] if index - 1 < len(data.doc_bases) else ""
+        body = _sanitize_html(body)
         body = _rewrite_image_srcs(body, base, image_map)
         # **每个骨架的 aid 必须唯一**：分块表的 CNCX 用它定位「这一块插哪」。
         # 第一版所有骨架都写 `<body aid="0000">`、分块表全指向同一个 aid，
@@ -1913,7 +2027,7 @@ def _kf8_stream(
                 break
         prefix = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
-            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{data.language}">'
+            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{_esc_attr(data.language)}">'
             # `aid` 是 Kindle 的「分块插到这里」锚点：分块索引的 CNCX 写
             # `P-//*[@aid='XXXX']`，阅读器据此把正文塞进 body。
             f"<head><title>{_esc(title)}</title>{style_link}</head><body aid=\"{body_aid}\">"
@@ -1988,13 +2102,15 @@ def build(
     dst = Path(out_path)
     if not src.is_file():
         raise Kf8Error(f"输入 EPUB 不存在：{src}")
-    if dst.exists() and _same_file(dst, src):
-        raise Kf8Error(f"输出路径与输入文件相同，拒绝写入：{dst}")
+    try:
+        ensure_safe_target(dst, (src,))
+    except WriteConflict as exc:
+        raise Kf8Error(str(exc)) from exc
 
     data = _read_epub(src)
     use_title = (title or data.title or src.stem).strip() or src.stem
     use_author = (author or data.author or "").strip()
-    use_lang = (data.language or "zh-CN").strip() or "zh-CN"
+    use_lang = _safe_language(data.language or "zh-CN")
     moment = _palm_timestamp(stamp)
     unique_id = _unique_id(use_title)
 
@@ -2167,20 +2283,10 @@ def build(
     if len(blob) != first_offset + sum(len(r) for r in records):
         raise Kf8Error("总装长度与偏移表对不上（内部错误）")
 
-    # 先写同目录临时名、再原子改名：直接写正式目标的话，磁盘满或进程被掐
-    # 会在用户的书目录里留下半截 AZW3 —— 下次打开是一本坏书，而报错说的是
-    # 「写不出」，像是根本没写过。临时名带 `.part`，不与任何真实书重名。
-    part = dst.with_name(dst.name + ".part")
+    # 统一安全写盘：随机临时名、提交前重验、原子替换；固定 .part 不再是入口。
     try:
-        if dst.parent and not dst.parent.is_dir():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-        part.write_bytes(bytes(blob))
-        os.replace(part, dst)
-    except OSError as exc:
-        try:
-            part.unlink(missing_ok=True)
-        except OSError:
-            pass
+        atomic_write(dst, bytes(blob), inputs=(src,))
+    except (OSError, WriteConflict) as exc:
         raise Kf8Error(f"写不出 AZW3：{exc}") from exc
 
     return Kf8Result(
@@ -2393,7 +2499,22 @@ def parse_header(data: bytes) -> dict:
     为什么放在产品模块里而不是测试里：真机排查时要用它回答「这个文件到底
     写了什么」，放测试里就得复制一份，两处迟早漂。它也顺带成了
     「写入侧的字段对不对」的第一道镜子。
+
+    **截断文件一律 `Kf8Error`**（B09）：`struct.unpack_from` 会抛 `struct.error`，
+    那是库内部错误，不该穿透到界面。所有解析都在 `_parse_header_body` 里，
+    这里统一收口。
     """
+    try:
+        return _parse_header_body(data)
+    except Kf8Error:
+        raise
+    except (struct.error, IndexError) as exc:
+        raise Kf8Error(
+            f"文件结构被截断或不完整（{len(data)} 字节）：{exc}"
+        ) from exc
+
+
+def _parse_header_body(data: bytes) -> dict:
     if len(data) < PALMDB_HEADER_LEN:
         raise Kf8Error("文件太短，连 PalmDB 头都不够")
 
@@ -2405,6 +2526,12 @@ def parse_header(data: bytes) -> dict:
 
     name = data[0:32]
     num_records = u16(76)
+    table_end = PALMDB_HEADER_LEN + RECORD_ENTRY_LEN * num_records + RECORD_TABLE_PAD
+    if table_end > len(data):
+        raise Kf8Error(
+            f"记录表被截断：声明 {num_records} 条、需要 {table_end} 字节，"
+            f"文件只有 {len(data)} 字节"
+        )
     recs: list[dict] = []
     for i in range(num_records):
         base = PALMDB_HEADER_LEN + i * RECORD_ENTRY_LEN

@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html.parser
 import posixpath
 import re
@@ -36,7 +37,7 @@ from urllib.parse import unquote
 from .clean import _is_separator_line
 from .encoding import decode_markup
 from .model import Book, Chapter, Paragraph, parse_heading
-from .writes import same_file
+from .writes import atomic_write, ensure_safe_directory, same_file
 
 # 图片扩展名与 media-type。与 epub.py 的 _IMAGE_TYPES 保持一致（那边是打包侧）。
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".gif")
@@ -284,7 +285,13 @@ def _make_resolver(names: list[str]):
 
 
 def _find_opf(zf: zipfile.ZipFile, names: list[str], warnings: list[str]) -> str:
-    """找 OPF：先信 container.xml，其次在包里扫 *.opf。"""
+    """找 OPF：先信 container.xml，其次在包里扫 *.opf。
+
+    **必须返回包里真实存在的条目名**（B09）：container 的 `full-path` 可能是
+    百分号编码（`%E5%86%85%E5%AE%B9.opf`），而 zip 条目叫 `内容.opf`。
+    校验时 unquote 了、返回时却交编码串给 `zf.read()`，会漏出 KeyError。
+    """
+    lookup = {unquote(n): n for n in names}
     if "META-INF/container.xml" in names:
         try:
             root = ET.fromstring(zf.read("META-INF/container.xml"))
@@ -294,10 +301,13 @@ def _find_opf(zf: zipfile.ZipFile, names: list[str], warnings: list[str]) -> str
             for el in root.iter():
                 if el.tag.split("}")[-1] == "rootfile":
                     path = el.get("full-path")
-                    if path and unquote(path) in {unquote(n) for n in names}:
-                        return path
                     if path:
-                        warnings.append(f"container.xml 指向的 {path} 在包里不存在，改为扫描 *.opf")
+                        hit = lookup.get(unquote(path))
+                        if hit:
+                            return hit
+                        warnings.append(
+                            f"container.xml 指向的 {path} 在包里不存在，改为扫描 *.opf"
+                        )
     cands = [n for n in names if n.lower().endswith(".opf")]
     if not cands:
         raise EpubReadError("这个包里没有 OPF（content.opf）：不是一本完整的 EPUB")
@@ -652,7 +662,7 @@ _SKIP_TAGS = {"script", "style", "head", "title", "meta", "link", "nav"}
 # 块级标签：每个块是"一个段落候选"。真实 EPUB 里 div/p 混用极其常见。
 _BLOCK_TAGS = {
     "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote",
-    "pre", "td", "dd", "dt", "figcaption", "aside", "section", "article",
+    "pre", "td", "dd", "dt", "figure", "figcaption", "aside", "section", "article",
     "header", "footer", "center", "address", "caption", "th",
 }
 
@@ -759,16 +769,24 @@ def _is_note_box(attrs: dict) -> bool:
 
 # 为什么：见 docs/notes/spine-tail-page-pollutes-reflow.md
 def _is_generated_page(items: list[list]) -> bool:
-    """这一页是本工具自己加的、不该进正文的页吗？
+    """只有整页没有正文时才允许按生成页标记跳过。
 
-    两种：文字版信息页（见 _GENERATED_PAGE_MARK，靠可见文字认）与封底页
-    （见 _BACK_COVER_MARK，靠页面里的注释标记认 —— 它没有文字可认）。
+    封底标记必须整页无文字；旧信息页允许书名/作者与固定元数据行，但任何额外
+    正文都否决跳过。注释只是线索，不是吞掉同页正文的授权。
     """
-    return any(
-        (item[0] == "text" and _GENERATED_PAGE_MARK in item[1])
-        or (item[0] == "marker" and item[1] == _BACK_COVER_MARK)
-        for item in items
-    )
+    texts = [item[1].strip() for item in items if item[0] == "text" and item[1].strip()]
+    if any(item[0] == "marker" and item[1] == _BACK_COVER_MARK for item in items):
+        return not texts
+    if not any(_GENERATED_PAGE_MARK in text for text in texts):
+        return False
+    prefixes = ("来源文件：", "章节数：", "段落数：", "生成时间：")
+    for index, text in enumerate(texts):
+        if _GENERATED_PAGE_MARK in text or text.startswith(prefixes):
+            continue
+        if index < 2 and len(text) <= 60:  # 旧信息页的书名与作者
+            continue
+        return False
+    return True
 
 
 def _has_back_marker(items: list[list]) -> bool:
@@ -800,7 +818,8 @@ class _DocParser(html.parser.HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.items: list[list] = []
-        # 每帧：[tag, attrs, 文本缓冲, 有子块, 有图, 行内引用, 是注释容器]
+        # 每帧：[tag, attrs, 直接文本缓冲, 有子块, 有图, 行内引用, 是注释容器, 有序事件]
+        # 事件只有 raw（本帧直接文字）与 item（子块/图片）两种，收帧时按 DOM 顺序展开。
         self._frames: list[list] = []
         # 待认领的锚点：块元素上的 id 往往在容器上（<aside id="note1">），
         # 文字却在子元素里 —— 所以不能把 id 记在帧上，要挂到"下一段落地的
@@ -818,20 +837,41 @@ class _DocParser(html.parser.HTMLParser):
     # -- 内部工具 --
 
     def _flush_body(self) -> None:
+        if self._frames and self._frames[-1][2]:
+            frame = self._frames[-1]
+            text = _clean_text("".join(frame[2]))
+            refs = frame[5]
+            frame[2] = []
+            frame[5] = []
+            if text:
+                frame[7].append(["raw", text, refs])
+            return
         if not self._body_buf:
             return
         text = _clean_text("".join(self._body_buf))
         refs = self._body_refs
         self._body_buf = []
         self._body_refs = []
-        if text:
-            if self._pending_anchor:
-                self.items.append(["anchor", self._pending_anchor])
-                self._pending_anchor = ""
-            item = ["text", text, "body"]
-            if refs:
-                item.append(refs)
-            self.items.append(item)
+        if not text:
+            return
+        if self._pending_anchor:
+            self.items.append(["anchor", self._pending_anchor])
+            self._pending_anchor = ""
+        item = ["text", text, "body"]
+        if refs:
+            item.append(refs)
+        self.items.append(item)
+        self.text_since_image = True
+
+    def _emit_item(self, item: list) -> None:
+        if self._frames:
+            self._frames[-1][7].append(["item", item])
+            return
+        self.items.append(item)
+        if item[0] == "image":
+            self.last_image_idx = len(self.items) - 1
+            self.text_since_image = False
+        elif item[0] == "text":
             self.text_since_image = True
 
     def _append(self, data: str) -> None:
@@ -860,50 +900,89 @@ class _DocParser(html.parser.HTMLParser):
             return
         if self._frames:
             self._frames[-1][4] = True
-        self.items.append(["image", src, ""])
-        self.last_image_idx = len(self.items) - 1
-        self.text_since_image = False
+        self._emit_item(["image", src, ""])
 
     def _close_frame(self, frame: list) -> None:
-        tag, attrs, buf, had_child, had_image, refs, note_box = frame
-        text = _clean_text("".join(buf))
+        tag, attrs, buf, had_child, had_image, refs, note_box, events = frame
         cls = (attrs.get("class") or "").lower()
-        # 图说：紧跟在图片后面、中间没夹正文的 caption 类块，挂到上一张图上。
-        if tag == "figcaption" or any(word in cls for word in _CAPTION_WORDS):
-            if text and self.last_image_idx is not None and not self.text_since_image:
-                item = self.items[self.last_image_idx]
-                if item[0] == "image" and not item[2]:
-                    item[2] = text
-                    return
-        if not text:
-            # 空块：只把"真正的空段落"记成空行（场景分隔），嵌套容器的空壳不记。
-            if tag in ("p", "div") and not had_child and not had_image:
-                self.items.append(["text", "", "blank"])
-            return
-        # 段落自己的 id 要排在文本块之前：目录片段靠 ["anchor", id] 定位切分点，
-        # 排在后面会让章节从"下一段"才开始，章首那一段掉进上一章。
-        if self._pending_anchor:
-            self.items.append(["anchor", self._pending_anchor])
-            self._pending_anchor = ""
-        kind = self._kind_of(tag, attrs, text)
-        # 注释的"语义"常写在容器上、文字在子元素里：
-        # `<section type="rearnotes"><aside id=..><p>注文</p></aside></section>`
-        # 里面那个 <p> 自己什么标记都没有。只看本帧的属性，这类书的注释
-        # 会整批退化成正文 —— 所以只要祖先帧（含本帧）被标成注释容器，
-        # 里面的文字就是注释。
+        ordered = list(events)
+        if buf:
+            ordered.append(["raw", _clean_text("".join(buf)), refs])
+        rendered: list[list] = []
+        last_image_idx: int | None = None
+        text_since_image = False
         in_note_box = note_box or any(f[6] for f in self._frames)
-        if kind == "body" and in_note_box:
-            kind = "note"
-        if kind == "note" and (_is_foreign_note(attrs) or in_note_box):
-            # 脚注条目常以编号开头（"1 注释文字"），编号对重排没有意义。
-            # 只对"别人的"脚注做这一步：自家产物里的 note 文本是章节树原文，
-            # 动它就不是保真了（自家 note 的 class 恰好是 "note"，见 _CLASS_KINDS）。
-            text = re.sub(r"^[\[（(]?\s*\d{1,3}\s*(?:[\]）)\.、:：]\s*|\s+)", "", text) or text
-        item = ["text", text, kind]
-        if refs:
-            item.append(refs)
-        self.items.append(item)
-        self.text_since_image = True
+
+        def append_item(item: list) -> None:
+            nonlocal last_image_idx, text_since_image
+            if self._pending_anchor and item[0] == "text":
+                rendered.append(["anchor", self._pending_anchor])
+                self._pending_anchor = ""
+            rendered.append(item)
+            if item[0] == "image":
+                last_image_idx = len(rendered) - 1
+                text_since_image = False
+            elif item[0] == "text":
+                text_since_image = True
+
+        for event in ordered:
+            if event[0] == "items":
+                for item in event[1]:
+                    append_item(item)
+                continue
+            if event[0] == "item":
+                append_item(event[1])
+                continue
+            if event[0] == "caption":
+                if last_image_idx is not None and not text_since_image:
+                    item = rendered[last_image_idx]
+                    if item[0] == "image" and not item[2]:
+                        item[2] = event[1]
+                        continue
+                append_item(["text", event[1], "body"])
+                continue
+            if event[0] != "raw":
+                append_item(event)
+                continue
+            text, raw_refs = event[1], event[2]
+            if tag == "figcaption" or any(word in cls for word in _CAPTION_WORDS):
+                if text and last_image_idx is not None and not text_since_image:
+                    item = rendered[last_image_idx]
+                    if item[0] == "image" and not item[2]:
+                        item[2] = text
+                        continue
+                if text and self._frames:
+                    self._frames[-1][7].append(["caption", text])
+                    continue
+                if text and self.last_image_idx is not None and not self.text_since_image:
+                    item = self.items[self.last_image_idx]
+                    if item[0] == "image" and not item[2]:
+                        item[2] = text
+                        continue
+            if not text:
+                continue
+            kind = self._kind_of(tag, attrs, text)
+            if kind == "body" and in_note_box:
+                kind = "note"
+            if kind == "note" and (_is_foreign_note(attrs) or in_note_box):
+                text = re.sub(r"^[\[（(]?\s*\d{1,3}\s*(?:[\]）)\.、:：]\s*|\s+)", "", text) or text
+            item = ["text", text, kind]
+            if raw_refs:
+                item.append(raw_refs)
+            append_item(item)
+
+        if not rendered and tag in ("p", "div") and not had_child and not had_image:
+            rendered.append(["text", "", "blank"])
+        if self._frames:
+            self._frames[-1][7].append(["items", rendered])
+        else:
+            self.items.extend(rendered)
+            for index, item in enumerate(self.items):
+                if item[0] == "image":
+                    self.last_image_idx = index
+                    self.text_since_image = False
+                elif item[0] == "text":
+                    self.text_since_image = True
 
     @staticmethod
     def _kind_of(tag: str, attrs: dict, text: str) -> str:
@@ -990,7 +1069,7 @@ class _DocParser(html.parser.HTMLParser):
             # 自家产物把场景分隔线渲成 <hr class="sep"/>。重排时要认回来，
             # 否则回环一遍分隔线就退化成普通空行（回环不动点当场破掉）。
             # 别的 <hr>（精排书里当分节线用的那种）仍按空行处理。
-            self.items.append(["text", "", "sep" if "sep" in cls else "blank"])
+            self._emit_item(["text", "", "sep" if "sep" in cls else "blank"])
             return
         if tag == "br":
             self._append(" ")
@@ -1005,7 +1084,7 @@ class _DocParser(html.parser.HTMLParser):
                 # 时丢掉 —— 注释块恰好全是这种形态。
                 self._pending_anchor = anchor_id
             self._frames.append(
-                [tag, a, [], False, False, [], _is_note_box(a)]
+                [tag, a, [], False, False, [], _is_note_box(a), []]
             )
 
     def handle_endtag(self, tag):
@@ -1073,7 +1152,7 @@ class _DocParser(html.parser.HTMLParser):
         """
         mark = (data or "").strip()
         if mark == _BACK_COVER_MARK:
-            self.items.append(["marker", mark])
+            self._emit_item(["marker", mark])
 
     def close(self) -> None:
         super().close()
@@ -1492,6 +1571,12 @@ def read_epub_with_report(path, image_dir=None) -> EpubImport:
             return _import(_ZipBudget(zf, src), src, image_dir)
         except EpubReadError:
             raise
+        except KeyError as exc:
+            # 包内条目查找失败（B09）：这是"包里没有这个文件"，不是我们的 bug。
+            raise EpubReadError(
+                f"读不下去 {src.name}：包里缺一个它自己声明过的文件（{exc}）"
+                "——文件可能没下完整，或者被别的工具改过"
+            ) from exc
         except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as exc:
             # 这些不是"文件不够规范"而是"文件已损坏/不支持"：章节条目 CRC 坏、
             # 压缩流被截断、加密 zip 需要口令、EPUB3 声明了我们不实现的压缩算法。
@@ -1621,7 +1706,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
 
     # spine 校验通过 = 确定要往下读了，这时候才建图片目录（见上面 out_dir 的注释）。
     if out_dir is not None:
-        out_dir.mkdir(parents=True, exist_ok=True)
+        ensure_safe_directory(out_dir)
 
     # --- 要整篇跳过的文档：目录页、封面页 ---
     skip_docs: set[str] = set()
@@ -1786,7 +1871,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
                     f"（{src.name} 的硬链接）：拒绝覆盖原稿。"
                     "请换一个图片目录，或先删掉那个硬链接。"
                 )
-            dest.write_bytes(data)
+            atomic_write(dest, data, inputs=(src,))
             name_map[target] = out_name
             size_cache[target] = _image_size(data)
         width, height = size_cache.get(target, (0, 0))
@@ -1826,7 +1911,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
         while (out_dir / out_name).exists():
             out_name = f"back{n}{ext}"
             n += 1
-        (out_dir / out_name).write_bytes(data)
+        atomic_write(out_dir / out_name, data, inputs=(src,))
         back_file = out_name
         back_member = target
 
@@ -1979,9 +2064,10 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
 
     # --- 封面落盘 ---
     # 封面不进正文（`_emit_image` 里显式跳过），但"重新打包时想沿用原封面"
-    # 需要一个真实文件路径。所以在给了 image_dir 时把它单独写出去，
-    # 文件名固定成 cover<ext>：它和 img001.png 那种正文插图不是一类东西，
-    # 混在同一个编号序列里会让人以为它也是正文图。
+    # 需要一个真实文件路径。名字按**输入 EPUB 的路径指纹**隔离（A27）：
+    # 固定名 `cover<ext>` 会让同一目录里的第二本书覆盖第一本的封面；而按
+    # 路径指纹命名时，同一本书重导仍是同一个名字（复用/覆盖自己），不同书
+    # 互不干扰。它和 img001.png 那种正文插图分开，不会被当成正文图。
     cover_file = ""
     if cover_name and out_dir is not None:
         try:
@@ -1994,8 +2080,8 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
             if ext is None:
                 _warn_once(warnings, "封面的格式不认识（只支持 jpg/png/gif），已跳过")
             else:
-                cover_file = f"cover{ext}"
-                (out_dir / cover_file).write_bytes(data)
+                cover_file = _cover_filename(src, ext)
+                atomic_write(out_dir / cover_file, data, inputs=(src,))
 
     report = {
         "source": str(src),
@@ -2030,6 +2116,20 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
     return EpubImport(book=book, report=report)
 
 
+def _cover_filename(src: Path, ext: str) -> str:
+    """封面的落盘名：`cover-<输入路径指纹 8 位><ext>`（A27）。
+
+    用输入 EPUB 的绝对路径（casefold）做指纹：同一本书重导得到同一个名字，
+    不同书在同一目录里互不覆盖。不用书名/标题 —— 它们会随元数据变。
+    """
+    try:
+        key = str(Path(src).resolve())
+    except (OSError, ValueError):
+        key = str(Path(src).absolute())
+    digest = hashlib.sha1(key.casefold().encode("utf-8")).hexdigest()[:8]
+    return f"cover-{digest}{ext}"
+
+
 def _resolve_ref(ref: str, base: str, resolve) -> str | None:
     """把文档里的相对引用（src/href/url()）解析成 zip 条目名。"""
     if not ref:
@@ -2046,6 +2146,7 @@ def _first_image_in_doc(zf: zipfile.ZipFile, doc: str, opf_base: str, resolve) -
         data = zf.read(doc).decode("utf-8", "replace")
     except KeyError:
         return None
+    data = re.sub(r"<!--.*?-->", "", data, flags=re.S)
     for m in re.finditer(
         r"""<(?:img|image)\b[^>]*?(?:src|xlink:href|href)\s*=\s*["']([^"']+)["']""",
         data,

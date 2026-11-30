@@ -350,6 +350,16 @@ def case_epub_azw3_refuses_hardlink_alias_of_the_source() -> None:
     assert _sha(p) == before, "原稿被 AZW3 内容覆盖了"
 
 
+def case_diagnose_redact_masks_output_path() -> None:
+    """A07：--redact 的 stdout/stderr 与报告路径都不许出现秘密书名。"""
+    src = _tmp_text("秘密书名.txt")
+    out = src.parent / "秘密书名-report.md"
+    code, so, se = _run(["diagnose", str(src), "--redact", "-o", str(out)])
+    assert code == 0, (code, so, se)
+    assert out.is_file(), out
+    assert "秘密书名" not in so and "秘密书名" not in se, (so, se)
+
+
 _CASES = [
     case_load_adjust_none,
     case_load_adjust_json_text,
@@ -367,6 +377,7 @@ _CASES = [
     case_diagnose_refuses_to_overwrite_its_input,
     case_clean_refuses_hardlink_alias_of_its_input,
     case_epub_azw3_refuses_hardlink_alias_of_the_source,
+    case_diagnose_redact_masks_output_path,
 ]
 
 

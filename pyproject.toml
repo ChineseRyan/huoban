@@ -23,6 +23,15 @@ build = ["pyinstaller"]
 
 [tool.setuptools]
 packages = ["huoban", "gui"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+gui = [
+    "ui.html",
+    "assets/*",
+    "assets/textures/*",
+    "assets/backgrounds/*",
+]
 
 [tool.setuptools.dynamic]
 # 版本只有一个来源：huoban/__init__.py 的 __version__。

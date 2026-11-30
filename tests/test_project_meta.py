@@ -6,8 +6,13 @@
 
 from __future__ import annotations
 
+import importlib.util
+import os
+import re
 import subprocess
 import sys
+import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +28,8 @@ def case_pyproject_declares_dependency_groups() -> None:
     """R5-03：仓库根要有机器可读的依赖清单，分 runtime/GUI/字体/开发/构建。
 
     runtime 是纯标准库（零依赖是项目的卖点之一）；GUI、字体、开发、构建各自
-    一组 optional-dependencies。不许写 `==` 锁版本 —— 项目不用锁文件。
+    一组 optional-dependencies。pyproject 不写 `==` 锁版本，CI 另用
+    `requirements-ci.lock` 约束可复现安装。
     """
     p = ROOT / "pyproject.toml"
     assert p.is_file(), "仓库根没有 pyproject.toml（干净机器没法按清单重建环境）"
@@ -46,6 +52,202 @@ def case_pyproject_declares_dependency_groups() -> None:
         assert isinstance(items, list) and items, f"缺 {key} 依赖组：{extra}"
         for item in items:
             assert "==" not in item, f"依赖不许锁死版本：{item}"
+
+
+def case_release_licenses_and_fonts_are_mandatory() -> None:
+    """B01/B03：发行构建必须显式收齐项目许可、第三方许可与三字体。"""
+    licenses = ROOT / "build" / "licenses"
+    for name in ("Pillow-LICENSE.txt", "fontTools-LICENSE.txt", "webview-LICENSE.txt"):
+        assert (licenses / name).is_file(), f"缺第三方许可通知：{name}"
+    spec = _read(ROOT / "build" / "gui.spec")
+    assert "LICENSE" in spec and "licenses" in spec, "spec 没纳入项目/第三方许可"
+    assert "require_release_assets" in spec, "spec 没调用发行资产硬校验"
+    module_path = ROOT / "build" / "release_assets.py"
+    assert module_path.is_file(), "没有统一发行资产清单"
+    spec_obj = importlib.util.spec_from_file_location("release_assets", module_path)
+    module = importlib.util.module_from_spec(spec_obj)
+    spec_obj.loader.exec_module(module)
+    assert module.missing_assets(ROOT) == sorted(
+        name for name in module.REQUIRED_FONTS if not (ROOT / "fonts" / name).is_file()
+    ), "源码树只应缺未入库的字库本体"
+    complete = Path(tempfile.mkdtemp(prefix="t2e-release-source-"))
+    for name in ("LICENSE",):
+        (complete / name).write_text("MIT", encoding="utf-8")
+    for name in ("Pillow-LICENSE.txt", "fontTools-LICENSE.txt", "webview-LICENSE.txt"):
+        path = complete / "build" / "licenses" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("license", encoding="utf-8")
+    for name in module.REQUIRED_FONTS:
+        path = complete / "fonts" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"font")
+    for name in module.FONT_LICENSES:
+        path = complete / "docs" / "licenses" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("license", encoding="utf-8")
+    for name in module.GUI_RESOURCES:
+        path = complete / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"gui")
+    assert module.missing_assets(complete) == [], module.missing_assets(complete)
+
+
+def case_pyproject_package_data_covers_gui() -> None:
+    """B02：wheel 必须带 ui.html、图标、纹理、背景与二维码。"""
+    text = _read(ROOT / "pyproject.toml")
+    try:
+        import tomllib
+    except ImportError:  # pragma: no cover - 3.10 由 CI 的静态回退覆盖
+        assert "[tool.setuptools.package-data]" in text, text
+        assert "ui.html" in text and "assets/" in text, text
+        return
+    data = tomllib.loads(text)
+    package_data = (
+        data.get("tool", {}).get("setuptools", {}).get("package-data", {})
+    )
+    patterns = package_data.get("gui") or []
+    assert "ui.html" in patterns, patterns
+    assert any(pattern.startswith("assets/") for pattern in patterns), patterns
+
+
+def _write_complete_dist(root: Path, *, omit: tuple[str, ...] = ()) -> None:
+    files = (
+        "_internal/LICENSE",
+        "_internal/licenses/Pillow-LICENSE.txt",
+        "_internal/licenses/fontTools-LICENSE.txt",
+        "_internal/licenses/webview-LICENSE.txt",
+        "_internal/gui/ui.html",
+        "_internal/gui/assets/huoban.ico",
+        "_internal/gui/assets/about_qr_light.png",
+        "_internal/gui/assets/about_qr_dark.png",
+        "_internal/gui/assets/textures/paper_light.png",
+        "_internal/gui/assets/backgrounds/light_01.png",
+        "_internal/fonts/NotoSerifCJKsc-Regular.otf",
+        "_internal/fonts/HanaMinB.otf",
+        "_internal/fonts/LXGWWenKai-Regular.ttf",
+        "_internal/fonts/OFL-NotoSerifCJK.txt",
+        "_internal/fonts/OFL-HanaMinB.txt",
+        "_internal/fonts/Hanazono-Font-License.txt",
+        "_internal/fonts/OFL-LXGWWenKai.txt",
+    )
+    for name in files:
+        if name in omit:
+            continue
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"test-asset")
+
+
+def _run_asset_checker(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-B", str(ROOT / "tools" / "check_package_assets.py"), *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def case_package_asset_checker_accepts_complete_dist() -> None:
+    """B01/B02/B03：完整发行树必须通过资产检查。"""
+    root = Path(tempfile.mkdtemp(prefix="t2e-assets-ok-"))
+    _write_complete_dist(root)
+    proc = _run_asset_checker("--dist", str(root))
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+
+
+def case_package_asset_checker_rejects_missing_license() -> None:
+    """B01：缺任一许可必须失败，不能只按目录存在判通过。"""
+    root = Path(tempfile.mkdtemp(prefix="t2e-assets-missing-license-"))
+    _write_complete_dist(
+        root,
+        omit=("_internal/licenses/webview-LICENSE.txt",),
+    )
+    proc = _run_asset_checker("--dist", str(root))
+    assert proc.returncode != 0, "缺 webview 许可时资产检查仍通过"
+    assert "webview-LICENSE.txt" in (proc.stdout + proc.stderr), proc.stdout + proc.stderr
+
+
+def case_package_asset_checker_rejects_wheel_without_gui() -> None:
+    """B02：wheel 缺 GUI 资源时必须被检查器拒绝。"""
+    wheel = Path(tempfile.mkdtemp(prefix="t2e-wheel-")) / "huoban-test.whl"
+    with zipfile.ZipFile(wheel, "w") as zf:
+        zf.writestr("huoban/__init__.py", "")
+    proc = _run_asset_checker("--wheel", str(wheel))
+    assert proc.returncode != 0, "缺 gui/ui.html 的 wheel 仍通过"
+    assert "gui/ui.html" in (proc.stdout + proc.stderr), proc.stdout + proc.stderr
+
+
+def _write_complete_wheel(path: Path) -> None:
+    with zipfile.ZipFile(path, "w") as zf:
+        for name in (
+            "gui/ui.html",
+            "gui/assets/huoban.ico",
+            "gui/assets/about_qr_light.png",
+            "gui/assets/about_qr_dark.png",
+            "gui/assets/textures/paper_light.png",
+            "gui/assets/backgrounds/light_01.png",
+        ):
+            zf.writestr(name, "asset")
+
+
+def case_package_asset_checker_accepts_wheel_dir() -> None:
+    """Windows pwsh 不展开通配符；目录方式必须自己找唯一 wheel。"""
+    root = Path(tempfile.mkdtemp(prefix="t2e-wheel-dir-ok-"))
+    _write_complete_wheel(root / "huoban-test.whl")
+    proc = _run_asset_checker("--wheel-dir", str(root))
+    assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
+
+    empty = Path(tempfile.mkdtemp(prefix="t2e-wheel-dir-empty-"))
+    proc = _run_asset_checker("--wheel-dir", str(empty))
+    assert proc.returncode != 0, "空目录仍通过"
+    assert "没有 wheel" in (proc.stdout + proc.stderr), proc.stdout + proc.stderr
+
+    multiple = Path(tempfile.mkdtemp(prefix="t2e-wheel-dir-multiple-"))
+    _write_complete_wheel(multiple / "one.whl")
+    _write_complete_wheel(multiple / "two.whl")
+    proc = _run_asset_checker("--wheel-dir", str(multiple))
+    assert proc.returncode != 0, "多个 wheel 仍通过"
+    assert "无法确定" in (proc.stdout + proc.stderr), proc.stdout + proc.stderr
+
+
+def case_ci_is_matrixed_locked_and_browser_tested() -> None:
+    """B06/B07：OS/Python 矩阵、锁依赖、真浏览器与 tag 发布都要在 workflow 里。"""
+    text = _read(ROOT / ".github" / "workflows" / "windows.yml")
+    assert "matrix:" in text, "没有平台/版本矩阵"
+    assert "ubuntu-latest" in text and "macos-latest" in text, "不是跨平台矩阵"
+    assert "requirements-ci.lock" in text, "CI 没按锁文件安装"
+    lock = ROOT / "requirements-ci.lock"
+    assert lock.is_file(), "没有 requirements-ci.lock"
+    locked = _read(lock)
+    for dependency in ("pywebview==6.2.1", "Pillow==11.1.0", "fonttools==4.47.0", "pyinstaller==6.3.0"):
+        assert dependency in locked, f"锁文件缺 {dependency}"
+    assert "e2e_ui.py" in text, "没有真实浏览器回归"
+    assert "tags:" in text and "v*" in text, "没有 tag 发布触发"
+    assert "upload-artifact" in text, "没有上传构建资产"
+    assert "action-gh-release" in text or "gh release upload" in text, "没自动上传 Release"
+    actions = re.findall(r"uses:\s*([^\s]+)", text)
+    assert actions, "没有 Actions 引用"
+    for ref in actions:
+        assert re.search(r"@[0-9a-f]{40}$", ref), f"Actions 没用不可变 SHA：{ref}"
+
+
+def case_version_check_can_require_a_tag() -> None:
+    """B07：发版门禁必须能拒绝非 tag 构建与版本错位 tag。"""
+    tool = ROOT / "tools" / "check_version.py"
+    env = dict(os.environ)
+    env.pop("GITHUB_REF_NAME", None)
+    env.pop("GITHUB_REF_TYPE", None)
+    proc = subprocess.run(
+        [sys.executable, "-B", str(tool), "--require-tag"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert proc.returncode != 0, "非 tag 构建通过了发版门禁"
+    assert "tag" in (proc.stdout + proc.stderr).lower(), proc.stdout + proc.stderr
 
 
 def case_ci_workflow_runs_the_project_gates() -> None:
@@ -94,6 +296,14 @@ def case_version_check_tool_agrees_with_repo() -> None:
 
 _CASES = [
     case_pyproject_declares_dependency_groups,
+    case_release_licenses_and_fonts_are_mandatory,
+    case_pyproject_package_data_covers_gui,
+    case_package_asset_checker_accepts_complete_dist,
+    case_package_asset_checker_rejects_missing_license,
+    case_package_asset_checker_rejects_wheel_without_gui,
+    case_package_asset_checker_accepts_wheel_dir,
+    case_ci_is_matrixed_locked_and_browser_tested,
+    case_version_check_can_require_a_tag,
     case_ci_workflow_runs_the_project_gates,
     case_version_check_tool_agrees_with_repo,
 ]

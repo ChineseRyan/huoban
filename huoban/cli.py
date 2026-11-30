@@ -23,7 +23,7 @@ from .model import validate
 from .render import render_txt
 from .redact import load_name_map, redact_diagnose, redact_report, scrub_line, shape
 from .report import render_markdown
-from .writes import conflicts, same_file
+from .writes import WriteConflict, atomic_write_text, conflicts, same_file
 
 # clean 子命令的产物文件名。固定名字而不是拼输入文件名：
 # 输出目录本来就是按书分的（默认 <书名>_clean/），在里面再用书名当前缀，
@@ -129,11 +129,12 @@ def _write_clean_outputs(
     if hit:
         raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{hit[0]}")
 
-    save_book(result.book, targets["book_json"])
-    targets["book_txt"].write_text(render_txt(result.book), encoding="utf-8")
-    targets["clean_report"].write_text(
+    save_book(result.book, targets["book_json"], protect=(src,))
+    atomic_write_text(targets["book_txt"], render_txt(result.book), inputs=(src,))
+    atomic_write_text(
+        targets["clean_report"],
         render_clean_markdown(report if report is not None else result.report),
-        encoding="utf-8",
+        inputs=(src,),
     )
     return targets
 
@@ -224,7 +225,7 @@ def _print_clean_summary(
         f"{r['size_bytes']} 字节，{r['lines']['total']} 行",
         file=out,
     )
-    print(f"输出  {outdir}", file=out)
+    print(f"输出  {_mask_path(outdir, bool(r.get('redacted')))}", file=out)
     print(f"      章节 {s['chapters']}，段落 {s['paragraphs']}，字数 {s['chars']}", file=out)
     lead = f.get("lead_marker_lines", 0)
     print(
@@ -256,7 +257,7 @@ def _print_clean_summary(
         # 那张表回去定位。不打印表本身。
         print("      已脱敏：样例正文/书名/路径/警告里的引文均换成形状描述。", file=out)
     for name, path in targets.items():
-        print(f"  {name}: {path}", file=out)
+        print(f"  {name}: {_mask_path(path, bool(r.get('redacted')))}", file=out)
 
 
 def _mask_path(path, masked: bool) -> str:
@@ -548,8 +549,15 @@ def main(argv: list[str] | None = None) -> int:
             if same_file(out, target):
                 print(f"输出路径与输入文件相同，拒绝写入：{out}")
                 return 2
-            out.write_text(text, encoding="utf-8")
-            print(f"已写入 {args.out}")
+            try:
+                atomic_write_text(out, text, inputs=(target,))
+            except WriteConflict:
+                print(f"输出路径与输入文件相同，拒绝写入：{_mask_path(out, args.redact)}")
+                return 2
+            except OSError as exc:
+                print(f"写不出报告：{exc.strerror or exc.__class__.__name__}（目标：{_mask_path(out, args.redact)}）")
+                return 2
+            print(f"已写入 {_mask_path(out, args.redact)}")
         else:
             print(text)
         return 0
@@ -560,7 +568,12 @@ def main(argv: list[str] | None = None) -> int:
             if not src.is_file():
                 print(f"找不到文件：{src}")
                 return 2
-            book = load_book(src)
+            try:
+                book = load_book(src)
+            except ValueError as exc:
+                # A21：章节树里的坏值（章号 1e999 之类）要给人话，不许 traceback。
+                print(f"章节树读不出来：{_mask_error(exc, (src.name,), args.redact)}")
+                return 2
             if adjust:
                 # 说清楚，别让人以为"保护了但没生效"是 bug。
                 print("提示：--adjust 只在清洗那一步生效；--book-json 跳过了清洗，本次忽略。")
@@ -776,7 +789,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         book = result.book
         report = result.report
-        save_book(book, book_json)
+        save_book(book, book_json, protect=(target,))
         problems = validate(book)
         if args.json:
             _print_reflow_summary(report, book_json, img_dir, problems,

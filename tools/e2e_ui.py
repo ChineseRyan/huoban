@@ -1,8 +1,9 @@
 """端到端界面验收：真 Chrome + 真 js_api（HTTP 桥）驱动 gui/ui.html。
 
 用法：
-    python tools/e2e_ui.py                 # 跑全部场景
-    python tools/e2e_ui.py --only tick     # 只跑某一项（tick / outdir / chev）
+    python tools/e2e_ui.py --sample /path/to/sample.txt --chrome /path/to/chrome
+    python tools/e2e_ui.py --only tick
+    # 也可用环境变量：HUOBAN_E2E_SAMPLE、CHROME
 
 为什么不用静态断言：本批要验的是「偏好页改完 → ④ 页立刻跟」「④ 页留空 → 听偏好」
 这类跨模块联动。静态 grep 只能证明代码里写了某个调用，证明不了点一下真的变。
@@ -38,12 +39,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-CHROME_DEFAULT = r"D:\software\CentBrowser\Application\chrome.exe"
-
-# 真实样本（只读）：用高尔基那本小书跑界面流程，导入快。
-SAMPLE_SRC = Path(r"D:\新建文件夹 (2)\用户提供的书\高尔基-童年.txt")
-
-# 偏好页「输出到」长路径样本：85 字级以上，深浅两版都要量。
 LONG_PATH = (
     r"D:\我的文档\书稿备份\2026年长篇合集\网文精校\第一批\已通过三审的稿子"
     r"\最终定稿版\上传用\按书名分好\活板成品输出目录"
@@ -55,15 +50,28 @@ LONG_PATH = (
 # ---------------------------------------------------------------------------
 
 
-def find_chrome() -> str:
-    env = os.environ.get("CHROME")
-    if env and Path(env).is_file():
-        return env
-    if Path(CHROME_DEFAULT).is_file():
-        return CHROME_DEFAULT
-    raise SystemExit(
-        "找不到浏览器：请设 CHROME=D:\\software\\CentBrowser\\Application\\chrome.exe"
-    )
+def find_chrome(explicit: str | os.PathLike | None = None) -> str:
+    """浏览器只认显式参数或 CHROME，不再夹带某台开发机的安装路径。"""
+    raw = explicit or os.environ.get("CHROME")
+    if not raw:
+        raise SystemExit("找不到浏览器：请用 --chrome 指定，或设置 CHROME 环境变量")
+    path = Path(raw).expanduser()
+    if not path.is_file():
+        raise SystemExit(f"浏览器文件不存在：{path}（请用 --chrome 或 CHROME 指定）")
+    return str(path)
+
+
+def find_sample(explicit: str | os.PathLike | None = None) -> Path:
+    """样本只认显式参数或 HUOBAN_E2E_SAMPLE，避免公开脚本泄露真实书名。"""
+    raw = explicit or os.environ.get("HUOBAN_E2E_SAMPLE")
+    if not raw:
+        raise SystemExit(
+            "找不到样本：请用 --sample 指定，或设置 HUOBAN_E2E_SAMPLE 环境变量"
+        )
+    path = Path(raw).expanduser()
+    if not path.is_file():
+        raise SystemExit(f"样本文件不存在：{path}（请用 --sample 或 HUOBAN_E2E_SAMPLE 指定）")
+    return path
 
 
 # ---------------------------------------------------------------------------
@@ -891,14 +899,21 @@ SCENARIOS["outdiralign"] = SCENARIO_OUTDIRALIGN
 # ---------------------------------------------------------------------------
 
 
-def run_scenario(name: str, timeout: float = 600.0) -> dict:
-    chrome = find_chrome()
+def run_scenario(
+    name: str,
+    timeout: float = 600.0,
+    *,
+    sample_src: str | os.PathLike | None = None,
+    chrome: str | os.PathLike | None = None,
+) -> dict:
+    chrome = find_chrome(chrome)
+    sample_src = find_sample(sample_src)
     tmp = Path(tempfile.mkdtemp(prefix=f"huoban-e2e-{name}-"))
     # 注意：样本复制到临时目录 —— 真实样本目录只读，产物不能落在它旁边。
     sample_dir = tmp / "samples"
     sample_dir.mkdir(parents=True, exist_ok=True)
-    sample = sample_dir / SAMPLE_SRC.name
-    shutil.copyfile(SAMPLE_SRC, sample)
+    sample = sample_dir / sample_src.name
+    shutil.copyfile(sample_src, sample)
 
     prefdir = tmp / "out-pref"
     bookdir = tmp / "out-book"
@@ -1566,8 +1581,16 @@ def print_report(name: str, res: dict, checks: list[dict]) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="活板端到端界面验收")
-    ap.add_argument("--only", default="", help="只跑某一项：tick / outdir / chev")
+    ap.add_argument("--only", default="", help="只跑一个场景")
     ap.add_argument("--timeout", type=float, default=600.0)
+    ap.add_argument(
+        "--sample", default="",
+        help="TXT 样本路径（也可设 HUOBAN_E2E_SAMPLE）",
+    )
+    ap.add_argument(
+        "--chrome", default="",
+        help="Chrome/CentBrowser 可执行文件路径（也可设 CHROME）",
+    )
     ns = ap.parse_args()
 
     names = [ns.only] if ns.only else [
@@ -1589,7 +1612,12 @@ def main() -> int:
     for name in names:
         if name not in SCENARIOS:
             raise SystemExit(f"没有这个场景：{name}")
-        res = run_scenario(name, timeout=ns.timeout)
+        res = run_scenario(
+            name,
+            timeout=ns.timeout,
+            sample_src=ns.sample or None,
+            chrome=ns.chrome or None,
+        )
         checks = judges[name](res)
         if not print_report(name, res, checks):
             bad += 1

@@ -3816,6 +3816,15 @@ def _guess_metadata(paragraphs: list[Paragraph]) -> tuple[str, str]:
 # 「日期」「字数」，真正的章标题跟在后面几行 —— 前一条标题下的段数不超过这个数，
 # 且与后一章同名时，判为同一个标题写了两遍（见 _build_book 的空壳合并）。
 _STUB_MAX_PARAGRAPHS = 6
+_STUB_META = re.compile(
+    r"^(?:作者|日期|时间|字数|总字数|更新|状态)\s*[:：].+$|^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}$"
+)
+
+
+def _is_metadata_stub(paragraphs: list[Paragraph]) -> bool:
+    """前章必须整段都是元数据，才允许把它当“重复标题 + 章首元数据”合并。"""
+    texts = [p.text.strip() for p in paragraphs if p.text.strip() and p.kind != "sep"]
+    return bool(texts) and len(texts) <= _STUB_MAX_PARAGRAPHS and all(_STUB_META.match(t) for t in texts)
 
 
 # 圈码注释（用户样本《高尔基-童年》的当页批注形态）。
@@ -4227,12 +4236,11 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
                         # 只把 start_line 让给后一个 —— 空壳自己不需要位置。
                         prev.start_line = min(prev.start_line, it.no)
                         continue
-                    if len(prev.paragraphs) <= _STUB_MAX_PARAGRAPHS:
+                    if _is_metadata_stub(prev.paragraphs):
                         # 章首元数据块：《书J》每一章前面都重复一遍
                         # 「【书J】第二章」+ 作者/日期/字数，紧接着才是真正的
-                        # 「第二章」。前一条标题下面只有这几行，后一条才是正文起点。
-                        # 并成一章（元数据行留在章首），否则目录里每章都多一个
-                        # 5 段落的同名空壳。判据同上：toc_key 归一后同名。
+                        # 「第二章」。前一条标题下面必须整段都是元数据；正常短章
+                        # 哪怕只有一段，也不能仅凭段数少而被合并（A10a）。
                         assert it.heading is not None
                         ch = model.Chapter(
                             title=title,

@@ -23,17 +23,19 @@ from .encoding import decode, detect
 TERMINAL = "。！？…—\u201c\u201d\u2018\u2019'\"＂）)】]』」》〉｝}"
 
 # 顺序有意义：先具体后宽松
+_HEADING_BOUNDARY = r"(?!\s*[，,。；;！？!?])"
+
 CHAPTER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("第N卷部类", re.compile(r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇]")),
+    ("第N卷部类", re.compile(r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇]" + _HEADING_BOUNDARY)),
     # 「话」也是章级量词（《书N》全书 31 章都写「第一话·海底偶遇」）。
     # 不收它，这本书 0 章、2500 段全掉进 front_matter。
-    ("第N章类", re.compile(r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[章回节幕话話]")),
+    ("第N章类", re.compile(r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[章回节幕话話]" + _HEADING_BOUNDARY)),
     # 「1、掳君（1）」式的阿拉伯数字 + 顿号分节（《书M》全书 66 节）。
     # 单行判据挡不住正文里的编号清单，必须在 clean.py 里过书级闸门
     # （_numbered_section_is_structure）—— 「1、2、3、」挤成一块的资料清单
     # 与真分节的唯一区别是"节与节之间隔得开不开"。
     ("数字顿号分节", re.compile(r"^\s*(?:[0-9０-９]{1,4}|[一二三四五六七八九十百]{1,4})\s*[、.．]\s*\S")),
-    ("Chapter N", re.compile(r"^\s*[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s*[0-9]{1,4}")),
+    ("Chapter N", re.compile(r"^\s*[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s*[0-9]{1,4}" + _HEADING_BOUNDARY)),
     # 「星号 Chapter」：`　　☆、CH.1`（用户样本《超级玩家》全书 216 章都是这个形态）。
     # 行首先一颗星（☆ U+2606 / ★ U+2605，样本里实测是前者：216 处，U+2B50 的
     # emoji ⭐ 一处都没有 —— 开发者看到的 emoji 是显示层替换），再接顿号或点号，
@@ -73,7 +75,6 @@ _URL = re.compile(
     r"(?:https?://)?(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z]{2,6})(?:/[^\s，。！？、；）】]*)?",
     re.IGNORECASE,
 )
-_ZERO_WIDTH = "\u200b\u200c\u200d\u2060\ufeff"
 
 # 全角 ASCII（！ 到 ～）→ 半角。**长度一一对应**，所以折叠后的下标在原文上
 # 依然有效 —— find_ad_signal 返回的切点可以直接拿去切原始行。
@@ -101,7 +102,8 @@ _DIGIT_MAP = str.maketrans("０１２３４５６７８９", "0123456789")
 def squeeze(line: str) -> str:
     """去掉所有空白与零宽字符，用于比较两行是不是"同一行"。"""
     out = _WS.sub("", line)
-    for z in _ZERO_WIDTH:
+    from .normalize import ZERO_WIDTH_CHARS
+    for z in ZERO_WIDTH_CHARS:
         out = out.replace(z, "")
     return out
 
@@ -180,7 +182,8 @@ def match_chapter(line: str) -> str | None:
     return None
 
 
-_NUM_TITLE = re.compile(r"^\s*第\s*([0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10})\s*[章回节]")
+_NUM_TITLE = re.compile(r"^\s*第\s*([0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10})\s*[章回节]" + _HEADING_BOUNDARY)
+_EN_NUM_TITLE = re.compile(r"^\s*[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s*([0-9]{1,4})" + _HEADING_BOUNDARY)
 
 # 「星号 Chapter」（`　　☆、CH.1`）的序号，给 _numbering 用。
 # 与 CHAPTER_PATTERNS 里那条是同一个形态的两半：那边判"是不是章行"，
@@ -189,35 +192,64 @@ _STAR_NUM_TITLE = re.compile(r"^[\s\u3000]*[☆★]\s*[、.．]\s*[Cc][Hh][0-9]{
 
 
 def _numbering(lines: list[str]) -> dict:
-    """章节序号是否连续递增 —— 判断"章节结构是否可信"的最强信号。"""
+    """按卷分组统计章节序号；中文、英文 Chapter N 与星号章都计入。"""
+    groups: list[dict] = []
+    current_name = "全书（无卷）"
     nums: list[int] = []
-    bad: list[int] = []
-    for i, line in enumerate(lines):
+    bad = 0
+
+    def push() -> None:
+        nonlocal nums, bad
+        if not nums and not bad:
+            return
+        increases = sum(1 for a, b in zip(nums, nums[1:]) if b > a)
+        groups.append({
+            "name": current_name,
+            "numeric_titles": len(nums),
+            "monotonic": None if len(nums) < 3 else increases >= len(nums) - 1 - max(1, len(nums) // 10),
+            "increasing_pairs": increases,
+            "pairs": max(0, len(nums) - 1),
+            "duplicate_numbers": len(nums) - len(set(nums)),
+            "range": [min(nums), max(nums)] if nums else [],
+            "unparsed": bad,
+        })
+        nums, bad = [], 0
+
+    for line in lines:
         core = strip_frame(line)
+        if re.match(r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10}\s*[卷部集篇]" + _HEADING_BOUNDARY, core):
+            push()
+            current_name = core.strip()
+            continue
         m = _NUM_TITLE.match(core)
-        if not m:
-            # 星号 Chapter 家族不走中文数字，单独认一条；不认它的话
-            # 体检会说"0 条带序号的标题"，与清洗切出的 216 章对不上。
-            m_star = _STAR_NUM_TITLE.match(core)
-            if m_star:
-                nums.append(int(m_star.group(1)))
+        if m:
+            value = cn_to_int(m.group(1))
+            if value is None:
+                bad += 1
+            else:
+                nums.append(value)
             continue
-        v = cn_to_int(m.group(1))
-        if v is None:
-            bad.append(i + 1)
+        m_en = _EN_NUM_TITLE.match(core)
+        if m_en:
+            nums.append(int(m_en.group(1)))
             continue
-        nums.append(v)
-    if len(nums) < 3:
-        return {"numeric_titles": len(nums), "monotonic": None, "unparsed": len(bad)}
-    increases = sum(1 for a, b in zip(nums, nums[1:]) if b > a)
+        m_star = _STAR_NUM_TITLE.match(core)
+        if m_star:
+            nums.append(int(m_star.group(1)))
+    push()
+    # 这里只汇总计数与组内连续性；range 用各组实际范围，避免把跨卷重号当重复。
+    total = sum(g["numeric_titles"] for g in groups)
+    monotonic = None if total < 3 else all(g["monotonic"] is True for g in groups if g["numeric_titles"] >= 3)
+    ranges = [g["range"] for g in groups if g["range"]]
     return {
-        "numeric_titles": len(nums),
-        "monotonic": increases >= len(nums) - 1 - max(1, len(nums) // 10),
-        "increasing_pairs": increases,
-        "pairs": len(nums) - 1,
-        "duplicate_numbers": len(nums) - len(set(nums)),
-        "range": [min(nums), max(nums)],
-        "unparsed": len(bad),
+        "numeric_titles": total,
+        "monotonic": monotonic,
+        "increasing_pairs": sum(g["increasing_pairs"] for g in groups),
+        "pairs": sum(g["pairs"] for g in groups),
+        "duplicate_numbers": sum(g["duplicate_numbers"] for g in groups),
+        "range": [min(r[0] for r in ranges), max(r[1] for r in ranges)] if ranges else [],
+        "unparsed": sum(g["unparsed"] for g in groups),
+        "groups": groups,
     }
 
 
@@ -591,6 +623,19 @@ def _judge_whole_line(
     # ④ 摘完只剩标点：这一行除了广告词没有别的内容。
     if residual_real == 0:
         return True
+    # ④补：单个「微信」+ 完整句末标点 + 两个以上实字，且没有广告祈使词，
+    # 按“主语 + 叙述谓语”的句法骨架保护。“微信到账。”与“微信 明天见。”
+    # 因此保留；带“求收藏/谢谢支持”等的真广告仍走后续删除分支。
+    if (
+        body_hits == ["微信"]
+        and stripped.endswith(tuple(_SENTENCE_END))
+        and residual_real >= 2
+        and not any(word in stripped for word in (
+            "求", "收藏", "推荐", "月票", "谢谢", "支持", "访问", "下载",
+            "阅读", "关注", "扫码", "加入", "领取", "回复", "搜索", "点击",
+        ))
+    ):
+        return False
     # ⑤ 带链接 + 至少一个真的广告词 + 残留不成句。要求 body_hits 非空是关键：
     #    只看"有链接"会把 "他把 Mr.Lee 的信折好放进口袋"（Mr.Lee 被 _URL 当成
     #    域名）、"我打开 readme.md 看了眼" 这类正文当广告删掉。
@@ -706,6 +751,12 @@ def find_ads(lines: list[str], samples: int = 10) -> dict:
     }
 
 
+def _zero_width_count(text: str) -> int:
+    # 局部导入避免 normalize -> diagnose 的模块初始化环；两处只保留一份定义。
+    from .normalize import find_zero_width
+    return 1 if find_zero_width(text)["total"] else 0
+
+
 def paragraph_shape(lines: list[str]) -> dict:
     nonblank = [ln.strip() for ln in lines if ln.strip()]
     if not nonblank:
@@ -720,7 +771,7 @@ def paragraph_shape(lines: list[str]) -> dict:
         "short_break_count": short_break,
         "short_break_ratio": round(short_break / len(nonblank), 3),
         "over_long_count": over_long,
-        "zero_width_count": sum(1 for ln in lines if any(z in ln for z in _ZERO_WIDTH)),
+        "zero_width_count": sum(1 for ln in lines if _zero_width_count(ln)),
         "trailing_space_count": sum(1 for ln in lines if ln != ln.rstrip()),
     }
 

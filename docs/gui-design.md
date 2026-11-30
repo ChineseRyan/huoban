@@ -1,7 +1,7 @@
 # GUI 设计方案（M5）
 
 > 状态：**定稿**。岔路全部确认：pywebview + 单文件 HTML / 先单本闭环 / 保护行重跑 / 复核只放开「删除」与「合并」 /
-> 封面九款版式 × 六套配色（Calibre 复刻方案作废）/ 产物写在输入文件旁 /
+> 封面九款版式 × 六套配色（Calibre 复刻方案作废）/ 产物目录跟随偏好，默认与书稿放在一起 /
 > EPUB 导入 L1 保留插图（四档分流 + caption 字段 + 多看式排版预设 + 分片合并，见「EPUB 导入」一节）。本文档只描述 GUI，不改任何清洗层代码。
 > 跨会话契约 **「adjust 接口」已于 2026-10-26 在 `clean.py` 落地并带测试**，GUI 可以直接按「adjust 接口」一节写。
 
@@ -23,7 +23,7 @@
 | 复核 | **保护行重跑**（「adjust 接口」一节） | 决策落在「行」这一层：`model.Paragraph` 只有 `{text, kind}` 不记行号，被删的行根本不在章节树里，段落级编辑接不回清洗层 |
 | 复核范围 | **只放开「删除」与「合并」两类** | 这两类在报告里都带原始行号，语义就是「这一行别动」；修复类（标点归一/零宽/缩进）逐条勾等于重做规则，收益极低 |
 | 封面 | Pillow 位图海报：九款版式 × 六套配色，`sha256(书名)` 自动挑，可「换一个」 | 原型已跑通并全量验证（「原型与验证现状」一节）；Calibre 那套已作废（「为什么不做 Calibre 那套」一节） |
-| 产物目录 | 写在输入文件旁 `<书名>_gui/` | 书和产物待在一起，换盘时跟着书走；与 CLI 的 `<名>_clean/` 不撞名 |
+| 产物目录 | 本次「输出到」优先于偏好页；都没指定时，默认开启的「只留成书」把成品放在书稿所在目录，关闭时才用 `<书名>_gui/` | 自定义目录可整体换盘；中间态始终留在程序工作区 |
 | 分发 | PyInstaller onedir | 不追求单文件启动速度；`webview/__pyinstaller` 自带 hooks |
 
 **明确不做**：多语言界面、在线更新、自由调色板（只让挑 6 套预设）、字体浏览器、EPUB 内正文编辑、AI 生图封面（Calibre 那个 &AI Generate 是另一套东西，`basic_widgets.py:1311-1313`）。这条说的是**产品不做生图功能**，不涉及素材来源 —— 「整幅背景」那九张整幅底图本身就是 AI 生成的。
@@ -260,10 +260,10 @@
 | 方法（签名照抄 `gui/api.py`） | 返回 | 内部 |
 |---|---|---|
 | `import_excerpt(path: str)` | `{drop: [...], merge: [...]}` | 同步只读解码 TXT 开头一小段（前 256 KB），挑这本书自己的真广告行与真断行对，给忙碌屏飘字用；不跑清洗、不写盘、EPUB 返回空清单 |
-| `import_file(path: str)` | `{job_id}` | worker 两条入口：`.txt` → encoding 解码 → `clean_text(text, source=..., encoding=..., confidence=..., size_bytes=..., adjust=None)`；`.epub` → `read_epub_with_report(path, image_dir=<产物>/images)`（**不跑 clean.py**，章节边界由 OPF spine + nav/NCX 白送）→ 落产物 + 存 session |
+| `import_file(path: str)` | `{job_id}` | worker 两条入口：`.txt` → encoding 解码 → `clean_text(text, source=..., encoding=..., confidence=..., size_bytes=..., adjust=None)`；`.epub` → `read_epub_with_report(path, image_dir=<工作区>/images)`（**不跑 clean.py**，章节边界由 OPF spine + nav/NCX 白送）→ 存 session；中间态留工作区，成品落点见「数据契约与产物目录」 |
 | `build_epub(job_id: str, meta: dict \| None = None)` | `{job_id2}` | worker：`write_epub(book, path, title=, author=, cover_path=, language=, modified=<输入 mtime>, fonts=)`；`meta.azw3` 为真时再调 `huoban.azw3.convert`（失败只记进 payload，不丢 EPUB） |
 | `cancel(job_id: str)` | `{ok}` | 只立取消旗子立刻返回（线程掐不断），界面不等转圈 |
-| `discard(job_id: str)` | `{ok}` | 结果页的「取消」：丢掉会话，只把本程序产出的 `_gui` 目录收进回收站，绝不碰输入文件 |
+| `discard(job_id: str)` | `{ok}` | 结果页的「取消」：丢掉会话，只把本次成品收进回收站；产物目录只有在已空时才一并回收，输入文件不动 |
 | `job_poll(job_id: str)` | `{done, error, payload}` | 只读、无副作用；payload 就是 report dict |
 | `review(job_id: str)` | 五类各前 `REVIEW_PAGE` 行 | 同步返回，不起 worker；清单算一次挂会话上缓存 |
 | `review_more(job_id, key: str, offset: int = 0, count: int = REVIEW_PAGE)` | `{rows, total, more}` | 复核页滚到底再要一批（决定 27）；`offset` 是「已有几行」不是页码 |
@@ -288,44 +288,48 @@ encoding / source / front_matter / chapters / tail_matter）**都不新增**。�
 
 ## 数据契约与产物目录
 
-清洗与打包之间永远隔着 `model.py` 的章节树，GUI 不引入新中间格式：
+清洗与打包之间永远隔着 `model.py` 的章节树，GUI 不引入新中间格式。
+中间态（`book.json`、`report.json`、`adjust.json`、封面封底与 EPUB 导入的 `images/`）的权威副本默认在程序工作区
+（`%LOCALAPPDATA%\huoban\work\`，由 `gui/workdir.py` 管理），产物目录只放用户要看到的文件。
 
-```
-<书目录>/示例书名/
-  示例书名.txt        ← 只读，永不修改
-  示例书名_gui/       ← GUI 产物目录（CLI 用 <名>_clean/，不撞）
-    book.json         model.to_dict()，SCHEMA_VERSION 为 1
-    clean-report.md   cleanreport.render_clean_markdown(report)
-    report.json       clean.py 的 report dict（键已冻结）
-    adjust.json       复核勾选，见「adjust 接口」一节；同时是「这版产物带 12 处人工调整」的凭证
-    cover.png         仅「自动生成」时存在
-    示例书名.epub
-    示例书名.azw3     勾了「导出 AZW3」时存在（内置能力，不再看本机装没装 Calibre）
-```
+输出目录按「本次打包页的『输出到』> 偏好页『输出到』> 默认」取：
 
-**EPUB 导入的产物目录略不同**（没洗过，所以没有清洗报告，但多一份插图目录）：
+- 都没指定，且「只留成书」开启（默认）时，成品直接落在书稿所在目录，不新建 `<书名>_gui/`：
 
-```
-<书目录>/示例插图书/
-  示例插图书v1.2.epub ← 只读，永不修改
-  示例插图书_gui/     ← 目录名跟着「书名」走，不跟文件名（书名解析完才知道）
-    book.json
-    report.json       导入报告（epubread 的 report dict），**没有 clean-report.md**
-    images/           带回的插图，打包时按 image_dir 塞回包里
-    死灵之书.epub
-```
+  ```
+  <书目录>/
+    示例书名.txt        ← 默认只读；删原稿授权见下文
+    示例书名.epub       ← 成品
+    示例书名.azw3       ← 勾了「导出 AZW3」时存在
+  ```
 
-目录名从 `<文件名>_gui` 改成 `<书名>_gui` 是靠**一次整目录 rename**（图片在解析过程中就落盘了，
-那时书名还不知道）。rename 失败或目标已存在时退回 `<文件名>_gui` ——
-宁可目录叫文件名，也不把两份产物混进一个目录。
+- 都没指定，且「只留成书」关闭时，才在书稿旁新建 `<书名>_gui/`；同一输入重导复用，不同输入撞名另起 `(2)`：
 
-三条硬约束（全部从 CLI 继承）：
+  ```
+  <书目录>/
+    示例书名.txt
+    示例书名_gui/
+      示例书名.epub
+      示例书名.azw3     勾了「导出 AZW3」时存在
+      中间态副本         book.json / report.json / adjust.json / 封面封底 / images/ 等
+  ```
 
-1. **永不写输入文件**：沿用 `cli._write_epub_output` 的做法，用 `os.path.samefile`（不是 `resolve()`，
-   硬链接也要算）在写盘层拒绝「输出 == 输入」。
-2. **可复现**：`write_epub(modified=<输入 mtime>)`，与 CLI 默认一致。GUI **不加**「用当前时间」开关，
-   否则同一本书 GUI 与 CLI 会产出不同的包。
-3. **目录可整体换盘**：设置里留一个「产物根目录」覆盖项（默认跟随输入文件）。
+- 指定了可用的输出目录时，成品落在指定目录。「只留成书」开启时这里只留成品；关闭时才把中间态复制一份过来，
+  工作区那份始终保留。
+
+EPUB 导入也遵循同一落点规则。插图与导入报告属于中间态：开启「只留成书」时只在工作区，
+关闭时才复制到产物目录。
+
+硬约束：
+
+- **默认不写输入文件**：所有实际写入目标（含临时件）都做同文件与链接检查；没有授权时，输出目标撞上原稿一律拒绝。
+- **删原稿只有两种明确授权**：偏好页长按勾选「删去原稿」；或输出目标撞上原稿时，在同名覆盖弹窗长按「删去原稿」。
+  弹窗授权只针对本次，不改偏好。新件先完整写入临时名；撞原稿确认覆盖时，旧原稿在新件完整写好后才进回收站，
+  再由临时件改名顶替。未撞原稿、仅走偏好页删原稿时，等本次成品落盘后再移原稿。一律只进回收站，不永久删除；
+  回收失败会报错，原稿留在原处。
+- **EPUB 可复现**：`write_epub(modified=<输入 mtime>)`，与 CLI 默认一致。GUI **不加**「用当前时间」开关，
+  否则同一本书 GUI 与 CLI 会产出不同的包。
+- **输出目录可整体换盘**：本次打包页或偏好页都可以指定；都没指定时默认跟随书稿。
 
 ---
 

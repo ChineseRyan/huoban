@@ -28,7 +28,6 @@ import io
 import json
 import os
 import re
-import shutil
 import threading
 import traceback
 import uuid
@@ -44,8 +43,11 @@ from huoban.fonts import missing_chars
 from huoban.model import chapter_groups
 from huoban.model import save as save_book
 from huoban.model import stats as real_stats
-from huoban.model import validate_items as validate_items
-from huoban.writes import WriteConflict, conflicts, same_file
+from huoban.model import safe_image_name, validate_items as validate_items
+from huoban.writes import (
+    TargetLock, WriteConflict, atomic_write, atomic_write_text, conflicts,
+    ensure_safe_directory, ensure_safe_target, part_path, same_file,
+)
 
 # 中间态落点（%LOCALAPPDATA%\huoban\work\<书标识>\）。见 gui/workdir.py 的模块文档：
 # 单文件输出要求产物目录只剩成品，book.json / report.json / 封面封底 / images
@@ -314,22 +316,43 @@ def _publish_intermediates(work: Path, outdir: Path, protect: Path) -> str:
 
     返回 `""` 或一句人话（复制没成时说清楚，别静默降级）。
     """
+    pairs: list[tuple[Path, Path]] = []
     failures: list[str] = []
     for name in INTERMEDIATE_NAMES:
         src = work / name
         if not src.exists():
             continue
-        dst = outdir / name
-        if _samefile(dst, protect):
+        if src.is_symlink():
+            failures.append(f"{name}（源文件是链接）")
             continue
+        if src.is_dir():
+            for child in src.rglob("*"):
+                if child.is_symlink():
+                    failures.append(f"{name}/{child.name}（源文件是链接）")
+                elif child.is_file():
+                    pairs.append((child, outdir / name / child.relative_to(src)))
+        elif src.is_file():
+            pairs.append((src, outdir / name))
+    # 先枚举并重验全部目标，再开始写；任何一个嵌套别名都让整次发布失败。
+    for src, dst in pairs:
         try:
-            if src.is_dir():
-                # 合并复制：产物目录里已有的旧图留着，新图覆盖同名 —— 不删任何东西。
-                shutil.copytree(src, dst, dirs_exist_ok=True)
-            else:
-                shutil.copy2(src, dst)
-        except OSError as exc:
-            failures.append(f"{name}（{exc.__class__.__name__}）")
+            ensure_safe_target(dst, (protect,))
+            if dst.exists() and not dst.is_file():
+                failures.append(f"{dst.relative_to(outdir)}（目标是目录）")
+        except (WriteConflict, OSError, ValueError):
+            failures.append(f"{dst.relative_to(outdir)}（与输入同文件或跟随链接）")
+    if failures:
+        return (
+            "中间文件没能全部复制到产物目录："
+            + "、".join(failures)
+            + "。没有开始复制；work 区那份才是权威副本，重跑与报告都读它。"
+        )
+    for src, dst in pairs:
+        try:
+            atomic_write(dst, src.read_bytes(), inputs=(protect,))
+        except (OSError, WriteConflict) as exc:
+            failures.append(f"{dst.relative_to(outdir)}（{exc.__class__.__name__}）")
+            break
     if not failures:
         return ""
     return (
@@ -366,6 +389,8 @@ class Session:
     # `build_epub` 在锁内检查并原子切到 `building`：同一 Session 的第二次 build
     # 直接拒绝，不再起第二个 worker 写同一路径（R4-01）。
     state: str = "idle"
+    # 当前 worker 的 token；收摊只允许清掉自己这一趟，避免旧 worker 把新任务置 idle。
+    active_job: str = ""
     # 这个 Session 在 `_sessions` 里登记过的全部 job id（同一个 Session 会被
     # 重跑清洗登记到新 id 下，旧 id 为撤销保留）。终态「不要了」要按这份名单
     # 一次释放干净，否则旧 id 一直抓着整本正文与复核缓存（R4-03）。
@@ -391,6 +416,8 @@ class Job:
     error_title: str = ""
     payload: dict | None = None
     thread: threading.Thread | None = None
+    # 从同步预检一直持有到 worker 提交完成的目标锁；worker 结束时释放。
+    write_lock: TargetLock | None = None
     stage: str = "import"
     # 用户点了取消。线程本身掐不断（Python 没有可靠的跨平台做法），所以立旗子，
     # 由 worker 在三个地方各自看一眼：**清洗中途的检查点**（每 CANCEL_CHECK_LINES 行，
@@ -456,6 +483,43 @@ def _technical(exc: BaseException) -> str:
     name = type(exc).__name__
     return f"{name}: {msg}" if msg else name
 
+# 回收结果的四种状态（B11）。`_recycle` 的布尔返回值把「本来就不在」和
+# 「我把它送进去了」混成 True，删稿状态因此会假报；需要区分的调用方用
+# `_recycle_status`。
+RECYCLED = "recycled"      # 本次真的送进了回收站
+RECYCLE_ABSENT = "absent"  # 目标本来就不在
+RECYCLE_FAILED = "failed"  # 有回收能力，但这次没成功（被占用/长路径）
+RECYCLE_UNAVAILABLE = "unavailable"  # 这台系统没有回收站能力
+
+
+def _recycle_capable() -> bool:
+    """这台系统现在有没有可用的回收站（B11）。
+
+    非 Windows、或 shell32 不可用（精简环境）时明确返回 False —— 调用方据此
+    不许声称「已经安全回收」，也不许偷偷改成永久删除。
+    """
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        return hasattr(ctypes, "windll")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _recycle_status(path: Path) -> str:
+    """把 `path` 送进回收站，返回四种状态之一。**绝不永久删除。**"""
+    try:
+        if not path.exists():
+            return RECYCLE_ABSENT
+    except OSError:
+        pass
+    if not _recycle_capable():
+        return RECYCLE_UNAVAILABLE
+    return RECYCLED if _recycle(path) else RECYCLE_FAILED
+
+
 def _recycle(path: Path) -> bool:
     """把这次任务刚产出的东西送进回收站 —— 取消 = 这次没发生。
 
@@ -513,10 +577,10 @@ def _part_path(target: Path) -> Path:
     必须在**同一个目录**里：最后一步是 `os.replace`，跨盘改名会退化成
     「复制+删除」，中途失败就会留下半截；同目录改名是原子的。
     """
-    return target.with_name(f".{target.stem}.part-{uuid.uuid4().hex[:8]}{target.suffix}")
+    return part_path(target)
 
 
-def _commit_part(part: Path, target: Path) -> None:
+def _commit_part(part: Path, target: Path, *, inputs=()) -> None:
     """③ 旧文件进回收站 → ④ 临时名改成正式名。
 
     调用前 `part` 必须已经完整写好（这是「被撞的文件活到新文件写成功为止」
@@ -524,17 +588,27 @@ def _commit_part(part: Path, target: Path) -> None:
       · 回收站失败 → 旧文件还在，临时件撤走，抛错；
       · 改名失败 → 旧文件在回收站（能捞回），临时件改成看得见的名字再抛错。
     """
+    ensure_safe_target(target, inputs)
     if target.exists():
         if not _recycle(target):
             _recycle(part)
             raise OSError(
                 f"没能把旧文件移进回收站：{target.name}（新文件已撤走，旧文件还在）"
             )
+    ensure_safe_target(target, inputs)
     try:
         os.replace(part, target)
     except OSError as exc:
-        # 极端情况：旧文件已在回收站、新文件还叫临时名。别把它删了 ——
-        # 改成看得见的名字，并在错误里说清楚东西都在哪。
+        # 极端情况：旧文件已在回收站、新文件还叫临时名（A26）。
+        # 首选把新文件也送进回收站 —— 目录里不留来路不明的 `.new`；
+        # 旧文件本来就能从回收站捞回，新文件这一趟重跑即可再生成。
+        status = _recycle_status(part)
+        if status == RECYCLED:
+            raise OSError(
+                f"新文件没能改名成 {target.name}（{exc}）。"
+                "新文件已撤走（也在回收站里）；旧文件在回收站里能捞回来。"
+            ) from exc
+        # 连新文件都撤不走：只能留下它，但名字要能说明来路，错误里给出完整路径。
         salvage = target.with_name(target.name + ".new")
         try:
             os.replace(part, salvage)
@@ -571,6 +645,25 @@ def _clean_build_work(work: Path) -> None:
     for leftover in work.glob("*.part*"):
         if leftover.is_file():
             _recycle(leftover)
+
+
+def _report_source_recycle(status: str, payload: dict) -> None:
+    """把「删去原稿」的真实结果写进 ⑤ 页告警（A25/B11）。
+
+    三种非成功状态各有各的说法，不能合并成一句「没能删掉」：
+    - absent：原稿在付梓之前就已经不在原处 —— 不是本程序删的，不能邀功；
+    - unavailable：这台系统没有回收站 —— 不是这一次失败，是能力缺失；
+    - failed：授权了却没删成（被占用、长路径等），原稿还在。
+    """
+    if status == RECYCLED:
+        return
+    if status == RECYCLE_ABSENT:
+        text = "原稿在付梓之前就已经不在原处了（不是本程序删的），这次没有可回收的内容。"
+    elif status == RECYCLE_UNAVAILABLE:
+        text = "这台系统没有回收站能力，原稿还在原处，没有被删除。"
+    else:
+        text = "原稿没能送进回收站（可能正被别的程序占用），原稿还在原处。"
+    payload.setdefault("alerts", []).append({"level": "layout", "text": text})
 
 
 def _content_state(chars: int, images: int) -> str:
@@ -1676,6 +1769,11 @@ class Api:
         self._jobs: dict[str, Job] = {}
         self._sessions: dict[str, Session] = {}
         self._lock = threading.Lock()
+        # 只有原生文件对话框/拖放监听授权过的路径能进渲染器桥。
+        self._authorized_inputs: set[str] = set()
+        # 成品按精确路径授权，不能因为“产物目录恰好是源书目录”放开整个目录。
+        self._authorized_products: set[str] = set()
+        self._authorized_product_dirs: set[str] = set()
         # 由 app.py 在窗口建好后注入。pick_file / reveal 都要用它，
         # 而窗口对象在 js_api 构造时还不存在（同一个 create_window 调用里）。
         #
@@ -1689,6 +1787,46 @@ class Api:
         # 下划线开头会被 `if name.startswith('_'): continue` 直接跳过。
         self._window = None
 
+    def _authorize_input(self, path: Path | str) -> None:
+        """原生侧授权一个用户明确选入/拖入的输入路径。"""
+        try:
+            key = os.path.normcase(str(Path(path).absolute()))
+        except (OSError, ValueError):
+            return
+        with self._lock:
+            self._authorized_inputs.add(key)
+            if len(self._authorized_inputs) > 32:
+                self._authorized_inputs.pop()
+
+    def _input_authorized(self, path: Path | str) -> bool:
+        try:
+            key = os.path.normcase(str(Path(path).absolute()))
+        except (OSError, ValueError):
+            return False
+        with self._lock:
+            return key in self._authorized_inputs
+
+    @staticmethod
+    def _path_key(path: Path | str) -> str:
+        return os.path.normcase(str(Path(path).absolute()))
+
+    def _authorize_product(self, path: Path | str, outdir: Path | str) -> None:
+        with self._lock:
+            self._authorized_products.add(self._path_key(path))
+            self._authorized_product_dirs.add(self._path_key(outdir))
+
+    def _revoke_product(self, path: Path | str) -> None:
+        with self._lock:
+            self._authorized_products.discard(self._path_key(path))
+
+    def _product_allowed(self, path: Path | str) -> bool:
+        with self._lock:
+            return self._path_key(path) in self._authorized_products
+
+    def _product_dir_allowed(self, path: Path | str) -> bool:
+        with self._lock:
+            return self._path_key(path) in self._authorized_product_dirs
+
     # ---------- 内部 ----------
 
     def _new_job(self, stage: str = "import") -> Job:
@@ -1697,7 +1835,7 @@ class Api:
             self._jobs[job.job_id] = job
         return job
 
-    def _session_worker(self, session: Session, fn):
+    def _session_worker(self, session: Session, fn, job_id: str = ""):
         """给 worker 包一层：不管正常结束、取消还是抛错，都把阶段收回 idle。
 
         为什么要包：终态有好几条路径（成功 / Cancelled / BaseException / 提前
@@ -1710,7 +1848,9 @@ class Api:
                 fn()
             finally:
                 with self._lock:
-                    session.state = "idle"
+                    if not job_id or session.active_job == job_id:
+                        session.state = "idle"
+                        session.active_job = ""
 
         return run
 
@@ -1749,6 +1889,10 @@ class Api:
                 traceback.print_exc()
             finally:
                 job.done = True
+                lock = job.write_lock
+                job.write_lock = None
+                if lock is not None:
+                    lock.release()
 
         t = threading.Thread(target=run, name=f"job-{job.job_id}", daemon=True)
         job.thread = t
@@ -1885,7 +2029,7 @@ class Api:
         # 取消清理要知道这个目录是不是这次新建的：复用时里面可能有用户上一次
         # 的成书（甚至他自己放的文件），整目录回收会把它们一起带走。
         outdir_was_new = not outdir.exists()
-        outdir.mkdir(parents=True, exist_ok=True)
+        ensure_safe_directory(outdir)
         # 中间态落到 work 区（单文件输出：产物目录只许有成品）。
         # 书信息、报告、adjust 都在这里；用户看不见，但"重跑复用 / 报告复查 /
         # 判断产物目录属于谁"都靠它们（todo/0.4.0.md 第 5 条约束）。
@@ -1901,14 +2045,12 @@ class Api:
         if hit:
             raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{hit[0]}")
 
-        save_book(book, work / "book.json")
+        save_book(book, work / "book.json", protect=(src,))
         # 不再写 clean-report.md（决定17：报告按钮删了，报告就不生成）。
         # report.json 留着 —— 它不进界面，但"这本为什么洗成了这样"要靠它复查。
-        (work / "report.json").write_text(
-            _dumps(report), encoding="utf-8"
-        )
+        atomic_write_text(work / "report.json", _dumps(report), inputs=(src,))
         if session.adjust:
-            (work / "adjust.json").write_text(_dumps(session.adjust), encoding="utf-8")
+            atomic_write_text(work / "adjust.json", _dumps(session.adjust), inputs=(src,))
         # 认领这个产物目录：归属判断靠它（_dir_owner 先查这里）。
         workdir_mod.write_claim(src, outdir)
 
@@ -1989,7 +2131,7 @@ class Api:
         if raw_out:
             try:
                 cand = Path(raw_out).expanduser()
-                cand.mkdir(parents=True, exist_ok=True)
+                ensure_safe_directory(cand)
                 if cand.is_dir():
                     out_dir = cand
             except OSError:
@@ -2118,6 +2260,20 @@ class Api:
         # 它必须走 build_epub 的参数（封底是包里的一页，不是"路径当封面"那种
         # 外围手法）；back_cover 默认 None，不产封底时这一维不影响老产物。
         back_path = self._back_for_build(session, meta)
+        protected: list[Path] = [session.source]
+        if cover_path:
+            protected.append(cover_path)
+        if back_path:
+            protected.append(back_path)
+        image_dir = session.extra.get("images_dir")
+        if image_dir:
+            for paras in (book.front_matter, *(c.paragraphs for c in book.chapters), book.tail_matter):
+                for para in paras:
+                    if para.kind != "image":
+                        continue
+                    safe = safe_image_name(para.text)
+                    if safe:
+                        protected.append(Path(image_dir).joinpath(*safe.split("/")))
 
         # 仅出 AZW3 时，EPUB 只是**中间跳板**：落在 work 区里、转完就撤走，
         # 绝不落到用户看得见的地方（todo/0.4.0.md 的「实现落点」第 4 条）。
@@ -2143,32 +2299,41 @@ class Api:
                 image_dir=session.extra.get("images_dir"),
             )
 
-        # 确认覆盖时走「先写临时名 → 成功 → 旧文件进回收站 → 改名」；
-        # 没冲突（或用户在这两次调用之间把旧文件删了）就还是直写。
-        # 旧文件必须活到新文件写成功为止 —— 先删再生成的话，生成失败就什么都不剩。
-        needs_swap = want_epub and epub_path.exists() and (
-            plan["conflict"] is not None or confirmed
-        )
-        epub_part = _part_path(build_to) if needs_swap else None
-        if epub_part is not None:
-            try:
-                result = _write_epub(epub_part)
-            except Exception:
-                if epub_part.exists():
-                    _recycle(epub_part)
-                raise
-            if job.cancel_requested:
-                # 取消 = 这次没发生：临时件撤走，旧文件还在（这一步还没动它）。
+        # EPUB 永远先写随机临时件：即使预检时没有冲突，也不能给外部打桩/竞态
+        # 留下“直接写正式名”的窗口。旧件活到新件完整写完，提交前再重验授权。
+        epub_existed = build_to.exists()
+        epub_part = _part_path(build_to)
+        try:
+            result = _write_epub(epub_part)
+        except BaseException:
+            if epub_part.exists():
                 _recycle(epub_part)
-                _clean_build_work(work)
-                raise Cancelled()
-            _commit_part(epub_part, build_to)
-        else:
-            result = _write_epub(build_to)
-            if job.cancel_requested:
-                _recycle(build_to)
-                _clean_build_work(work)
-                raise Cancelled()
+            raise
+        if job.cancel_requested:
+            _recycle(epub_part)
+            _clean_build_work(work)
+            raise Cancelled()
+        commit_inputs = protected
+        if want_epub and build_to.exists():
+            source_alias = same_file(build_to, session.source)
+            actual_kind = CONFLICT_SOURCE if source_alias else CONFLICT_PRODUCT
+            allowed = confirmed or (actual_kind == CONFLICT_SOURCE and delete_source_applied)
+            if not allowed:
+                _recycle(epub_part)
+                job.payload = {"needs_confirm": True, "conflict": {
+                    "kind": actual_kind, "name": build_to.name, "path": str(build_to),
+                }}
+                return
+            if source_alias and allowed:
+                # 原稿路径正是用户已授权覆盖的目标；提交层仍保护封面/插图，但
+                # 必须把“原稿本人”从禁止别名清单里放开，否则合法覆盖也会被拒。
+                commit_inputs = [p for p in protected if not same_file(p, session.source)]
+        try:
+            _commit_part(epub_part, build_to, inputs=commit_inputs)
+        except BaseException:
+            if epub_part.exists():
+                _recycle(epub_part)
+            raise
         # 书名/作者改了要回写 book.json，否则产物目录里的中间态和成品对不上，
         # 下次用 --book-json 打包会打出一个旧的元数据。
         #
@@ -2180,7 +2345,7 @@ class Api:
         # 而 `甲书.epub` 9100 字节静静躺在目录里没人告诉用户）。
         meta_problem = ""
         try:
-            save_book(book, work / "book.json")
+            save_book(book, work / "book.json", protect=(session.source,))
         except OSError as exc:
             meta_problem = f"书信息没写回 book.json（{exc.__class__.__name__}）：成品不受影响，但下次用 --book-json 打包会用到旧的书名/作者"
 
@@ -2224,7 +2389,7 @@ class Api:
             新文件会让用户新旧都没有，所以那一支不撤 —— 宁可留一本新书，
             也不能让他两本都没有。
             """
-            if epub_part is None and want_epub and epub_path.exists():
+            if not epub_existed and want_epub and epub_path.exists():
                 _recycle(epub_path)
             if azw3_part is None and want_azw3 and azw3_path.exists():
                 _recycle(azw3_path)
@@ -2235,6 +2400,10 @@ class Api:
             # AZW3 也走同一套：确认覆盖且目标已存在时，先写临时名。
             if confirmed and azw3_path.exists():
                 azw3_part = _part_path(azw3_path)
+            azw3_inputs = protected
+            if same_file(azw3_part or azw3_path, session.source) and overwrite_allowed:
+                azw3_inputs = [p for p in protected if not same_file(p, session.source)]
+            ensure_safe_target(azw3_part or azw3_path, azw3_inputs)
             azw3_info = self._export_azw3(build_to, azw3_part or azw3_path)
             # 转换是整条流水线上最长的一步，用户最可能在这时候点取消。
             # 不在这里查，AZW3 照样提交、原稿照样被删，而界面报「已取消」。
@@ -2254,7 +2423,12 @@ class Api:
                         "这次偏好设的是只出 AZW3，所以没有 EPUB 可以留。"
                     )
             elif azw3_part is not None:
-                _commit_part(azw3_part, azw3_path)
+                try:
+                    _commit_part(azw3_part, azw3_path, inputs=azw3_inputs)
+                except BaseException:
+                    if azw3_part.exists():
+                        _recycle(azw3_part)
+                    raise
 
         # 成品指针指向**真正留下来的那个文件**：仅出 AZW3 时是 `.azw3`。
         # 界面的「打开这本书」「打开所在目录」都取这个键（历史键名叫 epub，
@@ -2278,6 +2452,9 @@ class Api:
                     "level": "layout",
                     "text": f"AZW3 没能生成：{azw3_info['error']}（EPUB 不受影响）",
                 })
+        self._authorize_product(product, out_dir)
+        if azw3_info and not azw3_info.get("error") and azw3_info.get("path"):
+            self._authorize_product(azw3_info["path"], out_dir)
         # 与 `epub` 同值，但这个键名说的是实情（0.4.0 起成品可能是 .azw3）。
         # 界面将来可以直接用 product；现在用 epub 也不会错。
         job.payload["product"] = str(product)
@@ -2325,21 +2502,13 @@ class Api:
                 else:
                     # 两条路径同一 inode、但只回收了别名（EPUB/AZW3 都成了）：
                     # 用户既然授权「删去原稿」，原稿路径上这一份也要按授权删。
-                    source_deleted = _recycle(session.source)
-                    if not source_deleted:
-                        job.payload["alerts"].append({
-                            "level": "layout",
-                            "text": "原稿没能送进回收站（可能正被别的程序占用），原稿还在原处。",
-                        })
+                    status = _recycle_status(session.source)
+                    source_deleted = status == RECYCLED
+                    _report_source_recycle(status, job.payload)
         elif wanted and not blocked:
-            source_deleted = _recycle(session.source)
-            if not source_deleted:
-                # 授权了却没删成（正被别的程序占住 / 长路径 / 非 Windows）：
-                # 不能装没发生，也不能假装成功。
-                job.payload["alerts"].append({
-                    "level": "layout",
-                    "text": "原稿没能送进回收站（可能正被别的程序占用），原稿还在原处。",
-                })
+            status = _recycle_status(session.source)
+            source_deleted = status == RECYCLED
+            _report_source_recycle(status, job.payload)
         elif wanted and blocked:
             job.payload["alerts"].append({"level": "layout", "text": blocked})
         job.payload["source_deleted"] = source_deleted
@@ -2503,7 +2672,7 @@ class Api:
             session.source, safe_name(book.title) or session.source.stem
         )
         outdir_was_new = not outdir.exists()
-        outdir.mkdir(parents=True, exist_ok=True)
+        ensure_safe_directory(outdir)
 
         # 插图从暂存搬进 work 的固定位置（重导时整目录换掉，不留旧图）。
         #
@@ -2544,8 +2713,8 @@ class Api:
         if hit:
             raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{hit[0]}")
 
-        save_book(book, work / "book.json")
-        (work / "report.json").write_text(_dumps(imp.report), encoding="utf-8")
+        save_book(book, work / "book.json", protect=(session.source,))
+        atomic_write_text(work / "report.json", _dumps(imp.report), inputs=(session.source,))
         workdir_mod.write_claim(session.source, outdir)
 
         session.result = imp
@@ -2638,7 +2807,7 @@ class Api:
                 return None
             try:
                 if not target.exists() or target.stat().st_mtime < src.stat().st_mtime:
-                    _normalize_cover_image(src, target)
+                    _normalize_cover_image(src, target, protect=(session.source,))
             except Exception:  # noqa: BLE001 - 封面失败不该阻断打包
                 return None
             return target if target.is_file() else None
@@ -2658,7 +2827,7 @@ class Api:
                 return None
             try:
                 if not target.exists() or target.stat().st_mtime < src.stat().st_mtime:
-                    _normalize_cover_image(src, target)
+                    _normalize_cover_image(src, target, protect=(session.source,))
             except Exception:  # noqa: BLE001
                 return None
             return target if target.is_file() else None
@@ -2682,7 +2851,7 @@ class Api:
         # 输入永远只读：cover.png 被做成原稿的硬链接时，写它会把书换成一张 PNG。
         if same_file(target, session.source):
             return None
-        target.write_bytes(data)
+        atomic_write(target, data, inputs=(session.source,))
         return target
 
     def _back_for_build(self, session: Session, meta: dict) -> Path | None:
@@ -2738,7 +2907,7 @@ class Api:
         if same_file(target, session.source):
             return keep
         try:
-            target.write_bytes(data)
+            atomic_write(target, data, inputs=(session.source,))
         except OSError:
             return keep
         return target
@@ -2864,9 +3033,10 @@ class Api:
         session = Session(source=Path(raw), adjust=None)
         with self._lock:
             session.state = "importing"
+            session.active_job = job.job_id
             session.aliases.add(job.job_id)
             self._sessions[job.job_id] = session
-        self._spawn(job, self._session_worker(session, lambda: self._run_import(job, session)))
+        self._spawn(job, self._session_worker(session, lambda: self._run_import(job, session), job.job_id))
         return {"job_id": job.job_id}
 
     def build_epub(self, job_id: str, meta: dict | None = None) -> dict:
@@ -2899,17 +3069,43 @@ class Api:
             plan, bool(payload.get("confirm_overwrite"))
         ):
             return {"needs_confirm": True, "conflict": plan["conflict"]}
-        # 预检要读盘、可能建输出目录，不能一直持锁；回到锁内再原子切一次，
-        # 防止两个调用在预检窗口里同时通过。
+        lock_targets = list(plan["targets"])
+        if not plan["want_epub"]:
+            lock_targets.append(plan["work"] / AZW3_STEP_EPUB)
+        lease = TargetLock(lock_targets, blocking=False)
+        try:
+            lease.acquire()
+        except WriteConflict:
+            return {"job_id": "", "error": "这个输出目标正在被另一个任务处理，请等它完成"}
+        # 持锁后再算一次：偏好或输出目录在预检窗口变化时，不能拿旧锁保护新目标。
+        final_plan = self._build_plan(session, payload)
+        final_targets = list(final_plan["targets"])
+        if not final_plan["want_epub"]:
+            final_targets.append(final_plan["work"] / AZW3_STEP_EPUB)
+        if {os.path.normcase(str(p.absolute())) for p in final_targets} != {
+            os.path.normcase(str(p.absolute())) for p in lock_targets
+        }:
+            lease.release()
+            return {"job_id": "", "error": "输出目标刚发生了变化，请再点一次付梓"}
+        if final_plan["conflict"] and not self._overwrite_allowed(
+            final_plan, bool(payload.get("confirm_overwrite"))
+        ):
+            lease.release()
+            return {"needs_confirm": True, "conflict": final_plan["conflict"]}
         with self._lock:
             if session.state != "idle":
+                lease.release()
                 return {"job_id": "", "error": "这本书正在打包，请等这一次完成"}
             session.state = "building"
+            session.active_job = ""
         job = self._new_job("build")
+        job.write_lock = lease
+        with self._lock:
+            session.active_job = job.job_id
         self._spawn(
             job,
             self._session_worker(
-                session, lambda: self._run_build(job, session, payload)
+                session, lambda: self._run_build(job, session, payload), job.job_id
             ),
         )
         return {"job_id": job.job_id}
@@ -2924,6 +3120,14 @@ class Api:
             job = self._jobs.get(job_id)
         if job is None:
             return {"ok": False, "error": "任务不存在（可能是界面重启了）"}
+        # B11：取消的语义是「这次没发生」，收摊要靠回收站。没有回收能力时
+        # 已产出的文件会留在原处 —— 那就不能报 ok，得如实说清楚。
+        if not _recycle_capable():
+            return {
+                "ok": False,
+                "error": "这台系统没有可用的回收站：取消后已产出的文件会留在原处，"
+                         "不能声称这次没发生。",
+            }
         job.cancel_requested = True
         return {"ok": True}
 
@@ -2964,20 +3168,34 @@ class Api:
         if isinstance(azw3, dict) and azw3.get("path"):
             targets.append(Path(str(azw3["path"])))
         seen: set[str] = set()
+        leftover: list[str] = []
         for target in targets:
             key = str(target).lower()
             if key in seen:
                 continue
             seen.add(key)
             if target.is_file():
-                _recycle(target)
+                self._revoke_product(target)
+                status = _recycle_status(target)
+                if status in (RECYCLE_FAILED, RECYCLE_UNAVAILABLE):
+                    leftover.append(target.name)
         # 目录是这次新建的、且现在空了，就一并收掉 —— 不留空目录给用户；
         # 非空说明里面有别人的东西，一个字节都不许动。
         outdir = str(payload.get("outdir") or "")
         if outdir:
             folder = Path(outdir)
             if folder.is_dir() and not any(folder.iterdir()):
-                _recycle(folder)
+                status = _recycle_status(folder)
+                if status in (RECYCLE_FAILED, RECYCLE_UNAVAILABLE):
+                    leftover.append(folder.name)
+        # B11：没回收成功就不许报 ok —— 用户以为「这次没发生」，文件却还在。
+        if leftover:
+            return {
+                "ok": False,
+                "error": "这些文件没能送进回收站，还在原处："
+                         + "、".join(leftover)
+                         + "（这台系统可能没有可用的回收站，或文件正被占用）",
+            }
         return {"ok": True}
 
     def job_poll(self, job_id: str) -> dict:
@@ -3071,10 +3289,12 @@ class Api:
         """
         with self._lock:
             session = self._sessions.get(job_id)
-        if session is None:
-            return {"job_id": "", "error": "这次会话已经不在了，请重新拖一次文件"}
-        if session.result is None:
-            return {"job_id": "", "error": "清洗还没完成，稍等一下"}
+            if session is None:
+                return {"job_id": "", "error": "这次会话已经不在了，请重新拖一次文件"}
+            if session.state != "idle":
+                return {"job_id": "", "error": "这本书正在处理，请等这一次完成"}
+            if session.result is None:
+                return {"job_id": "", "error": "清洗还没完成，稍等一下"}
 
         payload = adjust or {}
         if not isinstance(payload, dict):
@@ -3091,17 +3311,17 @@ class Api:
             return {"job_id": "", "error": f"人工调整有问题：{exc}"}
 
         session.adjust = payload or None
-        job = self._new_job()
-        # **同一个 Session 要在新 job_id 下再登记一次**：前端拿到新 job_id 之后
-        # 会用新 id 继续调 review / build_epub / preview_cover，而这些方法都按
-        # job_id 查会话表。这里漏登记的后果是"重跑成功、但下一步全说会话不在了"
-        # （实测踩过：review 返回 {"error": ...}，前端读取 chosen 时 KeyError）。
-        # 旧 id 一起留着：撤销重跑时前端可能还拿着旧 id。
         with self._lock:
+            if session.state != "idle":
+                return {"job_id": "", "error": "这本书正在处理，请等这一次完成"}
             session.state = "importing"
+        job = self._new_job()
+        # **同一个 Session 在新 job_id 下再登记一次**；旧 id 留给撤销重跑。
+        with self._lock:
+            session.active_job = job.job_id
             session.aliases.add(job.job_id)
             self._sessions[job.job_id] = session
-        self._spawn(job, self._session_worker(session, lambda: self._run_import(job, session)))
+        self._spawn(job, self._session_worker(session, lambda: self._run_import(job, session), job.job_id))
         return {"job_id": job.job_id}
 
     def force_import(self, job_id: str) -> dict:
@@ -3117,22 +3337,25 @@ class Api:
         """
         with self._lock:
             session = self._sessions.get(job_id)
-        if session is None:
-            return {"job_id": "", "error": "这次会话已经不在了，请重新拖一次文件"}
+            if session is None:
+                return {"job_id": "", "error": "这次会话已经不在了，请重新拖一次文件"}
+            if session.state != "idle":
+                return {"job_id": "", "error": "这本书正在处理，请等这一次完成"}
         # 这里**不能**像 import_file / build_epub 那样先查 session.result：
         # 拒收发生在 clean_file 之后、写盘之前（那时一个字节都还没落），
         # session.result 根本还没赋值。这个口子本来就是给"没成功那一次"用的，
         # 拿成功态当门槛会把它自己挡在门外。
-        session.extra["force_one_line"] = True
-
-        job = self._new_job()
-        # 同一个 Session 要在新 job_id 下再登记一次，理由同 apply_adjust：
-        # 前端拿到新 id 之后还要用新 id 继续调 review / build_epub，漏登记就全说会话不在。
         with self._lock:
+            if session.state != "idle":
+                return {"job_id": "", "error": "这本书正在处理，请等这一次完成"}
+            session.extra["force_one_line"] = True
             session.state = "importing"
+        job = self._new_job()
+        with self._lock:
+            session.active_job = job.job_id
             session.aliases.add(job.job_id)
             self._sessions[job.job_id] = session
-        self._spawn(job, self._session_worker(session, lambda: self._run_import(job, session)))
+        self._spawn(job, self._session_worker(session, lambda: self._run_import(job, session), job.job_id))
         return {"job_id": job.job_id}
 
     def pick_cover(self, job_id: str) -> dict:
@@ -3168,7 +3391,7 @@ class Api:
             return {"error": "这次会话已经不在了，请重新拖一次文件"}
 
         try:
-            data_url = _normalize_cover_image(src, work / "cover_custom.jpg")
+            data_url = _normalize_cover_image(src, work / "cover_custom.jpg", protect=(session.source,))
         except Exception as exc:  # noqa: BLE001
             return {"error": f"这张图读不了：{type(exc).__name__}: {exc}"}
         session.extra["cover_source"] = str(src)
@@ -3476,6 +3699,76 @@ class Api:
         return {"ok": ok, "prefs": shown}
 
 
+class JsApi:
+    """渲染器桥的最小暴露面：只转发 UI 用到的方法，路径接口逐次授权。"""
+    def __init__(self, api: Api) -> None:
+        self._api = api
+
+    def _allowed_file(self, path: Path) -> bool:
+        return self._api._product_allowed(path)
+
+    def _allowed_dir(self, path: Path) -> bool:
+        return self._api._product_dir_allowed(path)
+
+    def import_excerpt(self, path: str) -> dict:
+        if not self._api._input_authorized(Path((path or "").strip().strip('"'))):
+            return {"error": "这个文件没有经过原生选择或拖放授权"}
+        return self._api.import_excerpt(path)
+
+    def import_file(self, path: str) -> dict:
+        if not self._api._input_authorized(Path((path or "").strip().strip('"'))):
+            return {"job_id": "", "error": "这个文件没有经过原生选择或拖放授权"}
+        return self._api.import_file(path)
+
+    def pick_file(self) -> dict:
+        result = self._api.pick_file()
+        for path in result.get("paths", []):
+            self._api._authorize_input(path)
+        return result
+
+    def open_file(self, path: str) -> dict:
+        target = Path((path or "").strip())
+        if not self._allowed_file(target):
+            return {"error": "只能打开本次会话产生的文件"}
+        return self._api.open_file(path)
+
+    def reveal_in_explorer(self, path: str) -> dict:
+        target = Path((path or "").strip())
+        if not (self._allowed_file(target) or self._allowed_dir(target)):
+            return {"error": "只能定位本次会话产生的目录或文件"}
+        return self._api.reveal_in_explorer(path)
+
+    def export_kf8(self, epub_path: str, out_path: str = "", *, file_version: int = 8) -> dict:
+        src, dst = Path(epub_path), Path(out_path) if out_path else Path(epub_path).with_suffix(".azw3")
+        if not self._allowed_file(src) or not self._allowed_dir(dst.parent):
+            return {"error": "只能在本次会话的产物目录内转换 EPUB"}
+        return self._api.export_kf8(epub_path, out_path, file_version=file_version)
+
+    def job_poll(self, job_id: str) -> dict: return self._api.job_poll(job_id)
+    def review(self, job_id: str) -> dict: return self._api.review(job_id)
+    def review_more(self, job_id: str, key: str, offset: int = 0, count: int = REVIEW_PAGE) -> dict:
+        return self._api.review_more(job_id, key, offset, count)
+    def review_detail(self, job_id: str, key: str, index: int) -> dict:
+        return self._api.review_detail(job_id, key, index)
+    def apply_adjust(self, job_id: str, adjust: dict | None = None) -> dict:
+        return self._api.apply_adjust(job_id, adjust)
+    def force_import(self, job_id: str) -> dict: return self._api.force_import(job_id)
+    def build_epub(self, job_id: str, meta: dict | None = None) -> dict:
+        return self._api.build_epub(job_id, meta)
+    def cancel(self, job_id: str) -> dict: return self._api.cancel(job_id)
+    def discard(self, job_id: str) -> dict: return self._api.discard(job_id)
+    def pick_cover(self, job_id: str) -> dict: return self._api.pick_cover(job_id)
+    def preview_cover(self, job_id: str, opts: dict | None = None) -> dict:
+        return self._api.preview_cover(job_id, opts)
+    def pick_dir(self, current: str = "") -> dict: return self._api.pick_dir(current)
+    def about_links(self) -> dict: return self._api.about_links()
+    def paste_text(self) -> dict: return self._api.paste_text()
+    def open_url(self, url: str) -> dict: return self._api.open_url(url)
+    def app_info(self) -> dict: return self._api.app_info()
+    def prefs_load(self) -> dict: return self._api.prefs_load()
+    def prefs_save(self, patch: dict | None = None) -> dict: return self._api.prefs_save(patch)
+
+
 def _dumps(data) -> str:
     """写报告用：ensure_ascii=False 让人能直接看，indent=2 便于 diff。"""
     import json
@@ -3554,7 +3847,7 @@ def _cover_preview(src, *, max_w: int = 700, max_h: int = 933) -> str:
     return "data:image/jpeg;base64," + _b64(buf.getvalue())
 
 
-def _normalize_cover_image(src: Path, target: Path) -> str:
+def _normalize_cover_image(src: Path, target: Path, *, protect=()) -> str:
     """EXIF 方向归一 + 保比例缩放 + 重编码，返回 data_url 供界面预览。
 
     docs/gui-design.md 的「顺带补掉一个现存缺口」一节：`epub._load_cover` 完全没有缩放与 EXIF 处理，手机竖拍的图会原样进包
@@ -3580,17 +3873,18 @@ def _normalize_cover_image(src: Path, target: Path) -> str:
             im = im.convert("RGB")
         # thumbnail 保比例，且它只在超限时缩 —— 比原图小的不会被放大
         im.thumbnail((COVER_MAX_W, COVER_MAX_H), Image.LANCZOS)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        im.save(target, "JPEG", quality=COVER_JPEG_QUALITY, optimize=True)
+        import io
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=COVER_JPEG_QUALITY, optimize=True)
+        atomic_write(target, buf.getvalue(), inputs=(src, *tuple(protect)))
 
     # 预览用缩略图：1650×2200 的 JPEG 直接 base64 进 data_url 有好几 MB，
     # WebView 塞得下但界面会明显卡一下。预览 480 宽足够。
-    with Image.open(target) as im:
+    import io
+    with Image.open(io.BytesIO(buf.getvalue())) as im:
         prev = im.copy()
         prev.thumbnail((480, 640), Image.LANCZOS)
-        import io
-
-        buf = io.BytesIO()
-        prev.save(buf, "JPEG", quality=82, optimize=True)
-    return "data:image/jpeg;base64," + _b64(buf.getvalue())
+        preview = io.BytesIO()
+        prev.save(preview, "JPEG", quality=82, optimize=True)
+    return "data:image/jpeg;base64," + _b64(preview.getvalue())
 

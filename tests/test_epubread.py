@@ -37,6 +37,8 @@ from huoban.cli import main as cli_main  # noqa: E402
 from huoban.epub import _image_ratio_class, build_epub  # noqa: E402
 from huoban.epubread import (  # noqa: E402
     EpubReadError,
+    _DocParser,
+    _cover_filename,
     _image_size,
     read_epub,
     read_epub_with_report,
@@ -628,8 +630,10 @@ def case_cover_svg_shell() -> None:
         assert [ch.title for ch in result.book.chapters] == ["第一章"]
         # 给了 image_dir 时封面要单独落盘，报告里点出文件名 ——
         # 重新打包时「用原书封面」需要一个真实路径（gui/api.py 读这个键）。
-        assert result.report["cover_file"] == "cover.jpg", result.report["cover_file"]
-        saved = tmp / "out" / "cover.jpg"
+        # A27 起封面按输入路径指纹命名：不写死名字，只要求是 cover-*.jpg 且真落盘
+        cover_file = result.report["cover_file"]
+        assert cover_file.startswith("cover-") and cover_file.endswith(".jpg"), cover_file
+        saved = tmp / "out" / cover_file
         assert saved.is_file(), sorted(p.name for p in (tmp / "out").iterdir())
         # 封面不算正文插图：不能混进 images_kept 的编号序列
         assert result.report["images_kept"] == 0, result.report["images_kept"]
@@ -668,6 +672,121 @@ def case_cover_file_empty_without_image_dir() -> None:
         assert result.report["cover_file"] == "", result.report["cover_file"]
         # cover 键照旧报原包里的文件名，两件事不要混
         assert result.report["cover"] == "cover.jpg", result.report["cover"]
+
+
+def case_percent_encoded_container_path_is_resolved() -> None:
+    """B09：container 的 full-path 是百分号编码时，必须按实际条目名打开。
+
+    复核测试侧样本：`%E5%86%85%E5%AE%B9.opf` 在包里叫 `内容.opf`。旧实现
+    校验时 unquote、返回时却把编码串交给 `zf.read()`，于是漏出 KeyError。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        path = tmp / "encoded.epub"
+        opf = _opf(
+            spine=["c1"],
+            manifest=[
+                ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+            ],
+        )
+        container = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            "<rootfiles>"
+            '<rootfile full-path="OEBPS/%E5%86%85%E5%AE%B9.opf"'
+            ' media-type="application/oebps-package+xml"/>'
+            "</rootfiles></container>"
+        )
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("mimetype", "application/epub+zip")
+            zf.writestr("META-INF/container.xml", container)
+            zf.writestr("OEBPS/内容.opf", opf)
+            zf.writestr("OEBPS/Text/c1.xhtml", XHTML.format(body="<h2>第一章</h2><p>正文。</p>"))
+            zf.writestr("OEBPS/toc.ncx", _ncx(_navpoint("第一章", "Text/c1.xhtml")))
+        try:
+            imp = read_epub_with_report(path)
+        except KeyError as exc:
+            raise AssertionError(f"百分号编码的 container 路径漏出 KeyError：{exc}")
+        assert [c.title for c in imp.book.chapters] == ["第一章"], [
+            c.title for c in imp.book.chapters
+        ]
+
+
+def case_container_without_full_path_is_a_readable_error() -> None:
+    """B09：container 缺 full-path 且包里没有 .opf → 人话 EpubReadError。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        path = tmp / "no-opf.epub"
+        container = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            "<rootfiles><rootfile media-type=\"application/oebps-package+xml\"/></rootfiles>"
+            "</container>"
+        )
+        with zipfile.ZipFile(path, "w") as zf:
+            zf.writestr("mimetype", "application/epub+zip")
+            zf.writestr("META-INF/container.xml", container)
+            zf.writestr("OEBPS/Text/c1.xhtml", XHTML.format(body="<p>正文。</p>"))
+        try:
+            read_epub_with_report(path)
+        except EpubReadError as exc:
+            assert "OPF" in str(exc), str(exc)
+        else:
+            raise AssertionError("缺 full-path 的容器没有给出明确错误")
+
+
+def case_two_imports_into_one_dir_keep_both_covers() -> None:
+    """A27：同一目录导入两本不同书，封面不许互相覆盖。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        out = tmp / "shared"
+        first = _epub(tmp, {
+            "OEBPS/content.opf": _opf(
+                spine=["cover", "c1"],
+                manifest=[
+                    ("cover", "Text/cover.xhtml", "application/xhtml+xml", ""),
+                    ("cover-img", "Images/cover.png", "image/png", ""),
+                    ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                    ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+                ],
+                extra_meta='    <meta name="cover" content="cover"/>',
+            ),
+            "OEBPS/toc.ncx": _ncx(_navpoint("第一章", "Text/c1.xhtml")),
+            "OEBPS/Text/cover.xhtml": XHTML.format(
+                body='<svg viewBox="0 0 600 800"><image xlink:href="../Images/cover.png"/></svg>'
+            ),
+            "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第一章</h2><p>甲书正文。</p>"),
+            "OEBPS/Images/cover.png": _png(600, 800),
+        }, name="first.epub")
+        second = _epub(tmp, {
+            "OEBPS/content.opf": _opf(
+                spine=["cover", "c1"],
+                manifest=[
+                    ("cover", "Text/cover.xhtml", "application/xhtml+xml", ""),
+                    ("cover-img", "Images/cover.png", "image/png", ""),
+                    ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                    ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+                ],
+                extra_meta='    <meta name="cover" content="cover"/>',
+            ),
+            "OEBPS/toc.ncx": _ncx(_navpoint("第一章", "Text/c1.xhtml")),
+            "OEBPS/Text/cover.xhtml": XHTML.format(
+                body='<svg viewBox="0 0 800 1200"><image xlink:href="../Images/cover.png"/></svg>'
+            ),
+            "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第一章</h2><p>乙书正文。</p>"),
+            "OEBPS/Images/cover.png": _png(800, 1200),
+        }, name="second.epub")
+
+        ra = read_epub_with_report(first, image_dir=out)
+        a_name = ra.report["cover_file"]
+        assert a_name, ra.report
+        a_bytes = (out / a_name).read_bytes()
+        rb = read_epub_with_report(second, image_dir=out)
+        b_name = rb.report["cover_file"]
+        assert b_name, rb.report
+        assert b_name != a_name, f"两本书的封面用了同一个名字：{a_name}"
+        assert (out / a_name).read_bytes() == a_bytes, "后导入的书覆盖了前一本的封面"
 
 
 def case_broken_zip_and_xml() -> None:
@@ -2099,6 +2218,100 @@ def case_high_compression_epub_is_refused() -> None:
             raise AssertionError("高压缩比的包没有被拒绝：内存预算缺失")
 
 
+def case_dom_container_text_keeps_source_order() -> None:
+    """A11：容器直接文字与子块必须按 DOM 出现顺序排列。"""
+    parser = _DocParser()
+    parser.feed("<div>前文<p>中段</p>后文</div>")
+    parser.close()
+    got = [x[1] for x in parser.items if x[0] == "text"]
+    assert got == ["前文", "中段", "后文"], got
+
+
+def case_generated_marker_never_skips_real_body() -> None:
+    """A11：注释标记不能吞掉同一页里的真正文。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        opf = _opf(
+            spine=["ch"],
+            manifest=[("ch", "Text/ch.xhtml", "application/xhtml+xml", "")],
+        )
+        src = _epub(tmp, {
+            "OEBPS/content.opf": opf,
+            "OEBPS/Text/ch.xhtml": XHTML.format(
+                body="<!-- back-cover --><p>第一章 真正文</p><p>第二段。</p>"
+            ),
+        })
+        imp = read_epub_with_report(src)
+        assert len(imp.book.chapters) >= 1, imp.report
+        assert imp.report["generated_pages"] == 0, imp.report
+        texts = [p.text for c in imp.book.chapters for p in c.paragraphs]
+        assert any("真正文" in t for t in texts), texts
+
+
+def case_comment_image_is_not_cover_and_real_image_survives() -> None:
+    """A11：封面页注释里的 img 不算封面，正文真图必须保留。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        opf = _opf(
+            spine=["coverpage", "ch"],
+            manifest=[
+                ("coverpage", "Text/cover.xhtml", "application/xhtml+xml", ""),
+                ("ch", "Text/ch.xhtml", "application/xhtml+xml", ""),
+                ("img", "Images/real.png", "image/png", ""),
+            ],
+            extra_meta='<meta name="cover" content="coverpage"/>',
+        )
+        src = _epub(tmp, {
+            "OEBPS/content.opf": opf,
+            "OEBPS/Text/cover.xhtml": XHTML.format(
+                body='<!-- <img src="../Images/real.png"/> -->'
+            ),
+            "OEBPS/Text/ch.xhtml": XHTML.format(
+                body='<h2>第一章</h2><p>正文</p><img src="../Images/real.png"/>'
+            ),
+            "OEBPS/Images/real.png": _png(40, 60),
+        })
+        imp = read_epub_with_report(src, image_dir=tmp / "out")
+        assert imp.report["cover"] is None, imp.report
+        assert imp.report["images_kept"] >= 1, imp.report
+        assert any(p.kind == "image" for c in imp.book.chapters for p in c.paragraphs)
+
+
+def case_reflow_cover_alias_is_rejected_before_write() -> None:
+    """A04：封面**实际落点**是输入 EPUB 的硬链接时必须整体失败。
+
+    A27 起封面按输入路径指纹命名，所以这里要先算出真实文件名再埋别名；
+    旧固定名 `cover.png` 已不再是落点（不再被写，也就不会被覆盖）。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        opf = _opf(
+            spine=["ch"],
+            manifest=[
+                ("ch", "Text/ch.xhtml", "application/xhtml+xml", ""),
+                ("cover", "Images/cover.png", "image/png", ""),
+            ],
+            extra_meta='<meta name="cover" content="cover"/>',
+        )
+        src = _epub(tmp, {
+            "OEBPS/content.opf": opf,
+            "OEBPS/Text/ch.xhtml": XHTML.format(body="<h2>第一章</h2><p>正文。</p>"),
+            "OEBPS/Images/cover.png": _png(40, 60),
+        })
+        out = tmp / "out"
+        out.mkdir()
+        cover_target = _cover_filename(src, ".png")
+        os.link(src, out / cover_target)
+        before = src.read_bytes()
+        try:
+            read_epub_with_report(src, image_dir=out)
+        except (EpubReadError, ValueError):
+            pass
+        else:
+            raise AssertionError("封面硬链接别名没有被拒绝")
+        assert src.read_bytes() == before, "输入 EPUB 被封面覆盖了"
+
+
 def main() -> int:
     cases = [
         case_epub2_basic_split,
@@ -2141,6 +2354,13 @@ def main() -> int:
         case_utf16_xhtml_decodes_to_clean_text,
         case_cli_reflow_untouched_claim_is_always_true,
         case_high_compression_epub_is_refused,
+        case_dom_container_text_keeps_source_order,
+        case_generated_marker_never_skips_real_body,
+        case_comment_image_is_not_cover_and_real_image_survives,
+        case_reflow_cover_alias_is_rejected_before_write,
+        case_percent_encoded_container_path_is_resolved,
+        case_container_without_full_path_is_a_readable_error,
+        case_two_imports_into_one_dir_keep_both_covers,
     ]
     failed = 0
     for c in cases:

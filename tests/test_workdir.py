@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -22,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from gui import workdir as W  # noqa: E402
+from huoban.writes import WriteConflict  # noqa: E402
 
 
 def _tmp() -> Path:
@@ -204,6 +206,46 @@ def case_two_books_get_different_work_dirs_and_claims():
 # ---------------------------------------------------------------------------
 
 
+def case_ensure_rejects_junction_work_root() -> None:
+    """A15：work 根是 junction 时不许跟随写到外部。"""
+    root = _tmp()
+    real = root / "real"
+    real.mkdir()
+    link = root / "link"
+    cp = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(real)],
+                        capture_output=True, text=True)
+    assert cp.returncode == 0, cp.stderr
+    src = root / "书.txt"
+    src.write_text("样本", encoding="utf-8")
+    with _Env(str(link)):
+        try:
+            W.ensure(src)
+        except (OSError, WriteConflict):
+            pass
+        else:
+            raise AssertionError("work junction 没有被拒绝")
+    assert not (real / W.book_key(src)).exists(), "写入穿过 junction 到了外部"
+
+
+def case_write_claim_refuses_symlink_and_keeps_external() -> None:
+    """A15：claim.json 符号链接不得把 JSON 写到外部文件。"""
+    root = _tmp()
+    src = root / "书.txt"
+    src.write_text("样本", encoding="utf-8")
+    external = root / "external.json"
+    external.write_text("BEFORE", encoding="utf-8")
+    with _Env(str(root / "work")):
+        d = W.ensure(src)
+        os.symlink(external, d / "claim.json")
+        try:
+            W.write_claim(src, root / "out")
+        except (OSError, WriteConflict):
+            pass
+        else:
+            raise AssertionError("claim 符号链接没有被拒绝")
+    assert external.read_text(encoding="utf-8") == "BEFORE", "外部文件被 claim JSON 覆盖"
+
+
 _CASES = [
     case_book_key_is_16_hex_chars,
     case_book_key_is_deterministic,
@@ -219,6 +261,8 @@ _CASES = [
     case_owner_of_returns_empty_for_unknown_dir,
     case_owner_of_ignores_broken_claim_files,
     case_two_books_get_different_work_dirs_and_claims,
+    case_ensure_rejects_junction_work_root,
+    case_write_claim_refuses_symlink_and_keeps_external,
 ]
 
 

@@ -427,6 +427,19 @@ def case_cli_mask_map_must_exist():
     assert code != 0
 
 
+def case_redact_report_recurses_into_nested_pieces() -> None:
+    """A07：samples.merged[].pieces[].text 也必须递归脱敏。"""
+    rep = _sample_report()
+    rep["samples"]["merged"] = [{
+        "lines": [1, 2],
+        "pieces": [{"line": 1, "text": "秘密正文甲"}, {"line": 2, "text": "秘密正文乙"}],
+        "result": "秘密正文合并",
+    }]
+    dumped = json.dumps(redact_report(rep), ensure_ascii=False)
+    assert "秘密正文甲" not in dumped and "秘密正文乙" not in dumped, dumped
+    assert "pieces" in dumped and "line" in dumped, dumped
+
+
 _CASES = [
     case_shape_hides_every_original_char,
     case_shape_is_stable_and_distinguishes,
@@ -434,6 +447,7 @@ _CASES = [
     case_shape_classifies_character_kinds,
     case_redact_keeps_counts_and_line_numbers,
     case_redact_wipes_every_text_field,
+    case_redact_report_recurses_into_nested_pieces,
     case_redact_wipes_dropped_lines_text,
     case_redact_wipes_adjust_ignored_junk_line,
     case_redact_wipes_adjust_ignored_end_to_end,

@@ -55,11 +55,12 @@ import uuid
 import zipfile
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
 from .fonts import BODY_FAMILY, EXTB_FAMILY, HEADING_FAMILY, KAI_FAMILY, FontPlan, plan_fonts
-from .model import PARAGRAPH_KINDS, Book, Chapter, Paragraph
+from .model import PARAGRAPH_KINDS, Book, Chapter, Paragraph, safe_image_name
+from .writes import WriteConflict, atomic_write, ensure_safe_target
 
 __all__ = ["EpubResult", "build_epub", "write_epub"]
 
@@ -556,9 +557,11 @@ def _render_figure(
     """
     name = _text_of(p.text)
     # 文件名合法性再兜一层（model.validate 已经会报，但打包层不能依赖上游校验）。
-    if not name or "/" in name or "\\" in name or ".." in name:
-        _warn_once(warnings, f"{where}图片段的文件名 {name!r} 不合法（只许纯文件名），已跳过")
+    safe = safe_image_name(name)
+    if safe is None:
+        _warn_once(warnings, f"{where}图片段的文件名 {name!r} 不是安全的相对路径，已跳过")
         return None
+    name = safe
     # 文件存不存在**不在这里报**：45 张图缺目录时每张报一句会把报告刷屏。
     # 存在性由 _load_chapter_images 一次性汇总报告，这里只负责不出裂图。
     if images_ok is not None and name not in images_ok:
@@ -1746,6 +1749,15 @@ def _zip_bytes(entries: list[tuple[str, bytes | Path, bool]]) -> bytes:
     return buf.getvalue()
 
 
+# 章节插图的读取预算（A23）。与 KF8 读取 ZIP 的预算同一口径：远大于任何
+# 正常书，远小于能压垮机器。一张 64 MB 的插图已经离谱；整本插图合计 512 MB
+# 也远超正常画册（一本 746 章的小说连插图通常 100 MB 以内）。
+#
+# 超限一律**明确拒绝**，不许静默截断或丢图 —— 丢一张图用户看不出来，
+# 而"这本书打不出来"是能解释的。
+MAX_CHAPTER_IMAGE_BYTES = 64 * 1024 * 1024
+MAX_CHAPTER_IMAGES_TOTAL_BYTES = 512 * 1024 * 1024
+
 # 各图片格式的文件头魔数。用前缀比对而不是完整解析：我们不修改图片，
 # 只需要判断"它到底是不是一张这个格式的图"。
 _IMAGE_MAGIC = {
@@ -1851,6 +1863,7 @@ def _load_chapter_images(
     返回的 dict 保留插入顺序（= 书中出现顺序），entries 按它写包。
     """
     names: list[str] = []
+    invalid: list[str] = []
     for paras in (
         book.front_matter,
         *(ch.paragraphs for ch in book.chapters),
@@ -1859,9 +1872,14 @@ def _load_chapter_images(
         for p in paras:
             if p.kind != "image":
                 continue
-            name = _text_of(p.text)
-            if name and name not in names:
+            raw = _text_of(p.text)
+            name = safe_image_name(raw)
+            if name is None:
+                invalid.append(raw)
+            elif name not in names:
                 names.append(name)
+    if invalid:
+        _warn_once(warnings, f"{len(invalid)} 个图片引用路径不合法，已跳过")
     if not names:
         return {}
     if image_dir is None:
@@ -1875,17 +1893,41 @@ def _load_chapter_images(
     # 逐张收集失败原因，最后汇总成一条警告：一本带 47 张插图的书若图片目录
     # 整个搬走了，逐张报警会把报告刷成 47 行同一句话，真正的其他问题被埋掉。
     problems: list[str] = []
+    total_bytes = 0
     for name in names:
-        # 文件名合法性在 _render_figure 里还会再挡一次；这里先挡住路径穿越，
-        # 因为下一步就是拿它拼真实路径去读文件。
-        if "/" in name or "\\" in name or ".." in name:
-            problems.append(f"{name}（文件名不合法）")
+        safe = safe_image_name(name)
+        if safe is None:
+            problems.append(f"{name}（路径不合法）")
             continue
-        ext = Path(name).suffix.lower()
+        ext = Path(safe).suffix.lower()
         if ext not in _IMAGE_TYPES:
             problems.append(f"{name}（扩展名不认识，只支持 jpg/png/gif）")
             continue
-        path = base / name
+        path = base.joinpath(*PurePosixPath(safe).parts)
+        try:
+            path.resolve().relative_to(base.resolve())
+        except (OSError, ValueError):
+            problems.append(f"{name}（路径越过图片目录）")
+            continue
+        try:
+            size = path.stat().st_size
+        except OSError:
+            problems.append(f"{name}（找不到）")
+            continue
+        if size > MAX_CHAPTER_IMAGE_BYTES:
+            raise ValueError(
+                f"插图 {name} 有 {size / 1024 / 1024:.1f} MB，超过单张 "
+                f"{MAX_CHAPTER_IMAGE_BYTES // 1024 // 1024} MB 上限：拒绝打包"
+                "（不静默丢图，请先缩小这张图）"
+            )
+        total_bytes += size
+        if total_bytes > MAX_CHAPTER_IMAGES_TOTAL_BYTES:
+            raise ValueError(
+                f"这本 EPUB 的插图合计超过 "
+                f"{MAX_CHAPTER_IMAGES_TOTAL_BYTES // 1024 // 1024} MB 上限"
+                f"（已累计 {total_bytes / 1024 / 1024:.1f} MB）：拒绝打包，"
+                "请先压缩插图或拆成上下册"
+            )
         try:
             head = _read_head(path, len(_IMAGE_MAGIC[ext]))
         except OSError:
@@ -2215,9 +2257,25 @@ def write_epub(book: Book, path: str | Path, **kwargs) -> EpubResult:
     父目录不存在就顺手建（调用方常写 outputs/<书名>/book.epub 这种新目录）；
     写入内容与 build_epub 的 data 是同一份字节，不会因为落盘再变一次。
     """
-    result = build_epub(book, **kwargs)
     target = Path(path)
-    if target.parent and not target.parent.exists():
-        target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(result.data)
+    protected: list[Path] = []
+    if book.source:
+        protected.append(Path(book.source))
+    for key in ("cover_path", "back_cover"):
+        value = kwargs.get(key)
+        if value:
+            protected.append(Path(value))
+    image_dir = kwargs.get("image_dir")
+    if image_dir:
+        base = Path(image_dir)
+        for paras in (book.front_matter, *(c.paragraphs for c in book.chapters), book.tail_matter):
+            for para in paras:
+                if para.kind != "image":
+                    continue
+                safe = safe_image_name(para.text)
+                if safe:
+                    protected.append(base.joinpath(*PurePosixPath(safe).parts))
+    ensure_safe_target(target, protected)
+    result = build_epub(book, **kwargs)
+    atomic_write(target, result.data, inputs=protected)
     return result

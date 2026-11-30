@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from .api import Api
+from .api import Api, JsApi
 
 WINDOW_TITLE = "活板"
 
@@ -41,7 +41,7 @@ def main() -> int:
     window = webview.create_window(
         WINDOW_TITLE,
         html=_read_ui(),
-        js_api=api,
+        js_api=JsApi(api),
         width=1040,
         height=760,
         min_size=(720, 520),
@@ -92,6 +92,7 @@ def _register_drop(window) -> None:
         paths = _dropped_paths(event)
         if not paths:
             return
+        api._authorize_input(paths[0])
         # 本期只接一个文件（docs/gui-design.md 的「三个实现陷阱」一节陷阱 3）：多个同名 basename 时 pywebview 按
         # unquote 后的文件名匹配并 remove，中途会配错。接第一个是"确定的"。
         window.evaluate_js(

@@ -1,0 +1,18 @@
+# CI 直接依赖与关键传递依赖锁。pyproject 仍保留兼容下界，安装时用本文件约束。
+pywebview==6.2.1
+Pillow==11.1.0
+fonttools==4.47.0
+pyinstaller==6.3.0
+setuptools==69.0.3
+wheel==0.45.1
+
+proxy_tools==0.1.0
+bottle==0.13.4
+typing_extensions==4.16.0
+altgraph==0.17.4
+pyinstaller-hooks-contrib==2023.11
+packaging==23.2
+
+pythonnet==3.1.0; sys_platform == "win32"
+pefile==2023.2.7; sys_platform == "win32"
+pywin32-ctypes==0.2.2; sys_platform == "win32"

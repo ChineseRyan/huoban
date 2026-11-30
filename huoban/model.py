@@ -24,10 +24,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import NamedTuple
 
 from .diagnose import cn_to_int, match_chapter, strip_frame
+from .writes import atomic_write_text
 
 # schema 版本。字段增删、语义变化（例如 level 的含义改了）时必须 +1，
 # 让 from_dict 能拒绝按旧语义读新文件，而不是读出一本错的书。
@@ -49,6 +50,39 @@ PARAGRAPH_KINDS = ("body", "heading", "blank", "note", "verse", "sep", "image")
 # image 段的 text 必须满足：非空、纯文件名（不含 / \ 与 ..）、扩展名在此表内 ——
 # 渲染层会把它直接拼成 ../Images/<name> 写进 xhtml，脏名字会变成路径穿越。
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".gif")
+
+
+def safe_image_name(name: object) -> str | None:
+    """把图片引用收成安全的包内相对路径；非法时返回 None。
+
+    允许 ``nested/pic.png`` 这类安全的子目录引用，但拒绝绝对路径、驱动器
+    相对名（``C:secret.png``）、反斜杠、空组件与任何 ``..`` 穿越。
+    """
+    text = "" if name is None else str(name)
+    if not text or text != text.strip() or "\\" in text or "\x00" in text:
+        return None
+    windows = PureWindowsPath(text)
+    if windows.drive or windows.root or text.startswith("/"):
+        return None
+    parts = PurePosixPath(text).parts
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        return None
+    if ":" in parts[0]:
+        return None
+    normalized = PurePosixPath(*parts).as_posix()
+    if PurePosixPath(normalized).suffix.lower() not in IMAGE_EXTS:
+        return None
+    return normalized
+
+
+class ChapterTreeError(ValueError):
+    """章节树里有结构性字段读不出来（比如章号是无穷大）。
+
+    为什么不静默退默认：章号参与序号校验与目录生成，把它悄悄变成 None
+    等于"读进去了但读错了"。这里给一句能照做的话，由 CLI/GUI 当成
+    「文件不能处理」展示。
+    """
+
 
 # anchor / refs 里的 id 会被原样拼进 xhtml 的 id="..." 与 href="#..."：
 # 只要带空白、引号、尖括号或 & 就能跳出属性、注入标签。用"白名单"而不是
@@ -347,21 +381,33 @@ def _as_int(value, default: int = 0) -> int:
 
     脏 JSON 不该让整本书读不进来 —— 一个 level 写错不该毁掉 500 章的内容。
     bool 要单独挡掉，因为 Python 里 True 是 int 的子类，会悄悄变成 1。
+
+    `OverflowError` 必须一起捕（A21）：JSON 里的 `1e999` 会被解析成无穷大，
+    `int(float("inf"))` 抛的正是它 —— 不捕就会让整本书 load 崩掉。
     """
     if isinstance(value, bool):
         return default
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
-def _as_optional_int(value) -> int | None:
-    """同 _as_int，但保留 None 的语义（"没解析出序号"和"序号是 0"是两回事）。"""
+def _as_optional_int(value, *, label: str = "章号") -> int | None:
+    """同 _as_int，但保留 None 的语义（"没解析出序号"和"序号是 0"是两回事）。
+
+    与 `_as_int` 的差别：章号是结构字段，坏值不能悄悄变 None（那等于读进去
+    一本序号错位的书），要抛 `ChapterTreeError` 让人看见（A21）。
+    """
     if value is None or isinstance(value, bool):
         return None
     try:
         return int(value)
+    except OverflowError as exc:
+        raise ChapterTreeError(
+            f"章节树里的{label}不是可用的整数（数值太大：{value!r}）："
+            "请把这一章改成普通整数，或删掉它重新清洗一遍"
+        ) from exc
     except (TypeError, ValueError):
         return None
 
@@ -439,7 +485,7 @@ def from_dict(d: dict) -> Book:
     )
 
 
-def save(book: Book, path: Path) -> None:
+def save(book: Book, path: Path, *, protect=()) -> None:
     """把章节树写成 JSON 文件（UTF-8）。
 
     为什么固定 ensure_ascii=False：这份文件是给人排查用的，
@@ -448,10 +494,8 @@ def save(book: Book, path: Path) -> None:
     父目录不存在就顺手建：调用方写的常是 outputs/<书名>/book.json 这种新目录。
     """
     path = Path(path)
-    if not path.parent.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(to_dict(book), ensure_ascii=False, indent=2) + "\n"
-    path.write_text(text, encoding="utf-8")
+    atomic_write_text(path, text, inputs=protect)
 
 
 def load(path: Path) -> Book:
@@ -562,16 +606,13 @@ def validate_items(book: Book) -> list[dict]:
         """单段的契约检查（图片文件名白名单 / caption 归属）。"""
         if p.kind == "image":
             name = p.text.strip()
+            safe = safe_image_name(name)
             if not name:
                 _add("image_name", LEVEL_LAYOUT, f"{label}有图片段的文件名为空：渲染层拼不出图片路径")
-            elif "/" in name or "\\" in name or ".." in name:
+            elif safe is None:
                 _add("image_name", LEVEL_LAYOUT,
-                    f"{label}图片文件名 {name!r} 含路径分隔符或 ..（只许纯文件名）"
-                )
-            elif Path(name).suffix.lower() not in IMAGE_EXTS:
-                _add("image_name", LEVEL_LAYOUT,
-                    f"{label}图片文件名 {name!r} 的扩展名不在白名单"
-                    f"（只允许 {'/'.join(IMAGE_EXTS)}）"
+                    f"{label}图片文件名 {name!r} 不是安全的相对路径"
+                    "（拒绝绝对路径、驱动器相对名、反斜杠与 .. 穿越）"
                 )
         elif p.caption:
             # caption 是图说，只属于 image 段；出现在正文段上说明上游标错了，

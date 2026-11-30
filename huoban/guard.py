@@ -12,8 +12,12 @@
    不许静默停、不许静默禁用 —— 见 `Budget`。
 
 为什么不用 signal 做超时：Windows 上没有可靠的实现（`signal.setitimer` 不存在，
-`SIGALRM` 没有），拿不到的东西不许写进设计。所以超时是**协作式**的：
+`SIGALRM` 没有），拿不到的东西不许写进设计。所以 `Budget` 是**协作式**的：
 调用方在自己的循环里调 `tick()`，到线就抛。
+
+协作式挡不住单次 `re.search` 内部的灾难性回溯（B10）：那一步不会回到
+解释器循环。这种"一次调用就可能无限久"的场景用 `guarded_search` ——
+它在子进程里跑，到点 `terminate()`，是真正的硬超时。
 
 库代码只返回数据、不 print：本模块一个 print 都没有，也不抛 NotImplemented 之外
 的意外异常（`compile_checked` 对任何输入都只返回）。
@@ -25,7 +29,10 @@ import re
 import time
 from collections.abc import Iterable
 
-__all__ = ["compile_checked", "Budget", "BudgetExceeded", "explain_re_error"]
+__all__ = [
+    "compile_checked", "Budget", "BudgetExceeded", "explain_re_error",
+    "guarded_search",
+]
 
 
 # Python 的 re.error 消息是英文，而且相当一部分是"机翻味"的短语。
@@ -97,10 +104,69 @@ def compile_checked(pattern, flags: int = 0):
     except re.error as exc:
         position = _line_col(pattern, getattr(exc, "pos", None))
         return (None, explain_re_error(exc), position)
+    except RecursionError:
+        # B10：2000 层括号会让编译器的递归超限。这是"正则本身太深"，
+        # 用户能改，不是程序坏了 —— 给一句能照做的话，别漏出 traceback。
+        return (
+            None,
+            "正则嵌套太深（括号层数超过编译上限）：请把它拆成几条更简单的正则",
+            None,
+        )
     except (TypeError, ValueError, OverflowError) as exc:
         # flags 传了非法值这类调用方错误：同样只返回，把原文带上便于定位。
         return (None, f"正则编译不了：{exc}", None)
     return (compiled, "", None)
+
+
+def _search_worker(queue, pattern: str, text: str, flags: int) -> None:
+    """子进程里跑一次 `re.search`，结果放回队列（B10 的硬超时隔离）。"""
+    try:
+        matched = re.search(pattern, text, flags) is not None
+        queue.put({"matched": bool(matched), "reason": ""})
+    except re.error as exc:
+        queue.put({"matched": False, "reason": explain_re_error(exc)})
+    except BaseException as exc:  # noqa: BLE001 - 子进程里出错要如实回传
+        queue.put({"matched": False, "reason": f"{type(exc).__name__}: {exc}"})
+
+
+def guarded_search(pattern: str, text: str, *, seconds: float = 2.0, flags: int = 0) -> dict:
+    """带**硬超时**的 `re.search`：灾难性回溯会被真终止，不是协作式让步。
+
+    为什么必须是子进程：Windows 上没有能打断正在执行的 Python 线程的手段，
+    `str` 上的 `re.search` 一旦进入灾难回溯就不会回到解释器循环，`Budget`
+    那种协作式 tick 根本没机会执行。只有另起一个进程再 `terminate()` 才
+    真的停得下来。
+
+    返回 `{"matched": bool, "timed_out": bool, "reason": str}`；超时时
+    `matched=False`、`timed_out=True`、`reason` 写明了几秒。
+    """
+    import multiprocessing as mp
+
+    seconds = max(0.01, float(seconds or 0.01))
+    ctx = mp.get_context("spawn")
+    queue = ctx.Queue()
+    proc = ctx.Process(
+        target=_search_worker, args=(queue, pattern, text, flags), daemon=True
+    )
+    proc.start()
+    proc.join(seconds)
+    if proc.is_alive():
+        proc.terminate()
+        proc.join(2)
+        return {
+            "matched": False,
+            "timed_out": True,
+            "reason": f"搜索超时（{seconds:g} 秒），已强制终止这次搜索",
+        }
+    try:
+        result = queue.get(timeout=2)
+    except BaseException:  # noqa: BLE001 - 子进程异常退出也要给结论
+        result = {"matched": False, "reason": "搜索进程异常退出"}
+    return {
+        "matched": bool(result.get("matched")),
+        "timed_out": False,
+        "reason": str(result.get("reason") or ""),
+    }
 
 
 class BudgetExceeded(Exception):

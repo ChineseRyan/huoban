@@ -4629,6 +4629,29 @@ def case_clean_file_passes_on_step_through():
     assert "scan" in seen and "merge" in seen, f"clean_file 没把 on_step 透下去：{set(seen)}"
 
 
+def case_inline_ad_guard_keeps_wechat_narrative() -> None:
+    """A09：『他走了。微信 明天见。』的后半句是正文，不许切掉。"""
+    text = _text("第一章 开始", "他走了。微信 明天见。")
+    res = clean_text(text, source="假书.txt")
+    texts = [p.text for p in res.book.front_matter] + [
+        p.text for c in res.book.chapters for p in c.paragraphs
+    ]
+    assert any("明天见" in t for t in texts), texts
+    assert res.report["fixed"]["inline_ad_cut_lines"] == 0, res.report["fixed"]
+
+
+def case_short_same_title_chapters_with_different_content_are_kept() -> None:
+    """A10a：短章不能仅凭段数少，就当成同名空壳合并。"""
+    text = _text(
+        "第一章 同名", "第一段。",
+        "第一章 同名", "第二段。",
+    )
+    res = clean_text(text, source="假书.txt")
+    assert len(res.book.chapters) == 2, [c.title for c in res.book.chapters]
+    bodies = [p.text for c in res.book.chapters for p in c.paragraphs]
+    assert "第一段。" in bodies and "第二段。" in bodies, bodies
+
+
 _CASES = [
     case_plain_structure,
     case_start_line_is_original,
@@ -4846,6 +4869,8 @@ _CASES = [
     case_duplicate_chapter_same_number_and_same_content_is_merged,
     case_duplicate_chapter_same_number_different_content_is_kept,
     case_duplicate_chapters_reported_only_when_merged,
+    case_inline_ad_guard_keeps_wechat_narrative,
+    case_short_same_title_chapters_with_different_content_are_kept,
     # 0.4.0 圈码注释块：note 段 + 正文 refs + 围住注释块的分隔线
     case_circled_note_block_becomes_note_with_refs,
     case_body_text_drops_the_original_circled_mark,

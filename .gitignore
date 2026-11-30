@@ -26,6 +26,9 @@ samples/out_*/
 # 只有 build/gui.spec 本身要进版本控制 —— 它是构建配方。
 build/*
 !build/gui.spec
+!build/release_assets.py
+!build/licenses/
+!build/licenses/*
 dist/
 
 # 自检与崩溃日志写在 exe 旁边，属于运行期产物

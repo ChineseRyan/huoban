@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -36,6 +37,7 @@ os.environ["HUOBAN_WORK_ROOT"] = str(_WORK_SANDBOX)
 # 进产物目录，「只有成品」那条就红了）。同样整根换到临时目录。
 os.environ["HUOBAN_PREFS_PATH"] = str(_WORK_SANDBOX / "prefs" / "prefs.json")
 
+from gui import api as gapi  # noqa: E402
 from gui.api import (  # noqa: E402
     Api,
     InputError,
@@ -54,6 +56,7 @@ from gui.api import (  # noqa: E402
     safe_name,
 )
 from huoban.clean import clean_text  # noqa: E402
+from huoban.writes import WriteConflict  # noqa: E402
 
 # 一份"什么都有"的假数据：整行广告 + 目录条目 + 碎行合并 + 行内广告。
 SAMPLE = """目录
@@ -5090,6 +5093,290 @@ def case_product_overwrite_still_asks_even_with_delete_source():
     assert (root / "书.epub").read_bytes() == b"OLD PRODUCT", "问之前动了旧产物"
 
 
+def case_delete_source_missing_file_is_not_reported_as_deleted():
+    """A25：原稿在付梓前就已经不在原处时，不许报 source_deleted=true。"""
+    root = _tmp_root("delete-missing")
+    src = root / "书.txt"
+    src.write_text(SAMPLE, encoding="utf-8")
+
+    with _prefs_for(single_file=True, outdir="", delete_source=True):
+        api = Api()
+        jid = api.import_file(str(src))["job_id"]
+        assert _poll_job(api, jid).get("error") == "", "导入失败，用例没法复现"
+        # 模拟「本程序之外」先把原稿挪走（不删，只是原位不再有它）
+        src.rename(root / "被外部挪走.txt")
+        res = api.build_epub(jid, {"title": "书", "format": "epub", "fonts": False})
+        assert res.get("job_id"), res
+        done = _poll_job(api, res["job_id"])
+
+    payload = done.get("payload") or {}
+    assert not done.get("error"), done.get("error")
+    assert payload.get("source_deleted") is False, (
+        f"原稿本来就不在了，却报了已删除：{payload.get('source_deleted')}"
+    )
+    texts = " ".join(str(a.get("text") or "") for a in payload.get("alerts") or [])
+    assert "不在" in texts or "没有" in texts, f"没有说清原稿本来就不在：{texts}"
+
+
+def case_commit_failure_leaves_no_unexplained_new_file():
+    """A26：旧文件已回收、改名失败时，目录里不许留看不懂的 `.new`。"""
+    root = _tmp_root("commit-fail")
+    target = root / "书.epub"
+    target.write_bytes(b"OLD")
+    part = root / ".书.part-test.epub"
+    part.write_bytes(b"NEW")
+    real = gapi.os.replace
+
+    def boom(src, dst):
+        if str(dst) == str(target):
+            raise OSError("模拟改名失败")
+        return real(src, dst)
+
+    gapi.os.replace = boom
+    try:
+        try:
+            gapi._commit_part(part, target)
+        except OSError as exc:
+            message = str(exc)
+        else:
+            raise AssertionError("改名失败没有抛错")
+    finally:
+        gapi.os.replace = real
+
+    leftovers = sorted(p.name for p in root.iterdir())
+    assert "书.epub.new" not in leftovers, f"留下了看不懂的 .new：{leftovers}"
+    assert "回收站" in message, message
+
+
+def case_discard_reports_failure_without_recycle_bin():
+    """B11：没有回收能力时 discard 不许报 ok，文件也不许真删。"""
+    root = _tmp_root("no-recycle")
+    product = root / "书.epub"
+    product.write_bytes(b"PK")
+    api = Api()
+    job = Job("j", stage="build")
+    job.payload = {"product": str(product), "outdir": str(root)}
+    api._jobs["j"] = job
+    api._sessions["j"] = Session(source=root / "src.txt", outdir=root, work=root / "work")
+    original = getattr(gapi, "_recycle_capable", None)
+    gapi._recycle_capable = lambda: False
+    try:
+        res = api.discard("j")
+    finally:
+        if original is None:
+            del gapi._recycle_capable
+        else:
+            gapi._recycle_capable = original
+    assert res.get("ok") is False, f"没有回收站却报成功：{res}"
+    assert "回收站" in str(res.get("error") or ""), res
+    assert product.is_file(), "没有回收能力时不许真删"
+
+
+def case_cancel_reports_failure_without_recycle_bin():
+    """B11：没有回收能力时 cancel 不许只立旗就报 ok。"""
+    api = Api()
+    job = Job("j", stage="build")
+    api._jobs["j"] = job
+    original = getattr(gapi, "_recycle_capable", None)
+    gapi._recycle_capable = lambda: False
+    try:
+        res = api.cancel("j")
+    finally:
+        if original is None:
+            del gapi._recycle_capable
+        else:
+            gapi._recycle_capable = original
+    assert res.get("ok") is False, f"没有回收站却报取消成功：{res}"
+    assert "回收站" in str(res.get("error") or ""), res
+
+
+def case_cover_normalization_refuses_input_alias() -> None:
+    """A02：自定义封面归一化目标撞原书硬链接时必须拒绝。"""
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        src = root / "cover.png"
+        Image.new("RGB", (8, 8), (200, 30, 30)).save(src, "PNG")
+        original = root / "原书.txt"
+        original.write_text("原书字节，绝不能动。", encoding="utf-8")
+        target = root / "cover_custom.jpg"
+        os.link(original, target)
+        before = original.read_bytes()
+        try:
+            gapi._normalize_cover_image(src, target, protect=(original,))
+        except (WriteConflict, OSError):
+            pass
+        else:
+            raise AssertionError("封面硬链接别名没有被拒绝")
+        assert original.read_bytes() == before
+
+
+def case_publish_intermediates_refuses_nested_alias_before_copy() -> None:
+    """A03：嵌套 images/victim.bin 撞原书时，整次发布失败且原书不变。"""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        work, out = root / "work", root / "out"
+        (work / "images").mkdir(parents=True)
+        (out / "images").mkdir(parents=True)
+        original = root / "原书.txt"
+        original.write_text("原书字节，绝不能动。", encoding="utf-8")
+        os.link(original, out / "images" / "victim.bin")
+        (work / "images" / "victim.bin").write_bytes(b"REPLACEMENT-FROM-WORK")
+        (work / "report.json").write_text("{}", encoding="utf-8")
+        before = original.read_bytes()
+        problem = gapi._publish_intermediates(work, out, original)
+        assert problem, "嵌套硬链接没有被拒绝"
+        assert original.read_bytes() == before, "原书被中间态覆盖"
+
+
+def _build_session(root: Path, title: str) -> Session:
+    src = root / f"{title}.txt"
+    src.write_text(f"第一章 {title}\n\n正文一段。\n", encoding="utf-8")
+    result = clean_text(src.read_text(encoding="utf-8"), source=str(src))
+    work = root / f"work-{title}"
+    work.mkdir()
+    out = root / f"out-{title}"
+    out.mkdir()
+    return Session(source=src, result=result, outdir=out, work=work, state="idle")
+
+
+def case_gui_rechecks_target_after_precheck_race() -> None:
+    """A06：预检后目标被换成原书硬链接，提交点仍必须拒绝。"""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        api = Api()
+        session = _build_session(root, "审计样本")
+        target = session.outdir / "审计样本.epub"
+        before = session.source.read_bytes()
+        original = api._cover_for_build
+        def hook(_sess, _meta):
+            os.link(session.source, target)
+            return None
+        api._cover_for_build = hook
+        job = Job("probe", stage="build")
+        try:
+            try:
+                api._run_build(job, session, {"title": "审计样本", "fonts": False})
+            except (WriteConflict, OSError, SystemExit):
+                pass
+            else:
+                assert job.payload and job.payload.get("needs_confirm") is True, job.payload
+        finally:
+            api._cover_for_build = original
+        assert session.source.read_bytes() == before, "原书被 GUI 构建覆盖"
+
+
+def case_gui_commit_failure_leaves_no_partial_formal_file() -> None:
+    """A06：正式件提交失败时不能留下半截 EPUB。"""
+    from huoban import writes
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        api = Api()
+        session = _build_session(root, "第二本")
+        target = session.outdir / "第二本.epub"
+        original = writes.os.replace
+        def fail(*_args, **_kwargs):
+            raise OSError("audit commit failure")
+        writes.os.replace = fail
+        try:
+            try:
+                api._run_build(Job("probe", stage="build"), session,
+                               {"title": "第二本", "fonts": False})
+            except (OSError, SystemExit):
+                pass
+            else:
+                raise AssertionError("提交失败没有抛错")
+        finally:
+            writes.os.replace = original
+        assert not target.exists(), "失败后留下了半截正式 EPUB"
+
+
+def case_same_session_rejects_second_worker() -> None:
+    """A14：apply_adjust/force_import 在首个 worker 结束前必须拒绝第二次。"""
+    for method in ("apply_adjust", "force_import"):
+        api = Api()
+        session = Session(source=Path("fake.txt"), result=clean_text("第一章\n正文"), state="idle")
+        api._sessions["s"] = session
+        started, second, release = threading.Event(), threading.Event(), threading.Event()
+        count = 0
+        lock = threading.Lock()
+        def fake_import(_job, _session):
+            nonlocal count
+            with lock:
+                count += 1
+                if count == 1:
+                    started.set()
+                else:
+                    second.set()
+            release.wait(10)
+        api._run_import = fake_import
+        first = getattr(api, method)("s", {}) if method == "apply_adjust" else api.force_import("s")
+        assert started.wait(5), (method, first)
+        again = getattr(api, method)("s", {}) if method == "apply_adjust" else api.force_import("s")
+        assert not second.wait(2), (method, first, again)
+        assert again.get("error"), (method, again)
+        release.set()
+        deadline = time.time() + 5
+        while time.time() < deadline and not api.job_poll(first["job_id"]).get("done"):
+            time.sleep(0.01)
+
+
+def case_js_bridge_rejects_unapproved_paths() -> None:
+    """A16：渲染器桥不能任意读 TXT、开文件或写 AZW3。"""
+    from gui.api import JsApi
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        api = Api()
+        bridge = JsApi(api)
+        secret = root / "secret.txt"
+        secret.write_text("第一章\n秘密正文", encoding="utf-8")
+        assert bridge.import_excerpt(str(secret)).get("error")
+        opened = []
+        api.open_file = lambda path: opened.append(path) or {"ok": True}
+        assert bridge.open_file(str(secret)).get("error")
+        assert not opened, opened
+        assert bridge.export_kf8(str(root / "any.epub"), str(root / "any.azw3")).get("error")
+
+
+def case_js_bridge_does_not_open_arbitrary_output_sibling() -> None:
+    """A16：产物目录可能是源书目录，不能因此放开同目录任意文件。"""
+    from gui.api import JsApi
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        api = Api()
+        bridge = JsApi(api)
+        secret = root / "secret.txt"
+        secret.write_text("秘密正文", encoding="utf-8")
+        api._sessions["s"] = Session(source=root / "source.txt", outdir=root, work=root / "work", state="idle")
+        opened = []
+        api.open_file = lambda path: opened.append(path) or {"ok": True}
+        assert bridge.open_file(str(secret)).get("error")
+        assert not opened, opened
+
+
+def case_js_bridge_allows_native_selected_input_and_session_product() -> None:
+    """A16：原生选文件/拖放授权的输入与本会话成品仍可正常调用。"""
+    from gui.api import JsApi
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        api = Api()
+        bridge = JsApi(api)
+        src = root / "selected.txt"
+        src.write_text("第一章 开始\n\n正文一段。\n正文二段。\n", encoding="utf-8")
+        api._authorize_input(src)
+        assert not bridge.import_excerpt(str(src)).get("error")
+        out = root / "out"
+        out.mkdir()
+        product = out / "selected.epub"
+        product.write_bytes(b"PK")
+        api._sessions["s"] = Session(source=src, outdir=out, work=root / "work", state="idle")
+        api._authorize_product(product, out)
+        opened = []
+        api.open_file = lambda path: opened.append(str(path)) or {"ok": True}
+        assert bridge.open_file(str(product)) == {"ok": True}
+        assert opened == [str(product)], opened
+
+
 _CASES = [
     # 0.4.1：只留成书不建 _gui（成品直接落源文件目录）
     case_single_file_on_puts_product_beside_the_source,
@@ -5297,6 +5584,18 @@ _CASES = [
     case_cancel_import_keeps_the_previous_product,
     case_discard_only_recycles_this_tasks_product,
     case_build_refuses_cover_png_that_aliases_the_source,
+    case_cover_normalization_refuses_input_alias,
+    case_publish_intermediates_refuses_nested_alias_before_copy,
+    case_gui_rechecks_target_after_precheck_race,
+    case_gui_commit_failure_leaves_no_partial_formal_file,
+    case_same_session_rejects_second_worker,
+    case_js_bridge_rejects_unapproved_paths,
+    case_js_bridge_does_not_open_arbitrary_output_sibling,
+    case_js_bridge_allows_native_selected_input_and_session_product,
+    case_delete_source_missing_file_is_not_reported_as_deleted,
+    case_commit_failure_leaves_no_unexplained_new_file,
+    case_discard_reports_failure_without_recycle_bin,
+    case_cancel_reports_failure_without_recycle_bin,
 ]
 
 

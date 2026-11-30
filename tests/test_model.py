@@ -28,6 +28,7 @@ from huoban.model import (  # noqa: E402
     stats,
     to_dict,
     validate,
+    validate_items,
 )
 
 
@@ -431,6 +432,65 @@ def case_v1_tree_reserializes_unchanged() -> None:
     assert to_dict(book)["front_matter"] == v1["front_matter"]
 
 
+def case_comma_narrative_is_not_heading() -> None:
+    """A10b：逗号叙述留在正文，不能变成章节标题。"""
+    assert parse_heading("第一章，他走了，") is None
+    assert parse_heading("第一章：他走了") is not None
+
+
+def case_image_name_rejects_drive_relative_and_allows_nested() -> None:
+    """A20：驱动器相对名必须拒绝，安全的嵌套子目录图片仍合法。"""
+    bad = Book(encoding="utf-8", chapters=[Chapter(
+        title="第一章", number=1,
+        paragraphs=[Paragraph(text="C:secret.png", kind="image")],
+    )])
+    assert any(x["code"] == "image_name" for x in validate_items(bad)), validate_items(bad)
+    good = Book(encoding="utf-8", chapters=[Chapter(
+        title="第一章", number=1,
+        paragraphs=[Paragraph(text="nested/pic.png", kind="image")],
+    )])
+    assert not any(x["code"] == "image_name" for x in validate_items(good)), validate_items(good)
+
+
+def case_overflow_chapter_number_is_a_readable_error() -> None:
+    """A21：章号写成 1e999（JSON 解出来是 inf）不许漏出 OverflowError。"""
+    p = _tmp_dir() / "overflow-book.json"
+    p.write_text(
+        '{"version": "2", "chapters": [{"title": "第一章", "number": 1e999}]}',
+        encoding="utf-8",
+    )
+    try:
+        load(p)
+    except OverflowError as exc:
+        raise AssertionError(f"章号 1e999 漏出了 OverflowError：{exc}")
+    except ValueError as exc:
+        text = str(exc)
+        assert "章号" in text or "整数" in text, text
+    else:
+        raise AssertionError("章号 1e999 被静默吞掉了（应当报错）")
+
+
+def case_overflow_width_degrades_to_default() -> None:
+    """A21：width 这类非结构字段遇到 inf 退默认，不许让整本书读不进来。"""
+    book = from_dict({
+        "version": "2",
+        "chapters": [{
+            "title": "第一章",
+            "paragraphs": [{"text": "a.png", "kind": "image", "width": float("inf")}],
+        }],
+    })
+    assert book.chapters[0].paragraphs[0].width == 0
+    # refs 的 at 同理
+    book2 = from_dict({
+        "version": "2",
+        "chapters": [{
+            "title": "第一章",
+            "paragraphs": [{"text": "正文", "refs": [{"at": float("inf"), "note": "n1"}]}],
+        }],
+    })
+    assert book2.chapters[0].paragraphs[0].refs[0]["at"] == 0
+
+
 def main() -> int:
     cases = [
         case_roundtrip,
@@ -447,6 +507,10 @@ def main() -> int:
         case_version_guard,
         case_v1_tree_reserializes_unchanged,
         case_framed_heading_keeps_its_number,
+        case_comma_narrative_is_not_heading,
+        case_image_name_rejects_drive_relative_and_allows_nested,
+        case_overflow_chapter_number_is_a_readable_error,
+        case_overflow_width_degrades_to_default,
     ]
     failed = 0
     for c in cases:
@@ -456,6 +520,9 @@ def main() -> int:
         except AssertionError as e:
             failed += 1
             print(f"FAIL {c.__name__}: {e}")
+        except Exception as e:  # noqa: BLE001 - 一条炸了不许打断整轮
+            failed += 1
+            print(f"ERROR {c.__name__}: {type(e).__name__}: {e}")
     print(f"\n{len(cases) - failed}/{len(cases)} passed")
     return 1 if failed else 0
 

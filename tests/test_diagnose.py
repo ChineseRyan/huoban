@@ -23,7 +23,9 @@ sys.path.insert(0, str(ROOT))
 from huoban.diagnose import (  # noqa: E402
     _numbering,
     cn_to_int,
+    judge_ad_line,
     match_chapter,
+    paragraph_shape,
     strip_frame,
     whole_book_in_one_line,
 )
@@ -225,6 +227,42 @@ def case_star_chapter_heading_is_recognized():
     assert numbered["monotonic"] is True, numbered
 
 
+def case_ad_guards_keep_narrative_wechat() -> None:
+    """A09：微信一词本身不是广告，完整叙述句必须保留。"""
+    for line in ("微信到账。", "他走了。微信 明天见。"):
+        ev = judge_ad_line(line, 1)
+        assert ev is not None, line
+        assert ev["whole_line"] is False, (line, ev)
+
+
+def case_comma_after_chapter_unit_is_not_heading() -> None:
+    """A10b：第N章后直接接逗号叙述，不是标题。"""
+    assert match_chapter("第一章，他走了，") is None
+    assert match_chapter("第一章：他走了") == "第N章类"
+    assert match_chapter("第一章 他走了") == "第N章类"
+
+
+def case_numbering_groups_volumes_and_counts_english() -> None:
+    """A18：每卷章号各自连续，英文 Chapter N 也进入编号统计。"""
+    got = _numbering([
+        "第一卷 起", "第一章 甲", "第二章 乙", "第三章 丙",
+        "第二卷 承", "第一章 丁", "第二章 戊", "第三章 己",
+    ])
+    assert got["numeric_titles"] == 6, got
+    assert got["monotonic"] is True, got
+    assert got["duplicate_numbers"] == 0, got
+    assert len(got.get("groups", [])) == 2, got
+    en = _numbering(["Chapter 1", "Chapter 2", "Chapter 3"])
+    assert en["numeric_titles"] == 3 and en["monotonic"] is True, en
+
+
+def case_paragraph_shape_uses_full_zero_width_set() -> None:
+    """A19：diagnose 与 normalize 必须看同一组不可见字符。"""
+    lines = ["正文\u180e隐藏", "正文\u2061不可见"]
+    got = paragraph_shape(lines)
+    assert got["zero_width_count"] == 2, got
+
+
 def main() -> int:
     cases = [
         case_ones_and_tens,
@@ -239,6 +277,10 @@ def main() -> int:
         case_strip_frame_peels_symmetric_borders,
         case_framed_headings_recognized_and_numbered,
         case_star_chapter_heading_is_recognized,
+        case_ad_guards_keep_narrative_wechat,
+        case_comma_after_chapter_unit_is_not_heading,
+        case_numbering_groups_volumes_and_counts_english,
+        case_paragraph_shape_uses_full_zero_width_set,
     ]
     failed = 0
     for c in cases:

@@ -10,8 +10,8 @@
 
 为什么只认 OFL（思源 / Noto / 花园明朝）：内嵌等于把字库数据放进包里分发。个人
 自用没人管，但 OFL 字体在"能随便嵌"这件事上是零成本的正确选项，没有理由为省几
-十 KB 去嵌 SimSun / 华文中宋这类商业字体。所以这里是**白名单**：文件名里没有
-Noto / SourceHan / HanaMin 字样的一律不嵌（另有黑名单做双保险）。花园明朝是
+十 KB 去嵌 SimSun / 华文中宋这类商业字体。所以这里是**白名单**：读取字体 name
+表与 OS/2 的 fsType，家族和许可都对得上才允许；改名不能绕过。花园明朝是
 OFL 1.1 与 Hanazono Font License 双许可（Debian 的 debian/copyright 里两种都
 列了），能嵌。
 
@@ -80,6 +80,13 @@ HEADING_ROLE = "heading"
 EXTB_ROLE = "extb"
 KAI_ROLE = "kai"
 
+# 发行包必须随附的三份字库（源码树允许缺，运行时回退系统字体）。
+RELEASE_FONTS = (
+    "NotoSerifCJKsc-Regular.otf",
+    "HanaMinB.otf",
+    "LXGWWenKai-Regular.ttf",
+)
+
 # 补字字体管的码位范围。花园明朝 B 的 cmap 只有扩展 B 区（实测 42711 个，
 # 基本区 / 扩 A / 扩 C 都是 0），所以限定在这一段，别让它去抢常用字的字形。
 _EXTB_LO = 0x20000
@@ -124,20 +131,28 @@ _CANDIDATES: dict[str, tuple[str, ...]] = {
     ),
 }
 
-# 白名单标记：文件名（小写）里含其中之一才允许内嵌。
-_OFL_MARKERS = (
-    "noto", "sourcehan", "source-serif", "source-sans", "hanamin", "hanazono",
-    # 霞鹜文楷（LXGW WenKai，OFL 1.1）
-    "lxgw", "wenkai",
+# name 表里的家族白名单（小写比较）。文件名只用于发现候选，不能作为许可判据。
+_OFL_FAMILY_MARKERS = (
+    "noto serif cjk sc", "noto sans cjk sc",
+    "noto serif sc", "noto sans sc",
+    "source han serif sc", "source han sans sc",
+    "lxgw wenkai", "霞鹜文楷", "霞鶩文楷",
+    "hanazono mincho b", "花園明朝 b", "hanaminb",
 )
 
-# 黑名单标记：命中就不嵌，哪怕用户显式指了路径。白名单在先，这里只是双保险 ——
-# 防止有人起个 "NotoSongti" 之类的名字把商业字体混进来。
-_COMMERCIAL_MARKERS = (
-    "simsun", "simhei", "simkai", "simfang", "msyh", "msmincho",
-    "stsong", "stzhong", "stkaiti", "stfangso", "stxihei", "stheit",
-    "songti", "kaiti", "fangsong", "pingfang", "hiragino", "mingliu", "yugothic",
+# nameID 13/14 的许可证据。花园明朝 B 是已验证的 OFL/Hanazono 双许可，
+# 它的 name 表只写 glyphwiki 链接，因此另走下面的家族白名单。
+_OFL_LICENSE_MARKERS = (
+    "sil open font license",
+    "openfontlicense.org",
+    "scripts.sil.org/ofl",
 )
+_HANAZONO_FAMILY_MARKERS = (
+    "hanazono mincho b", "花園明朝 b", "hanaminb",
+)
+
+# fsType：受限许可嵌入、禁止子集化、仅位图嵌入。项目要裁子集，命中任一位都拒。
+_FS_TYPE_UNSUITABLE = 0x0002 | 0x0100 | 0x0200
 
 # 角色 → (包内文件名主干, CSS 的 local() 回退链)。
 # local() 只在 url() 取不到时才会被用（比如用户把 Fonts/ 目录解出来单看），
@@ -264,18 +279,54 @@ def _index_dir(directory: Path, *, max_depth: int = 3) -> dict[str, Path]:
     return index
 
 
+def _font_license_metadata(path: Path):
+    """返回 (家族名拼串, 许可文本拼串, fsType)；读不出来返回 None。"""
+    if _TTFont is None:
+        return None
+    try:
+        font = _TTFont(str(path), fontNumber=0, recalcTimestamp=False, lazy=True)
+        try:
+            families = []
+            licenses = []
+            for record in font["name"].names:
+                if record.nameID not in (1, 4, 6, 13, 14):
+                    continue
+                try:
+                    text = record.toUnicode().strip().casefold()
+                except Exception:  # noqa: BLE001 - 单条坏名称不该整份字体崩掉
+                    continue
+                if record.nameID in (1, 4, 6):
+                    families.append(text)
+                else:
+                    licenses.append(text)
+            fs_type = int(font["OS/2"].fsType)
+        finally:
+            font.close()
+    except Exception:  # noqa: BLE001 - 坏字体按不可嵌处理
+        return None
+    return " ".join(families), " ".join(licenses), fs_type
+
+
 def _allow_embed(path: Path) -> bool:
-    """这份字体能不能内嵌：只认 OFL（思源 / Noto / 花园明朝）白名单。
+    """这份字体能不能内嵌：name 表家族、fsType、许可证据三者同时过关。
 
     白名单而不是黑名单，是因为"漏掉一个商业字体"的代价（包里塞了不该带的字库）
-    远大于"少认一个开源字体"（退化回系统字体，用户几乎无感）。
+    远大于"少认一个开源字体"（退化回系统字体，用户几乎无感）。文件名不再参与
+    许可判断，避免把 SimSun 改名成 NotoCommercial.ttf 就绕过去。
     """
-    name = path.name.lower()
     if path.suffix.lower() not in _MEDIA_BY_EXT:
         return False
-    if any(bad in name for bad in _COMMERCIAL_MARKERS):
+    metadata = _font_license_metadata(path)
+    if metadata is None:
         return False
-    return any(good in name for good in _OFL_MARKERS)
+    families, licenses, fs_type = metadata
+    if fs_type & _FS_TYPE_UNSUITABLE:
+        return False
+    if not any(marker in families for marker in _OFL_FAMILY_MARKERS):
+        return False
+    if any(marker in families for marker in _HANAZONO_FAMILY_MARKERS):
+        return True
+    return any(marker in licenses for marker in _OFL_LICENSE_MARKERS)
 
 
 def available_fonts() -> dict[str, str]:

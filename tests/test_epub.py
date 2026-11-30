@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import tempfile
@@ -34,8 +35,9 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from huoban import epub  # noqa: E402
+from huoban import epub, writes  # noqa: E402
 from huoban.epub import build_epub, write_epub  # noqa: E402
+from huoban.writes import WriteConflict  # noqa: E402
 from huoban.model import Book, Chapter, Paragraph  # noqa: E402
 
 NS = {
@@ -1473,6 +1475,141 @@ def case_manifest_ids_unique_when_stems_collide() -> None:
         assert "OEBPS/Images/same.jpg" in result.files, result.files
 
 
+def case_write_epub_refuses_all_input_aliases() -> None:
+    """A05：source/封面/插图目标都不许被 write_epub 覆盖。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        original = tmp / "原书.txt"
+        original.write_text("原书字节，绝不能动。", encoding="utf-8")
+        book = _book(_chapter("第一章", ["正文。"]), source=str(original))
+        try:
+            write_epub(book, original, fonts=False, modified=FIXED_MODIFIED)
+        except WriteConflict:
+            pass
+        else:
+            raise AssertionError("source 别名没有被拒绝")
+        assert original.read_text(encoding="utf-8") == "原书字节，绝不能动。"
+
+        cover = tmp / "cover.png"
+        cover.write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 32)
+        try:
+            write_epub(_book(_chapter("第一章", ["正文。"])), cover,
+                       cover_path=cover, fonts=False, modified=FIXED_MODIFIED)
+        except WriteConflict:
+            pass
+        else:
+            raise AssertionError("封面别名没有被拒绝")
+
+        imgs = tmp / "images"
+        imgs.mkdir()
+        pic = imgs / "pic.png"
+        pic.write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 32)
+        image_book = _book(_chapter("第一章", [Paragraph(text="pic.png", kind="image")]))
+        try:
+            write_epub(image_book, pic, image_dir=imgs, fonts=False, modified=FIXED_MODIFIED)
+        except WriteConflict:
+            pass
+        else:
+            raise AssertionError("插图别名没有被拒绝")
+
+
+def case_write_epub_failure_keeps_old_or_no_formal_file() -> None:
+    """A05：提交失败时正式件保持旧内容或不存在，不能留半截。"""
+    with tempfile.TemporaryDirectory() as td:
+        target = Path(td) / "书.epub"
+        target.write_bytes(b"OLD")
+        original = writes.os.replace
+        def fail(*_args, **_kwargs):
+            raise OSError("audit commit failure")
+        writes.os.replace = fail
+        try:
+            try:
+                write_epub(_book(_chapter("第一章", ["正文。"])), target,
+                           fonts=False, modified=FIXED_MODIFIED)
+            except OSError:
+                pass
+            else:
+                raise AssertionError("提交失败没有抛错")
+        finally:
+            writes.os.replace = original
+        assert target.read_bytes() == b"OLD", target.read_bytes()[:20]
+
+
+def case_drive_relative_image_is_never_opened() -> None:
+    """A20：C:secret.png 必须在读取文件头之前被拒绝。"""
+    called = []
+    original = epub._read_head
+    def spy(path, size):
+        called.append(str(path))
+        return b"\x89PNG\r\n\x1a\n"
+    epub._read_head = spy
+    try:
+        book = _book(_chapter("第一章", [Paragraph(text="C:secret.png", kind="image")]))
+        warnings = []
+        epub._load_chapter_images(book, "X:/images", warnings)
+    finally:
+        epub._read_head = original
+    assert not called, called
+    assert warnings, "拒绝路径穿越必须留下 warning"
+
+
+def case_nested_image_path_is_allowed_and_packed() -> None:
+    """A20：安全的嵌套子目录图片仍要能进包。"""
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td)
+        (base / "nested").mkdir()
+        (base / "nested" / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 32)
+        book = _book(_chapter("第一章", [Paragraph(text="nested/pic.png", kind="image")]))
+        result = _build(book, image_dir=base)
+        assert "OEBPS/Images/nested/pic.png" in result.files, result.files
+
+
+def case_oversized_chapter_image_is_refused() -> None:
+    """A23：单张插图超预算必须人话拒绝，不许静默丢图。"""
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td) / "images"
+        base.mkdir()
+        (base / "big.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 4096)
+        book = _book(_chapter("第一章", [Paragraph(text="big.png", kind="image")]))
+        original = epub.MAX_CHAPTER_IMAGE_BYTES
+        epub.MAX_CHAPTER_IMAGE_BYTES = 1024
+        try:
+            try:
+                _build(book, image_dir=base)
+            except ValueError as exc:
+                text = str(exc)
+                assert "上限" in text or "太大" in text, text
+                assert "big.png" in text, text
+            else:
+                raise AssertionError("超预算的单张插图没有被拒绝（静默丢图也算失败）")
+        finally:
+            epub.MAX_CHAPTER_IMAGE_BYTES = original
+
+
+def case_oversized_total_images_are_refused() -> None:
+    """A23：累计大小超预算同样人话拒绝。"""
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td) / "images"
+        base.mkdir()
+        for name in ("a.png", "b.png"):
+            (base / name).write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 2048)
+        book = _book(_chapter("第一章", [
+            Paragraph(text="a.png", kind="image"),
+            Paragraph(text="b.png", kind="image"),
+        ]))
+        original = epub.MAX_CHAPTER_IMAGES_TOTAL_BYTES
+        epub.MAX_CHAPTER_IMAGES_TOTAL_BYTES = 3000
+        try:
+            try:
+                _build(book, image_dir=base)
+            except ValueError as exc:
+                assert "合计" in str(exc) or "累计" in str(exc) or "上限" in str(exc), str(exc)
+            else:
+                raise AssertionError("插图累计超预算没有被拒绝")
+        finally:
+            epub.MAX_CHAPTER_IMAGES_TOTAL_BYTES = original
+
+
 def main() -> int:
     cases = [
         case_package_structure,
@@ -1526,6 +1663,12 @@ def main() -> int:
         # 用户反馈（2026-11-09）：诗词块行距 / 字体子集收前言
         case_verse_gap_absorbed,
         case_font_subset_includes_front_matter,
+        case_write_epub_refuses_all_input_aliases,
+        case_write_epub_failure_keeps_old_or_no_formal_file,
+        case_drive_relative_image_is_never_opened,
+        case_nested_image_path_is_allowed_and_packed,
+        case_oversized_chapter_image_is_refused,
+        case_oversized_total_images_are_refused,
     ]
     failed = 0
     for c in cases:

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import codecs
 import re
 from dataclasses import dataclass
 
@@ -16,6 +17,8 @@ COMMON_CHARS = frozenset(
     "情己面最女但现前些所同日手又行意动方期它头经长儿回位分爱老因很给名法间斯知世什两次"
     "使身者被高已亲其进此话常与活正感见明问力理点业外将干都还个那"
 )
+# 繁体常用字只参与“同分候选”的可靠性比较，不改变简体候选的语义。
+TRAD_COMMON_CHARS = frozenset("愛臺灣繁體中文測試讀書寫說話們來時為說國會學發現後過這對應將實現與產業發展")
 
 # utf-16-le/be 放在池尾，不是随便排的：
 # 1) 判据只用常用字占比，不用"能不能严格解码"。任意偶数字节的流按 UTF-16LE
@@ -78,6 +81,7 @@ class Candidate:
     replacement_ratio: float
     strict_ok: bool
     note: str = ""
+    tie_evidence: float = 0.0
 
     def as_dict(self) -> dict:
         return {
@@ -132,82 +136,105 @@ def _looks_like_garbage(common_ratio: float, cjk_ratio: float) -> bool:
     return cjk_ratio > 0.0 and common_ratio < 0.15
 
 
+def _sample(raw: bytes, sample_bytes: int) -> bytes:
+    """头尾各取一半：有限窗口也必须看到全文末尾的非 ASCII 内容。"""
+    if len(raw) <= sample_bytes:
+        return raw
+    window = max(1024, sample_bytes // 2)
+    window -= window % 2
+    return raw[:window] + raw[-window:]
+
+
+def _strict_full(raw: bytes, encoding: str) -> bool:
+    try:
+        decoder = codecs.getincrementaldecoder(encoding)("strict")
+    except LookupError:
+        return False
+    try:
+        for start in range(0, len(raw), 1024 * 1024):
+            decoder.decode(raw[start:start + 1024 * 1024], final=False)
+        decoder.decode(b"", final=True)
+        return True
+    except UnicodeDecodeError:
+        return False
+
+
+def _utf16_structure(raw: bytes, encoding: str) -> float:
+    """无中文可打分时，用 NUL 位分布与可打印字符结构识别 UTF-16。"""
+    if encoding not in ("utf-16-le", "utf-16-be") or len(raw) < 4:
+        return 0.0
+    sample = raw[:65536]
+    sample = sample[:len(sample) - len(sample) % 2]
+    nul_side = 1 if encoding == "utf-16-le" else 0
+    units = len(sample) // 2
+    if not units:
+        return 0.0
+    expected = sum(1 for i in range(0, len(sample), 2) if sample[i + nul_side] == 0)
+    other = sum(1 for i in range(0, len(sample), 2) if sample[i + 1 - nul_side] == 0)
+    if expected / units < 0.35 or other / units > 0.05:
+        return 0.0
+    try:
+        text = sample.decode(encoding)
+    except UnicodeDecodeError:
+        return 0.0
+    printable = sum(1 for ch in text if ch.isprintable() or ch in "\t\r\n")
+    if printable / max(len(text), 1) < 0.95:
+        return 0.0
+    return 0.75
+
+
 def detect(raw: bytes, sample_bytes: int = 4_000_000) -> list[Candidate]:
-    """返回按可信度降序排列的编码候选。"""
-    head = raw[:sample_bytes]
+    """返回按可信度降序排列的编码候选；严格判定覆盖全文，评分覆盖头尾。"""
+    sample = _sample(raw, sample_bytes)
     bom_encoding = None
     for bom, enc in _BOMS:
-        if head.startswith(bom):
+        if sample.startswith(bom):
             bom_encoding = enc
             break
 
-    # BOM 已经指明了 UTF-16/UTF-32 时不再打分：这类编码的"像不像中文"没有
-    # 区分力，硬凑一个排名只会把正确答案排到后面去。BOM 是文件自己声明的
-    # 事实，比任何启发式都可靠。
     if bom_encoding in _BOM_DECISIVE:
+        strict_ok = _strict_full(raw, bom_encoding)
         try:
-            text = head.decode(bom_encoding)
-            strict_ok = True
-        except (UnicodeDecodeError, LookupError):
-            strict_ok = False
-            try:
-                text = head.decode(bom_encoding, errors="replace")
-            except LookupError:
-                text = ""
+            text = sample.decode(bom_encoding, errors="replace")
+        except LookupError:
+            text = ""
         score, cjk_ratio, common_ratio, replacement_ratio = _score_text(text)
         note = "检出 BOM，按 BOM 指定的编码解码"
         if not strict_ok:
-            note += "；严格解码失败，按替换字符评分"
+            note += "；全文严格解码失败，按替换字符评分"
         if cjk_ratio == 0.0:
             note += "；无中日韩字符，疑似非中文文本"
         elif _looks_like_garbage(common_ratio, cjk_ratio):
-            # BOM 只说明"前两个字节写着 UTF-16"，不保证后面是文本：
-            # 二进制文件被别的程序强行加上 BOM 也会走到这里，而且能严格解开。
-            # 真书的常用字占比实测最低 0.47（400 本语料），伪 BOM 的随机内容
-            # 只有 0.005 —— 差两个数量级，所以这条判据不靠猜。
             note += "；常用字占比极低，疑似乱码或非文本文件"
-        return [
-            Candidate(
-                bom_encoding, score + 0.5, cjk_ratio, common_ratio, replacement_ratio, strict_ok, note
-            )
-        ]
+        return [Candidate(bom_encoding, score + 0.5, cjk_ratio, common_ratio,
+                          replacement_ratio, strict_ok, note)]
 
     out: list[Candidate] = []
     for enc in _CANDIDATES:
-        # 没有 BOM 时 utf-8-sig 与 utf-8 解出来完全一样，留着只会让报告里
-        # 出现两条打平的候选，无法判断"到底有没有 BOM"
         if enc == "utf-8-sig" and bom_encoding != "utf-8-sig":
             continue
-        strict_ok = True
+        strict_ok = _strict_full(raw, enc)
         try:
-            text = head.decode(enc)
-        except (UnicodeDecodeError, LookupError):
-            strict_ok = False
-            try:
-                text = head.decode(enc, errors="replace")
-            except LookupError:
-                continue
-
+            text = sample.decode(enc, errors="replace")
+        except LookupError:
+            continue
         score, cjk_ratio, common_ratio, replacement_ratio = _score_text(text)
-        note = "" if strict_ok else "严格解码失败，按替换字符评分"
+        score += _utf16_structure(raw, enc)
+        if enc == "utf-8" and raw.isascii() and b"\x00" not in raw:
+            score += 1.0  # 纯 ASCII 的 utf-8 是事实，不让随机 UTF-16 汉字抢走
+        note = "" if strict_ok else "全文严格解码失败，按替换字符评分"
         if bom_encoding == enc:
             score += 0.5
             note = (note + " 检出 BOM").strip()
         if cjk_ratio == 0.0:
             note = (note + " 无中日韩字符，疑似非中文文本").strip()
-        out.append(
-            Candidate(enc, score, cjk_ratio, common_ratio, replacement_ratio, strict_ok, note)
-        )
+        tie_evidence = sum(1 for ch in text if ch in TRAD_COMMON_CHARS) / max(len(text), 1)
+        out.append(Candidate(enc, score, cjk_ratio, common_ratio,
+                             replacement_ratio, strict_ok, note, tie_evidence))
 
-    out.sort(key=lambda c: c.score, reverse=True)
-    # 兜底告警：所有候选都严格解码失败**且最高分仍为负**（替换字符/生僻字的
-    # 罚分压过了常用字收益），说明这不是"编码猜错"而是二进制/截断/损坏文件，
-    # 解出来的就是乱码。以前这种情况静默返回最高分乱码，下游只会得到"0 章的
-    # 无章节书"，没人知道是解码失败。写进最高分候选的 note，diagnose 的报告
-    # 与 batch_check 的告警都能看到。
-    # 分数为正的例外必须放过：真 UTF-16LE 被截掉半个字时，utf-16-le 严格
-    # 失败但替换解码仍是干净中文（score>0），此时"严格解码失败"的 note 已经
-    # 够了，再喊"解码失败"就是误伤 —— 那本书解得基本没问题。
+    # 同分时依次看全文严格可解、常用字占比、CJK 占比；只有这些全相同才保留
+    # 候选池顺序（纯 ASCII 的 utf-8 优先），不再让 Big5/GB18030 靠顺序决胜。
+    out.sort(key=lambda c: (c.score, c.strict_ok, c.tie_evidence, c.common_ratio, c.cjk_ratio), reverse=True)
     top = out[0] if out else None
     if top is not None and top.score < 0.0 and all(not cand.strict_ok for cand in out):
         top.note = (top.note + " 所有编码候选都严格解码失败，判定为解码失败，文本可能损坏").strip()

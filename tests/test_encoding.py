@@ -208,6 +208,31 @@ def case_detect_dict_fields_stable() -> None:
     }, sorted(d)
 
 
+def case_long_ascii_tail_is_strictly_rechecked() -> None:
+    """A08：采样窗口不能漏掉全文尾部的非法 UTF-8。"""
+    raw = b"A" * 4_000_000 + "中文".encode("gb18030")
+    top = _top(raw)
+    text = decode(raw)
+    assert top.encoding == "gb18030", top.as_dict()
+    assert text.endswith("中文") and "\ufffd" not in text, text[-12:]
+
+
+def case_utf16le_english_without_bom_uses_structure() -> None:
+    """A08：纯英文 UTF-16LE 没有中文得分，只能靠 NUL/字符结构认出。"""
+    raw = "Hello world".encode("utf-16-le")
+    top = _top(raw)
+    assert top.encoding == "utf-16-le", top.as_dict()
+    assert decode(raw) == "Hello world" and "\x00" not in decode(raw)
+
+
+def case_big5_gb18030_tie_has_non_order_evidence() -> None:
+    """A08：同一字节流两种解码都严格成功时，不能只按候选顺序选。"""
+    raw = "愛".encode("big5") * 20
+    top = _top(raw)
+    assert top.encoding == "big5", [c.as_dict() for c in detect(raw)]
+    assert decode(raw) == "愛" * 20
+
+
 _CASES = [
     case_utf16le_nobom_detected,
     case_utf16le_nobom_decode_roundtrip,
@@ -221,6 +246,9 @@ _CASES = [
     case_all_strict_fail_warns,
     case_clean_paths_still_pass,
     case_detect_dict_fields_stable,
+    case_long_ascii_tail_is_strictly_rechecked,
+    case_utf16le_english_without_bom_uses_structure,
+    case_big5_gb18030_tie_has_non_order_evidence,
 ]
 
 

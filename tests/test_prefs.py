@@ -18,6 +18,7 @@ docs/notes/prefs-page-plan.md 的「存储与容错」一节：
 from __future__ import annotations
 
 import json
+import multiprocessing as mp
 import os
 import sys
 import tempfile
@@ -38,6 +39,19 @@ def _write(path: Path, text: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def _patch_after_barrier(role: str, path: str, loaded, done, go) -> None:
+    original = P.load
+    def synced_load(p=None):
+        value = original(p)
+        loaded.put(role)
+        if not go.wait(10):
+            raise RuntimeError("go timeout")
+        return value
+    P.load = synced_load
+    changes = {"outdir": str(Path(path).parent / "A")} if role == "A" else {"delete_source": False}
+    done.put((role, *P.patch(changes, path)))
 
 
 # ---------------------------------------------------------------------------
@@ -350,6 +364,32 @@ def case_module_does_not_print_or_write_program_dir():
 # ---------------------------------------------------------------------------
 
 
+def case_patch_is_atomic_across_processes() -> None:
+    """A15：两个真实进程改不同键，不许恢复已关闭的危险项。"""
+    path = _tmpdir() / "prefs.json"
+    P.save({"delete_source": True, "outdir": "", "format": "epub",
+            "fonts": True, "single_file": True}, path)
+    ctx = mp.get_context("spawn")
+    loaded, done = ctx.Queue(), ctx.Queue()
+    go_a, go_b = ctx.Event(), ctx.Event()
+    pa = ctx.Process(target=_patch_after_barrier, args=("A", str(path), loaded, done, go_a))
+    pb = ctx.Process(target=_patch_after_barrier, args=("B", str(path), loaded, done, go_b))
+    pa.start(); pb.start()
+    try:
+        assert sorted(loaded.get(timeout=10) for _ in range(2)) == ["A", "B"]
+        go_b.set()
+        b = done.get(timeout=10)
+        go_a.set()
+        a = done.get(timeout=10)
+    finally:
+        go_a.set(); go_b.set()
+        pa.join(10); pb.join(10)
+    assert pa.exitcode == 0 and pb.exitcode == 0, (pa.exitcode, pb.exitcode)
+    final = P.load(path)
+    assert final["delete_source"] is False, (a, b, final)
+    assert final["outdir"] == str(path.parent / "A"), final
+
+
 _CASES = [
     case_defaults_are_the_documented_five,
     case_default_path_is_under_localappdata,
@@ -378,6 +418,7 @@ _CASES = [
     case_azw3_checkbox_state_is_locked_when_format_is_azw3_only,
     case_outputs_never_include_epub_for_azw3_only,
     case_module_does_not_print_or_write_program_dir,
+    case_patch_is_atomic_across_processes,
 ]
 
 

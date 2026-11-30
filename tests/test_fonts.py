@@ -94,8 +94,54 @@ def _font_family_in(css: str, selector: str) -> str:
     return m.group(1)
 
 
+_SKIPPED: list[str] = []
+_SKIP_STACK: list[list[str]] = []
+
+
 def _skip(name: str) -> None:
+    """记一次跳过。跳过分母照算，但必须与通过分开报（B05）。"""
+    (_SKIP_STACK[-1] if _SKIP_STACK else _SKIPPED).append(name)
     print(f"SKIP {name}（本机没有思源/Noto 中文字体）")
+
+
+def _write_font_stub(
+    path: Path,
+    family: str,
+    *,
+    fs_type: int = 0,
+    license_text: str = "SIL Open Font License, Version 1.1",
+) -> None:
+    """造一份只带 name/OS/2 的最小字体，用来验证嵌入许可判定。"""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+    fb = FontBuilder(1000, isTTF=True)
+    fb.setupGlyphOrder([".notdef"])
+    fb.setupCharacterMap({})
+    pen = TTGlyphPen(None)
+    fb.setupGlyf({".notdef": pen.glyph()})
+    fb.setupHorizontalMetrics({".notdef": (500, 0)})
+    fb.setupHorizontalHeader(ascent=800, descent=-200)
+    fb.setupNameTable({
+        "familyName": family,
+        "styleName": "Regular",
+        "uniqueFontIdentifier": family + "-Regular",
+        "fullName": family + " Regular",
+        "psName": family.replace(" ", "") + "-Regular",
+        "version": "Version 1.0",
+    })
+    fb.setupOS2(
+        sTypoAscender=800,
+        sTypoDescender=-200,
+        usWinAscent=800,
+        usWinDescent=200,
+        fsType=fs_type,
+    )
+    fb.setupPost()
+    fb.font["name"].setName(license_text, 13, 3, 1, 0x409)
+    if "sil open font license" in license_text.lower():
+        fb.font["name"].setName("https://openfontlicense.org", 14, 3, 1, 0x409)
+    fb.save(path)
 
 
 # ---------- plan_fonts 契约 ----------
@@ -284,31 +330,62 @@ def case_fonttools_missing_degrades() -> None:
 
 
 def case_commercial_font_rejected() -> None:
-    """显式指定商业字体（SimSun / 华文宋体）时必须拒绝并告警，不许偷偷嵌进去。"""
+    """显式指定商业字体时必须拒绝并告警，不许偷偷嵌进去。"""
     if not _HAVE_FONTS:
         return _skip("case_commercial_font_rejected")
-    # 造一个假路径：文件名是商业字体，内容随便。_allow_embed 只看文件名，
-    # 所以这里不需要真字体文件 —— 也绝不能真去读系统里的 SimSun。
-    with tempfile.TemporaryDirectory() as tmp:
-        fake = Path(tmp) / "SimSun.ttf"
-        fake.write_bytes(b"\x00" * 16)
-        assert fonts_mod._allow_embed(fake) is False, "SimSun 必须被拒绝"
-        for name in ("STSong.ttf", "STKaiti.otf", "方正宋体.ttf", "PingFang.ttf"):
-            p = Path(tmp) / name
-            assert fonts_mod._allow_embed(p) is False, f"{name} 必须被拒绝"
-        for name in ("NotoSerifSC-Regular.otf", "SourceHanSansSC-VF.ttf"):
-            p = Path(tmp) / name
-            assert fonts_mod._allow_embed(p) is True, f"{name} 是 OFL 字体，应允许"
+    root = Path(tempfile.mkdtemp(prefix="t2e-commercial-font-"))
+    fake = root / "NotoCommercial.ttf"
+    _write_font_stub(fake, "SimSun", fs_type=8)
+    assert fonts_mod._allow_embed(fake) is False, "改名 NotoCommercial 的 SimSun 必须被拒"
+    for family in ("STSong", "STKaiti", "方正宋体", "PingFang"):
+        path = root / (family + ".ttf")
+        _write_font_stub(path, family, fs_type=0)
+        assert fonts_mod._allow_embed(path) is False, f"{family} 必须被拒绝"
 
-        # 通过 plan_fonts 显式传商业字体路径：会被拒，并留下一条说明。
-        plan = fonts_mod.plan_fonts(set(SAMPLE_TEXT), body_font=str(fake))
-        assert plan is not None, "只拒绝了一个角色，另一个角色仍应内嵌"
-        families = [f.family for f in plan.fonts]
-        assert "huoban-serif" not in families,             f"正文角色被拒后不该悄悄换成别的字库，只能退回系统回退链：{families}"
-        assert "huoban-sans" in families, "标题角色没被指定，应该照常内嵌"
-        assert not any("simsun" in f.filename.lower() for f in plan.fonts)
-        assert any("不是 OFL 开源字体" in w for w in plan.warnings), \
-            f"拒绝商业字体必须留一条说明：{plan.warnings}"
+    # 通过 plan_fonts 显式传商业字体路径：会被拒，并留下一条说明。
+    plan = fonts_mod.plan_fonts(set(SAMPLE_TEXT), body_font=str(fake))
+    assert plan is not None, "只拒绝了一个角色，另一个角色仍应内嵌"
+    families = [f.family for f in plan.fonts]
+    assert "huoban-serif" not in families, \
+        f"正文角色被拒后不该悄悄换成别的字库，只能退回系统回退链：{families}"
+    assert "huoban-sans" in families, "标题角色没被指定，应该照常内嵌"
+    assert not any("simsun" in f.filename.lower() for f in plan.fonts)
+    assert any("不是 OFL 开源字体" in w for w in plan.warnings), \
+        f"拒绝商业字体必须留一条说明：{plan.warnings}"
+
+
+def case_font_embedding_uses_metadata_not_filename() -> None:
+    """B08：文件名叫 Noto 不能救商业字体；name 表与 fsType 才是判据。"""
+    if fonts_mod._TTFont is None:
+        return _skip("case_font_embedding_uses_metadata_not_filename")
+    root = Path(tempfile.mkdtemp(prefix="t2e-font-metadata-"))
+    renamed = root / "NotoCommercial.ttf"
+    _write_font_stub(renamed, "SimSun", fs_type=8)
+    assert fonts_mod._allow_embed(renamed) is False, "商业字体改名后仍被放行"
+
+    restricted = root / "NotoSerifSC-Regular.otf"
+    _write_font_stub(restricted, "Noto Serif CJK SC", fs_type=0x0002)
+    assert fonts_mod._allow_embed(restricted) is False, "fsType 禁止嵌入/子集化时仍被放行"
+
+    no_license = root / "NotoSerifSC-NoLicense.otf"
+    _write_font_stub(no_license, "Noto Serif CJK SC", license_text="All rights reserved.")
+    assert fonts_mod._allow_embed(no_license) is False, "没有 OFL 许可证据时仍被放行"
+
+    allowed = root / "renamed.otf"
+    _write_font_stub(allowed, "Noto Serif CJK SC", fs_type=0)
+    assert fonts_mod._allow_embed(allowed) is True, "name 表与许可都合规时不该被文件名误杀"
+
+
+def case_three_bundled_ofl_fonts_pass_metadata_check() -> None:
+    """B08：发行包三款字体的真实 name 表/fsType/许可都必须通过。"""
+    if fonts_mod._TTFont is None:
+        return _skip("case_three_bundled_ofl_fonts_pass_metadata_check")
+    names = ("NotoSerifCJKsc-Regular.otf", "HanaMinB.otf", "LXGWWenKai-Regular.ttf")
+    present = [ROOT / "fonts" / name for name in names if (ROOT / "fonts" / name).is_file()]
+    if not present:
+        return _skip("case_three_bundled_ofl_fonts_pass_metadata_check")
+    for path in present:
+        assert fonts_mod._allow_embed(path) is True, f"OFL 字体被误拒：{path.name}"
 
 
 def case_normalize_chars() -> None:
@@ -442,8 +519,8 @@ def case_kai_role_is_available():
     assert "kai" in candidates, f"候选里没有 kai：{sorted(candidates)}"
     names = " ".join(candidates["kai"]).lower()
     assert "lxgwwenkai" in names, names
-    markers = " ".join(getattr(fonts_mod, "_OFL_MARKERS", ()))
-    assert "lxgw" in markers and "wenkai" in markers, markers
+    families = " ".join(getattr(fonts_mod, "_OFL_FAMILY_MARKERS", ())).lower()
+    assert "lxgw" in families and "wenkai" in families, families
     # 本机 fonts/ 里已经有 LXGW 时，探测必须给出 kai
     font_dir = ROOT / "fonts"
     if font_dir.is_dir() and any(font_dir.glob("LXGWWenKai*")):
@@ -469,8 +546,59 @@ def case_kai_family_comes_first_in_css():
     assert hits > 0, "epub.py 里找不到楷体回退链（用例失去判断力）"
 
 
+def _run_cases(cases) -> tuple[int, str]:
+    """跑一批用例，返回 (退出码, 文本输出)。跳过与通过分别计数（B05）。"""
+    own: list[str] = []
+    _SKIP_STACK.append(own)
+    lines: list[str] = []
+    failed = 0
+    for c in cases:
+        try:
+            c()
+        except AssertionError as e:
+            failed += 1
+            lines.append(f"FAIL {c.__name__}: {e}")
+        except Exception as e:  # noqa: BLE001 - 一条炸了不许打断整轮
+            failed += 1
+            lines.append(f"ERROR {c.__name__}: {type(e).__name__}: {e}")
+        else:
+            lines.append(f"ok   {c.__name__}")
+    _SKIP_STACK.pop()
+    total = len(cases)
+    skipped = len(own)
+    passed = total - failed - skipped
+    if skipped:
+        lines.append("skipped（可选依赖缺失，未验证）：" + "、".join(own))
+    lines.append(f"passed={passed} skipped={skipped} failed={failed}")
+    lines.append(f"{passed}/{total} passed, {skipped} skipped")
+    return (1 if failed else 0), "\n".join(lines)
+
+
+def case_skip_is_reported_separately_from_pass() -> None:
+    """B05：跳过必须单独计数，不能被算成通过（虚假全绿）。"""
+    def ok_case() -> None:
+        pass
+
+    def skipped_case() -> None:
+        _skip("fake_case")
+
+    code, text = _run_cases([ok_case, skipped_case])
+    assert "passed=1 skipped=1 failed=0" in text, text
+    assert "1/2 passed, 1 skipped" in text, text
+    assert "2/2 passed" not in text, text
+    assert code == 0, (code, text)
+
+    def failed_case() -> None:
+        raise AssertionError("故意失败")
+
+    code2, text2 = _run_cases([ok_case, skipped_case, failed_case])
+    assert "passed=1 skipped=1 failed=1" in text2, text2
+    assert code2 == 1, (code2, text2)
+
+
 def main() -> int:
     cases = [
+        case_skip_is_reported_separately_from_pass,
         case_plan_fonts_two_roles,
         case_plan_fonts_char_coverage,
         case_subset_opens_and_covers,
@@ -480,6 +608,8 @@ def main() -> int:
         case_subset_deterministic,
         case_fonttools_missing_degrades,
         case_commercial_font_rejected,
+        case_font_embedding_uses_metadata_not_filename,
+        case_three_bundled_ofl_fonts_pass_metadata_check,
         case_normalize_chars,
         case_build_without_fonts_unchanged,
         case_build_with_fonts_structure,
@@ -489,16 +619,9 @@ def main() -> int:
         case_kai_role_is_available,
         case_kai_family_comes_first_in_css,
     ]
-    failed = 0
-    for c in cases:
-        try:
-            c()
-            print(f"ok   {c.__name__}")
-        except AssertionError as e:
-            failed += 1
-            print(f"FAIL {c.__name__}: {e}")
-    print(f"\n{len(cases) - failed}/{len(cases)} passed")
-    return 1 if failed else 0
+    code, text = _run_cases(cases)
+    print(text)
+    return code
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@
 from __future__ import annotations
 
 import codecs
+import os
 import re
 import struct
 import subprocess
@@ -50,7 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from huoban import kf8  # noqa: E402
+from huoban import kf8, writes  # noqa: E402
 
 # 造一本最小的、结构完整的 EPUB（四章，带 toc.ncx），让用例不依赖外部样本。
 _CHAPTERS = [
@@ -63,6 +64,16 @@ _CHAPTERS = [
 # 十二条章：NCX 的 ident 到第 11、12 条才会从十进制（10/11）与十六进制
 # （0a/0b）分开 —— 少了这本，ident 编码的用例永远是假绿。
 _MANY_CHAPTERS = [(f"第{i:02d}章", f"第{i}章正文。") for i in range(1, 13)]
+
+
+_SKIPPED: list[str] = []
+_SKIP_STACK: list[list[str]] = []
+
+
+def _skip(name: str, reason: str) -> None:
+    """记一次跳过：分母照算，但汇总里必须与通过分开报（B05）。"""
+    (_SKIP_STACK[-1] if _SKIP_STACK else _SKIPPED).append(name)
+    print(f"SKIP {name}（{reason}）")
 
 
 def _size_of_trailing(data: bytes) -> int:
@@ -1040,8 +1051,7 @@ def case_calibre_restores_the_embedded_font():
     """
     tools = _calibre_tools()
     if tools is None:
-        print("     skip 本机没装 Calibre，字体读回断言跳过（分母照算）")
-        return
+        return _skip("calibre-font-readback", "本机没装 Calibre，字体读回断言跳过")
     _, convert = tools
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -1114,8 +1124,7 @@ def case_thumbnail_is_a_jpeg_with_jfif_app0():
     try:
         import PIL  # noqa: F401
     except Exception:  # noqa: BLE001
-        print("     skip 本机没有 Pillow，缩略图会降级（分母照算）")
-        return
+        return _skip("thumbnail", "本机没有 Pillow，缩略图会降级")
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         src = _make_epub(tmp / "book.epub", with_cover=True)
@@ -1436,8 +1445,7 @@ def case_matches_the_calibre_reference_fields():
     """
     sample = ROOT / "backups" / "azw3-20261027" / "t3" / "书_gui" / "测试书.azw3"
     if not sample.is_file():
-        print("     skip 本机没有 Calibre 样本，跳过（分母照算）")
-        return
+        return _skip("calibre-field-sample", "本机没有 Calibre 样本")
     info = kf8.parse_header(sample.read_bytes())
     assert info["type"] == b"BOOK" and info["creator"] == b"MOBI"
     assert info["mobi"]["header_length"] == 264, info["mobi"]["header_length"]
@@ -1568,8 +1576,7 @@ def _epub_toc_titles(path: Path) -> list[str]:
 def _assert_calibre_reads_back(version: int, *, check_toc: bool) -> None:
     tools = _calibre_tools()
     if tools is None:
-        print("     skip 本机没装 Calibre，读回断言跳过（分母照算）")
-        return
+        return _skip(f"calibre-readback-{version}", "本机没装 Calibre，读回断言跳过")
     meta, convert = tools
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -1633,21 +1640,19 @@ def case_build_never_leaves_a_half_written_target():
         tmp = Path(td)
         src = _make_epub(tmp / "book.epub")
         dst = tmp / "book.azw3"
-        real_write = Path.write_bytes
+        real_replace = writes.os.replace
 
-        def partial(self, data):
-            with open(self, "wb") as fh:
-                fh.write(data[: max(1, len(data) // 2)])
-            raise OSError(28, "模拟磁盘写满")
+        def fail_commit(*_args, **_kwargs):
+            raise OSError(28, "模拟原子提交失败")
 
-        Path.write_bytes = partial
+        writes.os.replace = fail_commit
         try:
             try:
                 kf8.build(src, dst)
             except kf8.Kf8Error:
                 pass
         finally:
-            Path.write_bytes = real_write
+            writes.os.replace = real_replace
         assert not dst.exists(), "正式目标留下了半截文件"
         leftovers = [p.name for p in tmp.iterdir() if p.name != "book.epub"]
         assert not leftovers, f"写失败的临时件留在盘上：{leftovers}"
@@ -1737,6 +1742,93 @@ def case_body_of_decodes_utf16_and_keeps_the_body_boundary():
     assert "<body" not in text.lower(), "body 边界没剥掉"
 
 
+def case_fixed_part_alias_cannot_overwrite_input() -> None:
+    """A01：预置 .part 硬链接/符号链接都不许成为覆盖原书的入口。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = _make_epub(tmp / "book.epub")
+        original = tmp / "原书.txt"
+        original.write_text("原书字节，绝不能动。", encoding="utf-8")
+        before = original.read_bytes()
+        out = tmp / "out.azw3"
+        os.link(original, out.with_name(out.name + ".part"))
+        try:
+            kf8.build(src, out)
+        except kf8.Kf8Error:
+            pass  # 拒绝或改用随机临时名都满足安全预期
+        assert original.read_bytes() == before, "原书被固定 .part 覆盖了"
+        assert out.with_name(out.name + ".part").read_bytes() == before, "预置别名被改动"
+
+
+def case_kf8_zip_bomb_is_refused_by_shared_budget() -> None:
+    """A12：KF8 读取必须复用 EPUB 的统一解压预算。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = _make_epub(tmp / "book.epub", with_fonts=True)
+        bomb = tmp / "bomb.epub"
+        with zipfile.ZipFile(src) as zin, zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as zout:
+            for info in zin.infolist():
+                data = b"\0" * (65 * 1024 * 1024) if info.filename.endswith(".css") else zin.read(info.filename)
+                zout.writestr(info.filename, data)
+        try:
+            kf8._read_epub(bomb)
+        except kf8.Kf8Error as exc:
+            assert "上限" in str(exc) or "膨胀" in str(exc), exc
+        else:
+            raise AssertionError("KF8 没有拒绝超预算 ZIP 条目")
+
+
+def case_truncated_record_table_is_a_readable_error() -> None:
+    """B09：截断的记录表只能给 Kf8Error，不许漏出 struct.error。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = _make_epub(tmp / "book.epub")
+        out = tmp / "book.azw3"
+        kf8.build(src, out)
+        data = out.read_bytes()
+        assert len(data) > 200
+        reported = []
+        for cut in (80, 100, 200, 400):
+            try:
+                kf8.parse_header(data[:cut])
+            except kf8.Kf8Error as exc:
+                reported.append((cut, str(exc)))
+            except struct.error as exc:
+                raise AssertionError(f"截断长度 {cut} 漏出 struct.error：{exc}")
+            except Exception as exc:  # noqa: BLE001
+                raise AssertionError(
+                    f"截断长度 {cut} 漏出 {type(exc).__name__}：{exc}"
+                )
+        assert reported, "四个截断样本都没有被明确拒绝（用例失去判断力）"
+        assert any("截断" in text or "记录" in text for _, text in reported), reported
+
+
+def case_active_content_is_removed_from_both_outputs() -> None:
+    """A13：语言/CSS/正文里的主动内容不得进入 KF8 或 MOBI7 字节流。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = tmp / "evil.epub"
+        opf = '''<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>审计样本</dc:title><dc:language>zh-CN" onload="audit(1)</dc:language></metadata><manifest><item id="css" href="Styles/main.css" media-type="text/css"/><item id="ch" href="Text/ch.xhtml" media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine><itemref idref="ch"/></spine></package>'''
+        container = '''<container xmlns="urn:oasis:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'''
+        doc = '''<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head><body><p onclick="audit(2)">正文</p><script>audit(3)</script></body></html>'''
+        ncx = '''<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint><navLabel><text>第一章</text></navLabel><content src="Text/ch.xhtml"/></navPoint></navMap></ncx>'''
+        with zipfile.ZipFile(src, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("mimetype", "application/epub+zip")
+            zf.writestr("META-INF/container.xml", container)
+            zf.writestr("OEBPS/content.opf", opf)
+            zf.writestr("OEBPS/Styles/main.css", 'p{color:red}</style><script>audit(4)</script>')
+            zf.writestr("OEBPS/Text/ch.xhtml", doc)
+            zf.writestr("OEBPS/toc.ncx", ncx)
+        needles = [b'onload="audit(1)', b'onclick="audit(2)', b'<script>audit(3)</script>',
+                   b'<script>audit(4)</script>', b'xml:lang="zh-CN" onload="audit(1)"']
+        for version in (8, 6):
+            out = tmp / f"evil-{version}.azw3"
+            kf8.build(src, out, file_version=version)
+            data = out.read_bytes()
+            assert not [n for n in needles if n in data], (version, [n for n in needles if n in data])
+            assert "正文".encode("utf-8") in data, version
+
+
 _CASES = [
     case_vwi_roundtrips,
     case_vwi_is_shortest_form,
@@ -1801,25 +1893,60 @@ _CASES = [
     case_nested_opf_and_ncx_relative_src_resolve,
     case_build_never_leaves_a_half_written_target,
     case_body_of_decodes_utf16_and_keeps_the_body_boundary,
+    case_fixed_part_alias_cannot_overwrite_input,
+    case_kf8_zip_bomb_is_refused_by_shared_budget,
+    case_active_content_is_removed_from_both_outputs,
+    case_truncated_record_table_is_a_readable_error,
 ]
 
 
-def main() -> int:
+def _run_cases(cases) -> tuple[int, str]:
+    """跑一批用例，返回 (退出码, 文本输出)。跳过与通过分别计数（B05）。"""
+    own: list[str] = []
+    _SKIP_STACK.append(own)
+    lines: list[str] = []
     failed = 0
-    for case in _CASES:
+    for case in cases:
         try:
             case()
         except AssertionError as exc:
             failed += 1
-            print(f"FAIL {case.__name__}: {exc}")
+            lines.append(f"FAIL {case.__name__}: {exc}")
         except Exception as exc:  # noqa: BLE001
             failed += 1
-            print(f"ERROR {case.__name__}: {type(exc).__name__}: {exc}")
+            lines.append(f"ERROR {case.__name__}: {type(exc).__name__}: {exc}")
         else:
-            print(f"ok   {case.__name__}")
-    total = len(_CASES)
-    print(f"\n{total - failed}/{total} passed")
-    return 1 if failed else 0
+            lines.append(f"ok   {case.__name__}")
+    _SKIP_STACK.pop()
+    total = len(cases)
+    skipped = len(own)
+    passed = total - failed - skipped
+    if skipped:
+        lines.append("skipped（可选依赖缺失，未验证）：" + "、".join(own))
+    lines.append(f"passed={passed} skipped={skipped} failed={failed}")
+    lines.append(f"{passed}/{total} passed, {skipped} skipped")
+    return (1 if failed else 0), "\n".join(lines)
+
+
+def case_skip_is_reported_separately_from_pass() -> None:
+    """B05：Calibre 缺失这类跳过必须单独报，不能显示成虚假全通过。"""
+    def ok_case() -> None:
+        pass
+
+    def skipped_case() -> None:
+        _skip("fake_calibre_case", "本机没装 Calibre")
+
+    code, text = _run_cases([ok_case, skipped_case])
+    assert "passed=1 skipped=1 failed=0" in text, text
+    assert "1/2 passed, 1 skipped" in text, text
+    assert "2/2 passed" not in text, text
+    assert code == 0, (code, text)
+
+
+def main() -> int:
+    code, text = _run_cases([case_skip_is_reported_separately_from_pass, *_CASES])
+    print(text)
+    return code
 
 
 if __name__ == "__main__":

@@ -173,6 +173,33 @@ def case_guard_is_not_wired_into_the_pipeline():
 
 # ---------- 用例表 ----------
 
+def case_deep_nesting_is_refused_with_words():
+    """B10：2000 层括号触发的 RecursionError 必须转成人话，不许穿透。"""
+    pattern = "(" * 2000 + ")" * 2000
+    try:
+        compiled, reason, position = compile_checked(pattern)
+    except RecursionError as exc:
+        raise AssertionError(f"深层嵌套漏出 RecursionError：{exc}")
+    assert compiled is None, "深层嵌套居然编译成功了"
+    assert reason, "深层嵌套没给原因"
+    assert "嵌套" in reason or "太深" in reason, f"原因不是人话：{reason}"
+
+
+def case_catastrophic_backtracking_is_hard_stopped():
+    """B10：灾难回溯必须被硬超时切断，不能把调用方拖死。"""
+    from huoban.guard import guarded_search
+
+    # 实测：`(a|a)*$` 对 25 个字符要 2.3 秒，给 0.5 秒必然会超时
+    result = guarded_search(r"(a|a)*$", "a" * 24 + "!", seconds=0.5)
+    assert result["timed_out"] is True, result
+    assert result["reason"], result
+    assert "超时" in result["reason"], result
+    # 正常正则仍要给出结论
+    ok = guarded_search(r"第\d+章", "第12章 开始", seconds=2.0)
+    assert ok["timed_out"] is False, ok
+    assert ok["matched"] is True, ok
+
+
 _CASES = [
     case_bad_pattern_reports_line_and_column,
     case_bad_pattern_position_is_line_one_column_n,
@@ -186,6 +213,8 @@ _CASES = [
     case_budget_zero_means_no_limit,
     case_budget_counts_batches,
     case_guard_is_not_wired_into_the_pipeline,
+    case_deep_nesting_is_refused_with_words,
+    case_catastrophic_backtracking_is_hard_stopped,
 ]
 
 

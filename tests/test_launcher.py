@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -125,6 +127,160 @@ def case_selftest_fails_when_webview_cannot_import() -> None:
     assert steps["pipeline"]["ok"] is True, steps["pipeline"].get("error")
 
 
+def _strings(value):
+    """递归取出 JSON 报告里的字符串，避免 Windows 路径被转义后漏检。"""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _strings(item)
+
+
+def case_selftest_output_redacts_personal_paths() -> None:
+    """发行自检的落盘报告与 stdout 都不能带用户名、用户目录或项目绝对路径。"""
+    with _Env() as root:
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            launcher._selftest()
+        disk_text = (root / "huoban-selftest.json").read_text(encoding="utf-8")
+
+    disk_report = json.loads(disk_text)
+    stdout_report = json.loads(stdout.getvalue())
+    forbidden = (Path.home().name, str(Path.home()), str(ROOT))
+    for label, text in (("落盘报告", disk_text), ("stdout", stdout.getvalue())):
+        for value in forbidden:
+            assert value not in text, f"{label} 泄漏个人路径：{value}"
+    for report in (disk_report, stdout_report):
+        for value in _strings(report):
+            for secret in forbidden:
+                assert secret not in value, f"自检字段泄漏个人路径：{secret}"
+
+    # 脱敏不能把诊断字段一起删掉：资源是否存在、大小等事实仍要可读。
+    resources = {s["step"]: s for s in disk_report["steps"]}["resources"]["detail"]
+    assert resources["ui_html"][1] is True, resources
+    assert resources["ui_html"][2] > 0, resources
+
+
+def case_e2e_inputs_are_explicit_and_not_personal() -> None:
+    """e2e 的真实样本与浏览器只能由参数/环境变量提供，脚本不夹带私藏默认值。"""
+    from tools import e2e_ui
+
+    source = Path(e2e_ui.__file__).read_text(encoding="utf-8")
+    # 用转义写旧值，避免回归用例自己把真实书名和本机路径又带回公开仓库。
+    assert "\u9ad8\u5c14\u57fa-\u7ae5\u5e74" not in source, "e2e 仍硬编码真实书名"
+    assert "D:\\software\\CentBrowser\\Application\\chrome.exe" not in source, (
+        "e2e 仍硬编码本机浏览器路径"
+    )
+
+    root = _sandbox()
+    sample = root / "sample.txt"
+    sample.write_text("第一章 开始\n\n正文。\n", encoding="utf-8")
+    chrome = root / "browser.exe"
+    chrome.write_bytes(b"")
+    saved = {
+        key: os.environ.get(key)
+        for key in ("HUOBAN_E2E_SAMPLE", "CHROME")
+    }
+    try:
+        os.environ["HUOBAN_E2E_SAMPLE"] = str(sample)
+        os.environ["CHROME"] = str(chrome)
+        assert e2e_ui.find_sample() == sample
+        assert e2e_ui.find_chrome() == str(chrome)
+        assert e2e_ui.find_sample(str(sample)) == sample
+        assert e2e_ui.find_chrome(str(chrome)) == str(chrome)
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def case_frozen_selftest_requires_bundled_fonts() -> None:
+    """B03：源码可回退系统字体，frozen 发行自检缺包内字体必须失败。"""
+    had = hasattr(sys, "frozen")
+    saved = getattr(sys, "frozen", None)
+    sys.frozen = True
+    try:
+        assert not launcher._step_is_ok(
+            "fonts", {"release": {"missing": ["HanaMinB.otf"]}}
+        ), "发行自检缺包内字体仍判通过"
+        assert launcher._step_is_ok(
+            "fonts", {"release": {"missing": []}}
+        ), "三字体齐全时发行自检应通过"
+    finally:
+        if had:
+            sys.frozen = saved
+        else:
+            sys.__dict__.pop("frozen", None)
+
+
+def case_pipeline_selftest_rejects_bad_results() -> None:
+    """B04：0 章、坏 EPUB、AZW3 不可用都不能让 pipeline 自检变绿。"""
+    healthy = {
+        "chapters": 2,
+        "epub_bytes": 8576,
+        "epub_entries": 9,
+        "azw3": {"available": True, "bytes": 24154},
+        "epub_import": {"chapters": 2},
+        # A22 起字体链路也是关键判定的一部分
+        "fonts": {"requested": True, "available": True, "embedded": 3, "font_face": 3},
+    }
+    assert launcher._step_is_ok("pipeline", healthy), "正常 pipeline 应通过"
+    for label, detail in (
+        ("0 章", {**healthy, "chapters": 0}),
+        ("坏 EPUB", {**healthy, "epub_bytes": 2, "epub_entries": 0}),
+        ("AZW3 不可用", {**healthy, "azw3": {"available": False}}),
+        ("没有字体证据", {k: v for k, v in healthy.items() if k != "fonts"}),
+        ("字体没进包", {**healthy, "fonts": {
+            "requested": True, "available": True, "embedded": 0, "font_face": 0}}),
+    ):
+        assert not launcher._step_is_ok("pipeline", detail), f"{label} 仍判通过"
+
+
+def case_epub_selftest_validation_rejects_truncated_file() -> None:
+    """B04：自检必须真开 EPUB，两字节伪 ZIP 不能靠字节数蒙混过关。"""
+    path = _sandbox() / "broken.epub"
+    path.write_bytes(b"PK")
+    try:
+        launcher._validate_epub(path)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("截断 EPUB 没有触发自检失败")
+
+
+def case_pipeline_selftest_covers_font_embedding() -> None:
+    """A22：自检必须真跑一次带字体的打包，并把它纳入关键判定。"""
+    with _Env() as root:
+        code, report, steps = _selftest(root)
+
+    pipeline = steps["pipeline"]
+    assert pipeline["ok"] is True, pipeline.get("error")
+    detail = pipeline.get("detail") or {}
+    fonts = detail.get("fonts")
+    assert isinstance(fonts, dict), f"自检没有报告字体链路：{detail}"
+    assert fonts.get("requested") is True, fonts
+    assert "embedded" in fonts and "font_face" in fonts, fonts
+
+    from huoban.fonts import available_fonts
+
+    if available_fonts():
+        assert fonts["embedded"] >= 1, f"带字体打包却没有字体条目：{fonts}"
+        assert fonts["font_face"] >= 1, f"CSS 里没有 @font-face：{fonts}"
+    else:
+        # 本机没字体：必须明确记成降级，不许静默当成已覆盖
+        assert fonts.get("degraded") is True, fonts
+
+    # 反向自证：丢掉字体证据的 pipeline 明细不许判过
+    stripped = dict(detail)
+    stripped.pop("fonts", None)
+    assert launcher._step_is_ok("pipeline", stripped) is False, stripped
+
+
 def case_startup_system_exit_writes_error_log() -> None:
     """R5-02：启动阶段 `SystemExit`（ui.html 读不出来）必须留下 huoban-error.log。
 
@@ -176,6 +332,12 @@ def case_startup_system_exit_writes_error_log() -> None:
 _CASES = [
     case_selftest_fails_when_ui_html_is_missing,
     case_selftest_fails_when_webview_cannot_import,
+    case_selftest_output_redacts_personal_paths,
+    case_e2e_inputs_are_explicit_and_not_personal,
+    case_frozen_selftest_requires_bundled_fonts,
+    case_pipeline_selftest_rejects_bad_results,
+    case_epub_selftest_validation_rejects_truncated_file,
+    case_pipeline_selftest_covers_font_embedding,
     case_startup_system_exit_writes_error_log,
 ]
 
