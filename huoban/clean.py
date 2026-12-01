@@ -383,6 +383,11 @@ class _Line:
     # 早先的写法把两者混为一谈，结果目录簇被这类行断开，它自己既不删也不留，
     # 漏进了 front_matter，`adjust=None` 的输出都跟着变了（review 抓到的）。
     ad_kept: bool = False
+    # 标题行专用（0.4.3）：最终进章节树的标题文字、以及从标题行里拆出来的正文。
+    # 默认空串 = 沿用 `text`。为什么单独存、不改 `text`：这一行万一被后面的闸门
+    # 降级成正文，`text` 必须还是原文 —— 原文是证据，一个字都不能少。
+    title_text: str = ""
+    title_body: str = ""
 
     def __post_init__(self) -> None:
         if not self.last_no:
@@ -573,6 +578,101 @@ def _has_adjacent_heading_numbers(text: str) -> bool:
     if len(spans) < 2:
         return False
     return all(spans[i][1] == spans[i + 1][0] for i in range(len(spans) - 1))
+
+
+# 章节编号的「数字 + 单位」两段式。只用于 0.4.3 那条窄形态放行：
+# 判断两个紧挨的编号是不是「同号、同单位」。
+# 注意：这条正则**不带 `^`**。它的两个调用点都用 `match(core, pos)` 从指定
+# 位置起配；带 `^` 时 `match(string, pos)` 仍会被锚回行首，第二个编号永远配不上。
+_HEADING_NUM_CAPTURE = re.compile(
+    r"第\s*([0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8})"
+    r"\s*([卷部集篇章回节幕话話])"
+)
+
+
+def _duplicate_heading_prefix(core: str) -> str | None:
+    """认「同一个章号紧挨着重复写了两遍」的行首形态；返回重复之后的剩余文字。
+
+    为什么要这一支（0.4.3）：`第1章 第1章:标题` 归一化后两个编号首尾相接，
+    正中 `_has_adjacent_heading_numbers` 的双编号守卫，整章被判成前言。
+    但守卫是为「插图/断行断坏的多个编号并列」设的，不该把作者把同一个章号
+    写了两遍也算进去。
+
+    **只认这一种**：行首两个编号同号、同单位、首尾相接，且第二个编号之后
+    还有标题正文。不同号、不同单位、三连重复、中间夹了别的字、行尾就结束，
+    一律返回 None —— 守卫照旧拒掉，覆盖面不扩大。
+    """
+    first = _HEADING_NUM_CAPTURE.match(core)
+    if first is None:
+        return None
+    second = _HEADING_NUM_CAPTURE.match(core, first.end())
+    if second is None:
+        return None
+    if first.group(2) != second.group(2):
+        return None
+    left, right = cn_to_int(first.group(1)), cn_to_int(second.group(1))
+    if left is None or right is None or left != right:
+        return None
+    rest = core[second.end():]
+    # 重复之后必须还有标题正文；只剩分隔符不算
+    if not rest.strip(_TITLE_SEPARATORS):
+        return None
+    # 三连重复不是这一种形态：第三个编号出现就交回守卫
+    if _HEADING_NUM_ANY.search(core, second.end()):
+        return None
+    return rest
+
+
+def _collapse_duplicate_heading_number(text: str) -> str:
+    """把标题里重复的那一份章号去掉，只返回新字符串（纯函数）。
+
+    `第1章 第1章:标题` → `第1章:标题`；不是这一形态就原样返回。
+
+    为什么只返回字符串、不改任何对象字段：这一行万一被后面的闸门降级成
+    正文，`_Line.text` 必须还是原文 —— 原文是证据，为了目录好看去删字，
+    正文就永久少一截。
+    """
+    if not text:
+        return text
+    matches = list(_HEADING_NUM_ANY.finditer(text))
+    if len(matches) < 2 or matches[0].start() != 0:
+        return text
+    if _duplicate_heading_prefix(squeeze(text)) is None:
+        return text
+    start, end = matches[1].span()
+    # 第二个编号前面的空白属于重复的那一份，一起吃掉
+    while start > matches[0].end() and text[start - 1] in " \u3000\t":
+        start -= 1
+    return (text[:start] + text[end:]).strip()
+
+
+# 冒号：标题与后面的内容之间的分界。半角/全角都认（输入法不同而已）。
+_TITLE_COLON = re.compile(r"^(.*?)[：:](.+)$")
+
+
+def _split_title_body(title: str) -> tuple[str, str] | None:
+    """把「章名：一整句正文」拆成 (章名, 正文)；不该拆返回 None。
+
+    0.4.3 条二：判标题与拆正文**分成两步** —— 能走到这里说明这行已经按既有
+    全部闸门判成标题了，这里只回答"标题里是否还夹着一整句正文"。
+
+    判据只有两条，宁可少拆：
+      1. 冒号（半角/全角）前面还有章名；
+      2. 冒号后面那一截**以句末标点（。！？…）收尾**。
+    不以句末标点收尾的一律不拆 —— 「第2章 系统：新手礼包发放」是真副标题。
+    只看"够不够长"就切的口径会切出一堆假章，这里宁可少拆：拆错的代价是
+    章名与正文同时错位，少拆只是目录里多一句副标题。
+    """
+    text = (title or "").strip()
+    match = _TITLE_COLON.match(text)
+    if match is None:
+        return None
+    head, tail = match.group(1).strip(), match.group(2).strip()
+    if not head or not tail:
+        return None
+    if tail[-1] not in _SENTENCE_TAIL:
+        return None
+    return head, tail
 
 
 def _has_cjk(text: str) -> bool:
@@ -1264,7 +1364,10 @@ def _heading_of(
     # 数的是**剥过前缀之后**的文本：卷前缀 + 章号同行的那种标题
     # （「第一卷:飞来的艳福 第01章 鸿运赌坊」）天然带两个编号，
     # 拿原文数会把它误杀，而它剥完前缀只剩一个章号。
-    if _has_adjacent_heading_numbers(core):
+    # 唯一的例外（0.4.3）：同一个章号紧挨着写了两遍、后面还有标题正文 ——
+    # 那是作者的重复写法，不是「多个编号并列」。放行必须窄，只此一种；
+    # 不同号/不同单位/三连重复仍由守卫拒掉（见 _duplicate_heading_prefix）。
+    if _has_adjacent_heading_numbers(core) and _duplicate_heading_prefix(core) is None:
         return None
     return h
 
@@ -2939,6 +3042,20 @@ def _scan(
                 _note_drop(i + 1, "toc", cl.text, False)
                 continue
 
+        # 0.4.3 条二：判标题与拆正文分两步。标题结论在上面已经定死（所有闸门
+        # 都走完了），这里只对**已判为标题**的行做一次拆分，拆不动就原样不动。
+        title_text = ""
+        title_body = ""
+        if heading is not None and not blank:
+            split = _split_title_body(line_text)
+            if split is not None:
+                head_text, body_text = split
+                # 拆出来的那一截是正文，不享受标题的广告豁免：先过广告判据；
+                # 判成整行广告就不拆（标题行带广告的既有口径是保留整行）。
+                tail_entry = judge_ad_line(body_text, i + 1)
+                if not (tail_entry and tail_entry.get("whole_line")):
+                    title_text = head_text
+                    title_body = body_text
         items.append(
             _Line(
                 no=i + 1,
@@ -2955,6 +3072,8 @@ def _scan(
                 wrap_heading=wrap_heading,
                 frozen=frozen,
                 ad_kept=ad_kept,
+                title_text=title_text,
+                title_body=title_body,
             )
         )
     return items, {
@@ -4201,7 +4320,12 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
 
     for it in items:
         if it.is_title:
-            title = it.content.strip()
+            # 0.4.3 条一：同号重复的章号在**标题文字**上去掉一份。
+            # 只改这一份字符串，不动 `_Line.text` —— 这一行若被降级成正文，
+            # 原文必须一字不少。条二拆出的正文用 `title_body`，也动不到 text。
+            title = _collapse_duplicate_heading_number(
+                (it.title_text or it.content).strip()
+            )
             # 「星号 Chapter」（`　　☆、CH.1`）：章名只留 `CH.1`，不带星号与前导空白。
             # 判据与取序号都在 model 里各有一份正则（那边判是不是章行、取第几章），
             # 这里只负责把显示用的标题文字剥干净 —— 用户看到的目录不该顶一颗星。
@@ -4231,7 +4355,8 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
                 prev = book.chapters[-1]
                 prev_key = toc_key(_strip_site_prefix(prev.title))
                 if prev_key and prev_key == toc_key(_strip_site_prefix(title)):
-                    if not prev.paragraphs:
+                    # 带拆分正文的标题不是"纯空壳"：那句话得留下来，走新建章节
+                    if not prev.paragraphs and not it.title_body:
                         # 保留先出现的那个标题（它在原文件里更靠前，通常是正式标题），
                         # 只把 start_line 让给后一个 —— 空壳自己不需要位置。
                         prev.start_line = min(prev.start_line, it.no)
@@ -4249,6 +4374,11 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
                             start_line=min(prev.start_line, it.no),
                         )
                         ch.paragraphs.extend(prev.paragraphs)
+                        if it.title_body:
+                            ch.paragraphs.append(Paragraph(
+                                it.title_body, kind="body",
+                                src_line=it.no, src_line_end=it.no,
+                            ))
                         book.chapters[-1] = ch
                         current = ch.paragraphs
                         continue
@@ -4265,6 +4395,13 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
             )
             book.chapters.append(ch)
             current = ch.paragraphs
+            # 0.4.3 条二：从标题行拆出的正文，作为这一章的第一段正文。
+            # 它和标题同源一行，所以 src_line 用同一个行号（按行号回溯仍指得回原文）。
+            if it.title_body:
+                current.append(Paragraph(
+                    it.title_body, kind="body",
+                    src_line=it.no, src_line_end=it.no,
+                ))
             continue
         if it.blank:
             # 章首的空行不留（紧跟在标题后面）；章内空行留作场景分隔

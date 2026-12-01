@@ -2072,6 +2072,73 @@ def case_double_heading_number_not_title() -> None:
     assert "l第一幕第二幕第三幕" in texts, texts
 
 
+def case_duplicate_heading_number_in_one_line_is_a_title() -> None:
+    """0.4.3 条一：同号、同单位、紧挨重复的章号仍是一条标题。
+
+    真书形态：`第1章 第1章:标题`。旧行为不认标题，整行连同正文并进前言，
+    本该 2 章只出 1 章。放行必须窄 —— 只认「同一个编号重复两遍、后面还有
+    标题正文」，守卫整体不放开。
+    """
+    res = clean_text(
+        _text("第1章 第1章:标题", "", "正文一。", "", "第2章 正常", "", "正文二。"),
+        source="x",
+    )
+    titles = [c.title for c in res.book.chapters]
+    assert len(titles) == 2, titles
+    assert "第1章第1章" not in titles[0], titles[0]
+    assert titles[0].startswith("第1章"), titles[0]
+    assert titles[0].count("第1章") == 1, titles[0]
+    assert "标题" in titles[0], titles[0]
+    assert _bodies(res.book.chapters[0]) == ["正文一。"], _bodies(res.book.chapters[0])
+    assert _bodies(res.book.chapters[1]) == ["正文二。"], _bodies(res.book.chapters[1])
+    # 验收 3：该形态出现在书首时，前言里不许再出现这两段
+    assert res.book.front_matter == [], [p.text for p in res.book.front_matter]
+
+
+def case_duplicate_heading_number_variants_stay_body() -> None:
+    """0.4.3 条一：只放行「同号同单位紧挨重复」，别的双编号照旧是正文。"""
+    # 不同号、不同单位、三连重复、重复后面没有标题正文 —— 全部不放行
+    for line in ("第1章 第2章:标题", "第1章 第1卷:标题", "第1章第1章第1章:标题", "第1章第1章"):
+        res = clean_text(
+            _text("第一章 开始", "", "正文一。", "", line, "", "正文二。"), source="x"
+        )
+        assert len(res.book.chapters) == 1, (line, [c.title for c in res.book.chapters])
+        texts = [p.text for p in res.book.chapters[0].paragraphs]
+        assert any(line.replace(" ", "") in t.replace(" ", "") for t in texts), (line, texts)
+
+
+def case_inline_title_body_is_split_after_the_title() -> None:
+    """0.4.3 条二：标题 + 冒号 + 整句正文挤一行时，正文拆出来当第一段。"""
+    src_line = "第2章 《华侨文阵》：她身处的是1965年的唐人街。"
+    res = clean_text(_text(src_line, "", "下一段。"), source="x")
+    ch = res.book.chapters[0]
+    assert "华侨文阵" in ch.title, ch.title
+    assert "她身处" not in ch.title, f"正文被吞进章名：{ch.title}"
+    bodies = _bodies(ch)
+    assert "她身处的是1965年的唐人街。" in bodies, bodies
+    assert bodies[0] == "她身处的是1965年的唐人街。", bodies
+    # 逐字还原：章名 + 拆出的正文，去掉分隔符后与源行一字不差
+    import re as _re
+
+    joined = _re.sub(r"[\s：:]", "", ch.title + bodies[0])
+    assert joined == _re.sub(r"[\s：:]", "", src_line), (joined, src_line)
+    # 一行变两行之后，报告段落数与章节树一致
+    assert res.report["stats"]["paragraphs"] == (
+        sum(len(c.paragraphs) for c in res.book.chapters)
+        + len(res.book.front_matter)
+        + len(res.book.tail_matter)
+    )
+
+
+def case_inline_title_without_sentence_end_is_not_split() -> None:
+    """0.4.3 条二：冒号后不以句末标点收尾 → 真副标题，整行仍是章名。"""
+    for line in ("第2章 系统：新手礼包发放", "第2章 系统：新手礼包发放，试用"):
+        res = clean_text(_text(line, "", "正文。"), source="x")
+        ch = res.book.chapters[0]
+        assert line.split("：", 1)[1] in ch.title, (line, ch.title)
+        assert _bodies(ch) == ["正文。"], (line, _bodies(ch))
+
+
 def case_author_blacklist_skips_intro_line() -> None:
     """「作者简介」不是作者名。
 
@@ -4769,6 +4836,11 @@ _CASES = [
     case_bare_preface_is_chapter,
     case_toc_page_tail_line_dropped,
     case_double_heading_number_not_title,
+    # 0.4.3：同行标题的两条缺陷
+    case_duplicate_heading_number_in_one_line_is_a_title,
+    case_duplicate_heading_number_variants_stay_body,
+    case_inline_title_body_is_split_after_the_title,
+    case_inline_title_without_sentence_end_is_not_split,
     case_author_blacklist_skips_intro_line,
     case_metadata_from_filename,
     case_metadata_filename_decor_stripped,
