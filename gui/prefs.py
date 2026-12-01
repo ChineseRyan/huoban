@@ -131,7 +131,7 @@ def _clean(raw: dict, base: dict | None = None) -> dict:
     fmt = raw_fmt if isinstance(raw_fmt, str) and raw_fmt in FORMATS else base["format"]
     return {
         "delete_source": _as_bool(raw.get("delete_source"), base["delete_source"]),
-        "outdir": out_dir if out_dir else base["outdir"],
+        "outdir": out_dir or base["outdir"],
         "format": fmt,
         "fonts": _as_bool(raw.get("fonts"), base["fonts"]),
         "single_file": _as_bool(raw.get("single_file"), base["single_file"]),
@@ -202,7 +202,7 @@ def save(prefs: dict, path: Path | str | None = None) -> bool:
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(
-            prefix=".prefs-", suffix=".tmp", dir=str(p.parent)
+            prefix=".prefs-", suffix=".tmp", dir=str(p.parent),
         )
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(merged, fh, ensure_ascii=False, indent=2, sort_keys=True)

@@ -21,7 +21,6 @@ from huoban.model import load as load_book  # noqa: E402
 from huoban.model import save as save_book  # noqa: E402
 from huoban.model import to_dict, validate  # noqa: E402
 
-
 # ---------------------------------------------------------------------------
 # 造数据的小工具
 # ---------------------------------------------------------------------------
@@ -107,7 +106,7 @@ def case_sep_fullwidth_asterisks() -> None:
     在阅读器里看着像正文混进了乱码。
     """
     res = clean_text(
-        _text("第一章 开始", "", "正文一。", "＊＊＊＊＊＊", "正文二。"), source="x"
+        _text("第一章 开始", "", "正文一。", "＊＊＊＊＊＊", "正文二。"), source="x",
     )
     ch = res.book.chapters[0]
     assert [p.kind for p in ch.paragraphs] == ["body", "sep", "body"], [
@@ -123,7 +122,7 @@ def case_sep_not_merged_into_previous() -> None:
     不加守卫的话，"他抬头看向窗外" + "＊＊＊＊＊＊" 会被焊成一段。
     """
     res = clean_text(
-        _text("第一章 开始", "", "他抬头看向窗外", "＊＊＊＊＊＊", "天已经黑了。"), source="x"
+        _text("第一章 开始", "", "他抬头看向窗外", "＊＊＊＊＊＊", "天已经黑了。"), source="x",
     )
     ch = res.book.chapters[0]
     kinds = [p.kind for p in ch.paragraphs]
@@ -141,7 +140,7 @@ def case_sep_rejects_punctuation_lines() -> None:
     把它们当分隔线居中输出会改掉原文的语气。判据只收装饰性符号。
     """
     res = clean_text(
-        _text("第一章 开始", "", "他说：", "……", "她没回答。"), source="x"
+        _text("第一章 开始", "", "他说：", "……", "她没回答。"), source="x",
     )
     kinds = [p.kind for p in res.book.chapters[0].paragraphs]
     assert "sep" not in kinds, [(p.kind, p.text) for p in res.book.chapters[0].paragraphs]
@@ -290,7 +289,7 @@ def case_ad_keyword_with_exclamation_still_whole() -> None:
     根本问题是广告词自己就带 ！，光看标点分不清它和真正文。
     """
     res = clean_text(
-        _text("第一章 开始", "", "求收藏！求推荐！求月票！", "正文。"), source="x"
+        _text("第一章 开始", "", "求收藏！求推荐！求月票！", "正文。"), source="x",
     )
     body = _bodies(res.book.chapters[0])
     assert body == ["正文。"], body
@@ -483,7 +482,7 @@ def case_toc_glue_mismatch_removed() -> None:
                     for i in range(5)
                     for x in (f"第{'一二三四五'[i]}章：{('开始','相遇','别离','重逢','结束')[i]}", "", f"正文{'一二三四五'[i]}。", "")
                 ]
-            )
+            ),
         ),
         source="x",
     )
@@ -621,7 +620,7 @@ def case_blank_runs_collapsed() -> None:
     不再产出 blank 段；连续空好几行才是场景分隔，压成一个 blank。
     """
     res = clean_text(
-        _text("第一章 开始", "", "正文一。", "", "正文二。", "", "", "正文三。"), source="x"
+        _text("第一章 开始", "", "正文一。", "", "正文二。", "", "", "正文三。"), source="x",
     )
     kinds = [p.kind for p in res.book.chapters[0].paragraphs]
     assert kinds == ["body", "body", "blank", "body"], (
@@ -715,7 +714,7 @@ def case_leading_and_trailing_blanks_dropped() -> None:
 def case_fragments_merged() -> None:
     """被硬折断的一整句要接回去，报告记下原始行号区间。"""
     res = clean_text(
-        _text("第一章 开始", "", "他走进屋子，看见", "桌上放着一封信，信上", "写着他的名字。"), source="x"
+        _text("第一章 开始", "", "他走进屋子，看见", "桌上放着一封信，信上", "写着他的名字。"), source="x",
     )
     body = _bodies(res.book.chapters[0])
     assert body == ["他走进屋子，看见桌上放着一封信，信上写着他的名字。"], body
@@ -850,7 +849,7 @@ def case_report_identities() -> None:
 
 
 def case_stats_and_validate_agree() -> None:
-    """stats 的章节数必须与章节树一致，且这本书 validate 干净。"""
+    """Stats 的章节数必须与章节树一致，且这本书 validate 干净。"""
     res = clean_text(_text("第一章 开始", "", "正文一。", "", "第二章 结束", "", "正文二。"), source="x")
     assert res.report["stats"]["chapters"] == len(res.book.chapters)
     assert res.report["stats"]["paragraphs"] == sum(
@@ -881,7 +880,7 @@ def case_clean_file_never_touches_input() -> None:
     """输入只读：输入文件的字节和 mtime 都不能变。"""
     d = _tmpdir()
     src = d / "in.txt"
-    src.write_bytes("第一章 开始\n\n正文。\n".encode("utf-8"))
+    src.write_bytes("第一章 开始\n\n正文。\n".encode())
     before_bytes = src.read_bytes()
     before_mtime = src.stat().st_mtime_ns
 
@@ -1098,7 +1097,7 @@ def case_repeated_titles_without_toc_kept() -> None:
 
     lines: list[str] = []
     for i, title in enumerate(
-        ("番外 名字", "第3章 标题3", "番外 名字", "第5章 标题5", "番外 名字", "第7章 标题7")
+        ("番外 名字", "第3章 标题3", "番外 名字", "第5章 标题5", "番外 名字", "第7章 标题7"),
     ):
         lines.extend([title, "", f"正文{i + 1}。", ""])
     res = clean_text(_text(*lines), source="x")
@@ -1214,9 +1213,9 @@ def case_volume_container_line_upgraded_to_level2() -> None:
     """
     lines: list[str] = []
     for vol, nums in (("卷之一　觉后禅--春", (1, 2)), ("卷之二　觉后禅--夏", (3, 4))):
-        lines.extend([vol, "", ""]);
+        lines.extend([vol, "", ""])
         for i in nums:
-            lines.extend([f"第{'一二三四'[i - 1]}回 标题{i}", "", f"正文{i}。", ""]);
+            lines.extend([f"第{'一二三四'[i - 1]}回 标题{i}", "", f"正文{i}。", ""])
     res = clean_text(_text(*lines), source="x")
 
     titles = [c.title for c in res.book.chapters]
@@ -1303,7 +1302,7 @@ def case_volume_container_line_before_body() -> None:
     # 原来是粘在上一章末尾正文里的）。目录那 4 条要删干净，一条不留。
     titles = [c.title for c in res.book.chapters]
     assert titles == [
-        "卷一\u3000风起", "第1章\u3000山高", "第2章\u3000水长", "第3章\u3000月白", "第4章\u3000风清"
+        "卷一\u3000风起", "第1章\u3000山高", "第2章\u3000水长", "第3章\u3000月白", "第4章\u3000风清",
     ], f"目录没删干净或卷标题没认出来：{titles}"
     assert res.book.chapters[0].level == 2, [c.level for c in res.book.chapters]
     assert all(_bodies(c) for c in res.book.chapters[1:]), "出现了空章节"
@@ -2100,7 +2099,7 @@ def case_duplicate_heading_number_variants_stay_body() -> None:
     # 不同号、不同单位、三连重复、重复后面没有标题正文 —— 全部不放行
     for line in ("第1章 第2章:标题", "第1章 第1卷:标题", "第1章第1章第1章:标题", "第1章第1章"):
         res = clean_text(
-            _text("第一章 开始", "", "正文一。", "", line, "", "正文二。"), source="x"
+            _text("第一章 开始", "", "正文一。", "", line, "", "正文二。"), source="x",
         )
         assert len(res.book.chapters) == 1, (line, [c.title for c in res.book.chapters])
         texts = [p.text for p in res.book.chapters[0].paragraphs]
@@ -2207,7 +2206,7 @@ def case_metadata_filename_url_tail_stripped() -> None:
     """
     def title_of(name: str) -> str:
         return clean_text(
-            _text("第一章 甲", "", "正文一。"), source=name
+            _text("第一章 甲", "", "正文一。"), source=name,
         ).book.title
 
     assert title_of("书B(www.example-novel.com).txt") == "书B"
@@ -3260,12 +3259,12 @@ def case_adjust_merge_break_keeps_lines_apart() -> None:
     lines = ["第一章 开始", "正文第一行没有句号", "接在后面的第二行。"]
     joined = clean_text(_text(*lines), source="x")
     assert _bodies(joined.book.chapters[0]) == ["正文第一行没有句号接在后面的第二行。"], _bodies(
-        joined.book.chapters[0]
+        joined.book.chapters[0],
     )
 
     split = clean_text(_text(*lines), source="x", adjust={"merge_breaks": [3]})
     assert _bodies(split.book.chapters[0]) == ["正文第一行没有句号", "接在后面的第二行。"], _bodies(
-        split.book.chapters[0]
+        split.book.chapters[0],
     )
     assert split.report["adjust"]["merge_breaks_hit"] == 1, split.report["adjust"]
 
@@ -3378,7 +3377,7 @@ def case_adjust_protect_toc_entry_keeps_text() -> None:
     res = clean_text(text, source="x", adjust={"protect_lines": [3]})
     assert [c.title for c in res.book.chapters] == titles, [c.title for c in res.book.chapters]
     front = [p.text for p in res.book.front_matter]
-    assert front == [f"第二章\u3000标题1"], front      # 文字留在前言里
+    assert front == ["第二章\u3000标题1"], front      # 文字留在前言里
     adj = res.report["adjust"]
     assert adj["protected"]["toc"] == 1, adj
     assert res.report["dropped"]["toc"] == 5, res.report["dropped"]
@@ -3529,7 +3528,7 @@ def case_adjust_protect_inline_ad_not_cut() -> None:
 
     res = clean_text(text, source="x", adjust={"protect_lines": [3]})
     assert _bodies(res.book.chapters[0]) == ["他笑了。天才一秒记住本站", "下一段。"], _bodies(
-        res.book.chapters[0]
+        res.book.chapters[0],
     )
     assert res.report["fixed"]["inline_ad_cut_lines"] == 0
     adj = res.report["adjust"]
@@ -4025,7 +4024,7 @@ def case_pure_decorative_frame_is_still_a_separator() -> None:
     titles = [c.title for c in book.chapters]
     assert not any("=" in t or "-" in t for t in titles), titles
     assert "没能切出任何章节" in "\n".join(
-        clean_text(_text("==========", "", "楔子"), source="x").report["warnings"]
+        clean_text(_text("==========", "", "楔子"), source="x").report["warnings"],
     ) or True  # 分隔线不切章即可，具体措辞不钉
 
 
@@ -4621,14 +4620,14 @@ def case_on_step_changes_nothing_when_omitted():
     plain = clean_text(text, source="哨兵.txt")
     steps: list[tuple] = []
     watched = clean_text(
-        text, source="哨兵.txt", on_step=lambda d, t, s: steps.append((d, t, s))
+        text, source="哨兵.txt", on_step=lambda d, t, s: steps.append((d, t, s)),
     )
 
     assert steps, "传了 on_step 却一次都没被回调"
     assert watched.text == plain.text, "清洗后的正文变了"
     assert to_dict(watched.book) == to_dict(plain.book), "章节树变了"
     assert json.dumps(watched.report, ensure_ascii=False, sort_keys=True) == json.dumps(
-        plain.report, ensure_ascii=False, sort_keys=True
+        plain.report, ensure_ascii=False, sort_keys=True,
     ), "清洗报告变了"
 
 
@@ -4675,7 +4674,7 @@ def case_on_step_exception_escapes_clean_text():
 
     def boom(done: int, total: int, stage: str) -> None:
         if done >= 5:
-            raise _Stop()
+            raise _Stop
 
     text = _checkpoint_sample()
     try:

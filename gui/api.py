@@ -31,29 +31,34 @@ import re
 import threading
 import traceback
 import uuid
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-
-from huoban import encoding as enc_mod
-from huoban.clean import clean_file
-from huoban.diagnose import judge_ad_line, match_chapter
-from huoban.fonts import missing_chars
-from huoban.model import chapter_groups
-from huoban.model import save as save_book
-from huoban.model import stats as real_stats
-from huoban.model import safe_image_name, validate_items as validate_items
-from huoban.writes import (
-    TargetLock, WriteConflict, atomic_write, atomic_write_text, conflicts,
-    ensure_safe_directory, ensure_safe_target, part_path, same_file,
-)
 
 # 中间态落点（%LOCALAPPDATA%\huoban\work\<书标识>\）。见 gui/workdir.py 的模块文档：
 # 单文件输出要求产物目录只剩成品，book.json / report.json / 封面封底 / images
 # 搬到用户看不见的地方去。
 from gui import prefs as prefs_mod
 from gui import workdir as workdir_mod
+from huoban import encoding as enc_mod
+from huoban.clean import clean_file
+from huoban.diagnose import judge_ad_line, match_chapter
+from huoban.fonts import missing_chars
+from huoban.model import chapter_groups, safe_image_name
+from huoban.model import save as save_book
+from huoban.model import stats as real_stats
+from huoban.model import validate_items as validate_items
+from huoban.writes import (
+    TargetLock,
+    WriteConflict,
+    atomic_write,
+    atomic_write_text,
+    conflicts,
+    ensure_safe_directory,
+    ensure_safe_target,
+    part_path,
+    same_file,
+)
 
 # 输入上限：50 MB。再大就别在界面里等了，先去命令行跑（docs/gui-design.md 的「验收」一节第 5 条）。
 MAX_INPUT_BYTES = 50 * 1024 * 1024
@@ -334,7 +339,7 @@ def _publish_intermediates(work: Path, outdir: Path, protect: Path) -> str:
         elif src.is_file():
             pairs.append((src, outdir / name))
     # 先枚举并重验全部目标，再开始写；任何一个嵌套别名都让整次发布失败。
-    for src, dst in pairs:
+    for _src, dst in pairs:
         try:
             ensure_safe_target(dst, (protect,))
             if dst.exists() and not dst.is_file():
@@ -421,7 +426,7 @@ class Job:
     stage: str = "import"
     # 用户点了取消。线程本身掐不断（Python 没有可靠的跨平台做法），所以立旗子，
     # 由 worker 在三个地方各自看一眼：**清洗中途的检查点**（每 CANCEL_CHECK_LINES 行，
-    # todo/0.3.0.md 的「清洗中途检查点」）、写盘之前、写盘之后。
+    # TODO/0.3.0.md 的「清洗中途检查点」）、写盘之前、写盘之后。
     # 写盘前看到 = 一个字节都不写；写盘后才看到 = 把刚产出的东西收进回收站。
     cancel_requested: bool = False
     cancelled: bool = False
@@ -593,7 +598,7 @@ def _commit_part(part: Path, target: Path, *, inputs=()) -> None:
         if not _recycle(target):
             _recycle(part)
             raise OSError(
-                f"没能把旧文件移进回收站：{target.name}（新文件已撤走，旧文件还在）"
+                f"没能把旧文件移进回收站：{target.name}（新文件已撤走，旧文件还在）",
             )
     ensure_safe_target(target, inputs)
     try:
@@ -606,7 +611,7 @@ def _commit_part(part: Path, target: Path, *, inputs=()) -> None:
         if status == RECYCLED:
             raise OSError(
                 f"新文件没能改名成 {target.name}（{exc}）。"
-                "新文件已撤走（也在回收站里）；旧文件在回收站里能捞回来。"
+                "新文件已撤走（也在回收站里）；旧文件在回收站里能捞回来。",
             ) from exc
         # 连新文件都撤不走：只能留下它，但名字要能说明来路，错误里给出完整路径。
         salvage = target.with_name(target.name + ".new")
@@ -616,7 +621,7 @@ def _commit_part(part: Path, target: Path, *, inputs=()) -> None:
             salvage = part
         raise OSError(
             f"新文件没能改名成 {target.name}（{exc}）。"
-            f"旧文件在回收站里能捞回来；新文件在 {salvage}"
+            f"旧文件在回收站里能捞回来；新文件在 {salvage}",
         ) from exc
 
 
@@ -1177,7 +1182,7 @@ def _rows_del(report: dict, adjust: dict | None) -> list[dict]:
                 "tx": _brief(it.get("text")),
                 "tag": {"toc": "目录", "marker": "标记"}.get(it.get("kind"), "广告"),
                 "kept": no in keep,
-            }
+            },
         )
     rows.sort(key=lambda r: r["ln"])
     return rows
@@ -1212,7 +1217,7 @@ def _rows_merge(session, merges: list[dict], adjust: dict | None) -> list[dict]:
                 "tx": _brief(g.get("result")),
                 "tag": "并 %d 行" % max(2, len(pieces) or len(lines)),
                 "brk": cut in brk,
-            }
+            },
         )
     seen = {r["cut"] for r in rows}
     extra = sorted(n for n in brk if n not in seen)
@@ -1229,7 +1234,7 @@ def _rows_merge(session, merges: list[dict], adjust: dict | None) -> list[dict]:
                     "tx": _brief((a + b) or "（这两行没并起来）"),
                     "tag": "已断开",
                     "brk": True,
-                }
+                },
             )
     rows.sort(key=lambda r: r["ln"])
     return rows
@@ -1250,7 +1255,7 @@ def _rows_chap(report: dict) -> list[dict]:
                 "code": "front_paragraphs",
                 "tx": _brief(_ALERT_BRIEF["front_paragraphs"].format(n=front), 120),
                 "tag": "切章",
-            }
+            },
         )
     for it in report.get("warning_items") or []:
         if not isinstance(it, dict):
@@ -1470,7 +1475,7 @@ def _review_payload(session) -> dict:
                 "rows": rows[:REVIEW_PAGE],
                 "keys": keys,
                 "more": len(rows) > REVIEW_PAGE,
-            }
+            },
         )
     book = session.result.book
     return {"name": (book.title or "").strip(), "groups": out, "page": REVIEW_PAGE}
@@ -1961,13 +1966,13 @@ class Api:
                 # 比笼统的"只接受 TXT 或 EPUB"更贴近用户此刻的处境。
                 raise InputError(
                     f"虽为书稿，活板无能为力：活板只收 TXT 与 EPUB。"
-                    f"这个是 {src.suffix}，先另存为 TXT 再拖进来。"
+                    f"这个是 {src.suffix}，先另存为 TXT 再拖进来。",
                 )
             raise InputError(f"只接受 TXT 或 EPUB 文件，这个是 {src.suffix or '无后缀'}")
         size = src.stat().st_size
         if size > MAX_INPUT_BYTES:
             raise InputError(
-                f"文件 {size / 1024 / 1024:.1f} MB，超过 {MAX_INPUT_BYTES // 1024 // 1024} MB 上限"
+                f"文件 {size / 1024 / 1024:.1f} MB，超过 {MAX_INPUT_BYTES // 1024 // 1024} MB 上限",
             )
         # 0 字节不是"很短的书"，是根本没有内容。放行会一路走完清洗、拿回 0 章 0 字，
         # 界面显示成一次成功 —— 这是 docs/gui-design.md 的「验收」一节第 5 条实测六种异常路径时唯一的文案缺口。
@@ -1991,14 +1996,14 @@ class Api:
                 return
             job.last_step = f"{stage} {done}/{total}"
             if job.cancel_requested:
-                raise Cancelled()
+                raise Cancelled
 
         result = clean_file(src, adjust=session.adjust, on_step=_step)
         # 取消检查点：写盘之前再看了一眼（上面那一行是每 N 行的兜底，
         # 这里是"清洗刚好跑完时用户才点"的窗口）。赶在 mkdir 之前拦下来，
         # 就等于这次什么都没发生，连回收站都不用麻烦。
         if job.cancel_requested:
-            raise Cancelled()
+            raise Cancelled
         book, report = result.book, result.report
 
         # 「整本书糊成一两个超长行」不往下走：原文压根没有换行，本项目铁律是不给
@@ -2015,7 +2020,7 @@ class Api:
                 "建议回原文把换行修好（一般重新下载一次 TXT 就能拿到带段落断行的版本），"
                 "再拖进来。\n\n"
                 "如果你确认这本书就是要这么读，点下面「仍然继续」，"
-                "照旧清洗、成书（成书后是一整段没有分段的文字）。"
+                "照旧清洗、成书（成书后是一整段没有分段的文字）。",
             )
 
         # 产物目录：默认由 `_default_outdir` 决定 ——「只留成书」勾上时直接落
@@ -2034,13 +2039,14 @@ class Api:
         # 书信息、报告、adjust 都在这里；用户看不见，但"重跑复用 / 报告复查 /
         # 判断产物目录属于谁"都靠它们（todo/0.4.0.md 第 5 条约束）。
         work = workdir_mod.ensure(src)
-        # 撞车保护放在写盘这一层（docs/gui-design.md 的「数据契约与产物目录」一节里第 1 条硬约束）。GUI 的目录名带 _gui 后缀，
+        # 撞车保护放在写盘这一层（docs/gui-design.md 的「数据契约与产物目录」一节里第 1 条硬约束）。
+        # GUI 的目录名带 _gui 后缀，
         # 正常不会撞上输入文件，但"永不修改输入"不能只靠命名约定。
         # 名单是**这一趟会写的全部 work 文件**：book / report / adjust（claim 由
         # write_claim 自己挡）。原先只列了前两份，adjust.json 被做成原稿硬链接时
         # 会把用户的书换成一行 JSON。
         hit = conflicts(
-            (work / "book.json", work / "report.json", work / "adjust.json"), src
+            (work / "book.json", work / "report.json", work / "adjust.json"), src,
         )
         if hit:
             raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{hit[0]}")
@@ -2078,7 +2084,7 @@ class Api:
             # 本次新建、且还是空的目录才收掉（不留空目录给用户）。
             if outdir_was_new and outdir.is_dir() and not any(outdir.iterdir()):
                 _recycle(outdir)
-            raise Cancelled()
+            raise Cancelled
         job.payload = payload
 
     def _build_plan(self, session: Session, meta: dict) -> dict:
@@ -2211,7 +2217,6 @@ class Api:
         # 落点与同名冲突：与 `build_epub` 的同步预检**同一份判断**（_build_plan），
         # 不许在这里另写一遍。
         plan = self._build_plan(session, meta)
-        stem = plan["stem"]
         work = plan["work"]
         effective = plan["effective"]
         out_dir = plan["out_dir"]
@@ -2231,7 +2236,7 @@ class Api:
             raise WriteConflict(
                 f"书信息要回写到 {work / 'book.json'}，但那个文件就是原稿本身"
                 f"（{session.source.name} 的硬链接）：拒绝覆盖输入。"
-                "请删掉那个硬链接再付梓。"
+                "请删掉那个硬链接再付梓。",
             )
 
         # ---- 同名冲突：先问，一个字节都不写 ----
@@ -2252,7 +2257,8 @@ class Api:
             job.payload = {"needs_confirm": True, "conflict": plan["conflict"]}
             return
 
-        # 可复现（docs/gui-design.md 的「数据契约与产物目录」一节里第 2 条硬约束）：modified 取输入文件的 mtime，不用当前时间。
+        # 可复现（docs/gui-design.md 的「数据契约与产物目录」一节里第 2 条硬约束）：
+        # modified 取输入文件的 mtime，不用当前时间。
         # 同一个 TXT 隔一天打两次，得到的包仍然逐字节相同。
         modified = _modified_from(session.source)
         cover_path = self._cover_for_build(session, meta)
@@ -2312,7 +2318,7 @@ class Api:
         if job.cancel_requested:
             _recycle(epub_part)
             _clean_build_work(work)
-            raise Cancelled()
+            raise Cancelled
         commit_inputs = protected
         if want_epub and build_to.exists():
             source_alias = same_file(build_to, session.source)
@@ -2347,7 +2353,10 @@ class Api:
         try:
             save_book(book, work / "book.json", protect=(session.source,))
         except OSError as exc:
-            meta_problem = f"书信息没写回 book.json（{exc.__class__.__name__}）：成品不受影响，但下次用 --book-json 打包会用到旧的书名/作者"
+            meta_problem = (
+                f"书信息没写回 book.json（{exc.__class__.__name__}）："
+                "成品不受影响，但下次用 --book-json 打包会用到旧的书名/作者"
+            )
 
         # 产物目录里的中间态怎么处置，**完全跟着「只留成书」走**（2026-11-27 定的语义）。
         #
@@ -2412,7 +2421,7 @@ class Api:
                     _recycle(azw3_part)
                 _rollback_outputs()
                 _clean_build_work(work)
-                raise Cancelled()
+                raise Cancelled
             if azw3_info.get("error"):
                 if azw3_part is not None and azw3_part.exists():
                     _recycle(azw3_part)
@@ -2420,7 +2429,7 @@ class Api:
                     _recycle(build_to)  # 跳板也别留着
                     raise SystemExit(
                         f"AZW3 没能生成：{azw3_info['error']}。"
-                        "这次偏好设的是只出 AZW3，所以没有 EPUB 可以留。"
+                        "这次偏好设的是只出 AZW3，所以没有 EPUB 可以留。",
                     )
             elif azw3_part is not None:
                 try:
@@ -2473,7 +2482,7 @@ class Api:
         if job.cancel_requested:
             _rollback_outputs()
             _clean_build_work(work)
-            raise Cancelled()
+            raise Cancelled
         # 三条规矩，缺一不可：
         #   · 只在**这一趟要的成品全部落盘之后**动原文件。EPUB 写失败走不到这里
         #     （上面就抛了）；AZW3 要了却没转成、书信息回写 book.json 失败，
@@ -2539,7 +2548,7 @@ class Api:
         return _samefile(a, b)
 
     def export_kf8(
-        self, epub_path: str, out_path: str = "", *, file_version: int = 8
+        self, epub_path: str, out_path: str = "", *, file_version: int = 8,
     ) -> dict:
         """用**自研实现**（`huoban/kf8.py`）把 EPUB 转成 AZW3，不依赖 Calibre。
 
@@ -2659,7 +2668,7 @@ class Api:
 
         if job.cancel_requested:
             _recycle(stage)
-            raise Cancelled()
+            raise Cancelled
         book = imp.book
         # 书名可能来自 OPF 也可能来自 nav，都没有时用文件名兜底，保证目录有名字。
         if not book.title:
@@ -2669,7 +2678,7 @@ class Api:
         # 产物目录（成品落这里，用户填了 ④ 页目录时 build 会用那个，这里是默认）。
         # 与 TXT 那条同一条口径：只留成书勾上时就落源文件目录，不建 `_gui`。
         outdir = _default_outdir(
-            session.source, safe_name(book.title) or session.source.stem
+            session.source, safe_name(book.title) or session.source.stem,
         )
         outdir_was_new = not outdir.exists()
         ensure_safe_directory(outdir)
@@ -2688,7 +2697,7 @@ class Api:
                     work_images.rename(backup)
                 except OSError as exc:
                     raise InputError(
-                        f"旧插图换不下来（{exc.strerror or exc}），这次没有动你已有的图"
+                        f"旧插图换不下来（{exc.strerror or exc}），这次没有动你已有的图",
                     ) from exc
             try:
                 img_dir.rename(work_images)
@@ -2700,7 +2709,7 @@ class Api:
                     except OSError:
                         pass
                 raise InputError(
-                    f"插图没能换进 work 区（{exc.strerror or exc}），这次导入没有完成"
+                    f"插图没能换进 work 区（{exc.strerror or exc}），这次导入没有完成",
                 ) from exc
             if backup is not None:
                 _recycle(backup)
@@ -2758,7 +2767,7 @@ class Api:
             # 整目录回收 = 把用户整个书库搬进回收站（绝对不行）。
             if outdir_was_new and outdir.is_dir():
                 _recycle(outdir)
-            raise Cancelled()
+            raise Cancelled
         job.payload = payload
 
     def _cover_for_build(self, session: Session, meta: dict) -> Path | None:
@@ -3066,7 +3075,7 @@ class Api:
         # 同步预检：撞车时界面根本不会进忙态。
         plan = self._build_plan(session, payload)
         if plan["conflict"] and not self._overwrite_allowed(
-            plan, bool(payload.get("confirm_overwrite"))
+            plan, bool(payload.get("confirm_overwrite")),
         ):
             return {"needs_confirm": True, "conflict": plan["conflict"]}
         lock_targets = list(plan["targets"])
@@ -3088,7 +3097,7 @@ class Api:
             lease.release()
             return {"job_id": "", "error": "输出目标刚发生了变化，请再点一次付梓"}
         if final_plan["conflict"] and not self._overwrite_allowed(
-            final_plan, bool(payload.get("confirm_overwrite"))
+            final_plan, bool(payload.get("confirm_overwrite")),
         ):
             lease.release()
             return {"needs_confirm": True, "conflict": final_plan["conflict"]}
@@ -3105,7 +3114,7 @@ class Api:
         self._spawn(
             job,
             self._session_worker(
-                session, lambda: self._run_build(job, session, payload), job.job_id
+                session, lambda: self._run_build(job, session, payload), job.job_id,
             ),
         )
         return {"job_id": job.job_id}
@@ -3564,7 +3573,10 @@ class Api:
         return {"path": str(picked)}
 
     def reveal_in_explorer(self, path: str) -> dict:
-        """打开文件所在的目录（docs/gui-design.md 的「后端：`gui/api.py`」一节）。给的是文件就打开它所在目录，给目录就直接开。"""
+        """打开文件所在的目录（docs/gui-design.md 的「后端：`gui/api.py`」一节）。
+
+        给的是文件就打开它所在目录，给目录就直接开。
+        """
         target = Path((path or "").strip())
         if not target.exists():
             return {"ok": False, "error": f"路径不存在：{target}"}
@@ -3701,6 +3713,7 @@ class Api:
 
 class JsApi:
     """渲染器桥的最小暴露面：只转发 UI 用到的方法，路径接口逐次授权。"""
+
     def __init__(self, api: Api) -> None:
         self._api = api
 
@@ -3777,7 +3790,9 @@ def _dumps(data) -> str:
 
 
 def _modified_from(src: Path) -> str:
-    """dcterms:modified 取**输入文件的修改时间**，不取当前时间（docs/gui-design.md 的「数据契约与产物目录」一节里第 2 条硬约束）。
+    """dcterms:modified 取**输入文件的修改时间**，不取当前时间。
+
+    （docs/gui-design.md 的「数据契约与产物目录」一节里第 2 条硬约束）。
 
     这是"同样输入打两次得到同一份字节"的关键。取当前时间的话，同一个 TXT
     隔一秒打两次就是两个不同的包，任何"构建产物可复现"都无从谈起。
@@ -3850,7 +3865,8 @@ def _cover_preview(src, *, max_w: int = 700, max_h: int = 933) -> str:
 def _normalize_cover_image(src: Path, target: Path, *, protect=()) -> str:
     """EXIF 方向归一 + 保比例缩放 + 重编码，返回 data_url 供界面预览。
 
-    docs/gui-design.md 的「顺带补掉一个现存缺口」一节：`epub._load_cover` 完全没有缩放与 EXIF 处理，手机竖拍的图会原样进包
+    docs/gui-design.md 的「顺带补掉一个现存缺口」一节：`epub._load_cover` 完全没有缩放与 EXIF 处理，
+    手机竖拍的图会原样进包
     （几十 MB），Orientation 不归一化时部分阅读器还会把封面横过来。这一层
     在**导入阶段**做一次，清洗/打包层仍然不引 Pillow，纯 CLI 行为不变。
 

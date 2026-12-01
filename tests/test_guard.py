@@ -20,7 +20,6 @@ sys.path.insert(0, str(ROOT))
 
 from huoban.guard import Budget, BudgetExceeded, compile_checked  # noqa: E402
 
-
 # ---------------------------------------------------------------------------
 # 坏正则：要给出「位置 + 原因」，不许静默变成 None
 # ---------------------------------------------------------------------------
@@ -74,7 +73,7 @@ def case_good_pattern_compiles_and_matches():
 
 
 def case_flags_are_passed_through():
-    """flags 要透传（大小写不敏感这类），不能只管 pattern。"""
+    """Flags 要透传（大小写不敏感这类），不能只管 pattern。"""
     import re
 
     compiled, _, _ = compile_checked("hello", re.IGNORECASE)
@@ -119,7 +118,7 @@ def case_budget_max_hits_stops_and_says_so():
 def case_budget_normal_path_does_not_interrupt():
     """没到线就不许打断：正常搜索必须跑完。"""
     budget = Budget(seconds=30, max_hits=1000)
-    for i in range(100):
+    for _ in range(100):
         budget.tick()
     assert budget.done == 100, budget.done
     assert not budget.exceeded, "没到线就报了超限"
@@ -135,7 +134,7 @@ def case_budget_zero_means_no_limit():
 
 
 def case_budget_counts_batches():
-    """tick 可以一次报一批（调用方自己决定多久查一次），计数要准。"""
+    """Tick 可以一次报一批（调用方自己决定多久查一次），计数要准。"""
     budget = Budget(seconds=0, max_hits=10)
     budget.tick(4)
     budget.tick(5)
@@ -179,7 +178,7 @@ def case_deep_nesting_is_refused_with_words():
     try:
         compiled, reason, position = compile_checked(pattern)
     except RecursionError as exc:
-        raise AssertionError(f"深层嵌套漏出 RecursionError：{exc}")
+        raise AssertionError(f"深层嵌套漏出 RecursionError：{exc}") from exc
     assert compiled is None, "深层嵌套居然编译成功了"
     assert reason, "深层嵌套没给原因"
     assert "嵌套" in reason or "太深" in reason, f"原因不是人话：{reason}"

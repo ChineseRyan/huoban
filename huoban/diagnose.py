@@ -26,10 +26,22 @@ TERMINAL = "。！？…—\u201c\u201d\u2018\u2019'\"＂）)】]』」》〉｝
 _HEADING_BOUNDARY = r"(?!\s*[，,。；;！？!?])"
 
 CHAPTER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("第N卷部类", re.compile(r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇]" + _HEADING_BOUNDARY)),
+    (
+        "第N卷部类",
+        re.compile(
+            r"^\s*第\s*[0-9０-９〇零一二三四五六七八九" r"十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇]"
+            + _HEADING_BOUNDARY
+        ),
+    ),
     # 「话」也是章级量词（《书N》全书 31 章都写「第一话·海底偶遇」）。
     # 不收它，这本书 0 章、2500 段全掉进 front_matter。
-    ("第N章类", re.compile(r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[章回节幕话話]" + _HEADING_BOUNDARY)),
+    (
+        "第N章类",
+        re.compile(
+            r"^\s*第\s*[0-9０-９〇零一二三四五六七" r"八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*"
+            r"[章回节幕话話]" + _HEADING_BOUNDARY
+        ),
+    ),
     # 「1、掳君（1）」式的阿拉伯数字 + 顿号分节（《书M》全书 66 节）。
     # 单行判据挡不住正文里的编号清单，必须在 clean.py 里过书级闸门
     # （_numbered_section_is_structure）—— 「1、2、3、」挤成一块的资料清单
@@ -149,7 +161,7 @@ def cn_to_int(s: str) -> int | None:
 _FRAME_CHARS = "=＝*☆★※◇◆○●□■△▲▽▼♦〓▬▭~—－＿_＋+·∙⋅～﹡×﹢﹣─━│┃═║-"
 _FRAME_RUN = "[" + re.escape(_FRAME_CHARS) + "]"
 _FRAME_RE = re.compile(
-    r"^\s*((?:" + _FRAME_RUN + r"){3,})\s*(.*?)\s*((?:" + _FRAME_RUN + r"){3,})\s*$"
+    r"^\s*((?:" + _FRAME_RUN + r"){3,})\s*(.*?)\s*((?:" + _FRAME_RUN + r"){3,})\s*$",
 )
 
 
@@ -182,7 +194,10 @@ def match_chapter(line: str) -> str | None:
     return None
 
 
-_NUM_TITLE = re.compile(r"^\s*第\s*([0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10})\s*[章回节]" + _HEADING_BOUNDARY)
+_NUM_TITLE = re.compile(
+    r"^\s*第\s*([0-9０-９〇零一二三四五六七八九" r"十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10})\s*[章回节]"
+    + _HEADING_BOUNDARY
+)
 _EN_NUM_TITLE = re.compile(r"^\s*[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s*([0-9]{1,4})" + _HEADING_BOUNDARY)
 
 # 「星号 Chapter」（`　　☆、CH.1`）的序号，给 _numbering 用。
@@ -202,7 +217,7 @@ def _numbering(lines: list[str]) -> dict:
         nonlocal nums, bad
         if not nums and not bad:
             return
-        increases = sum(1 for a, b in zip(nums, nums[1:]) if b > a)
+        increases = sum(1 for a, b in zip(nums, nums[1:], strict=False) if b > a)
         groups.append({
             "name": current_name,
             "numeric_titles": len(nums),
@@ -217,7 +232,11 @@ def _numbering(lines: list[str]) -> dict:
 
     for line in lines:
         core = strip_frame(line)
-        if re.match(r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10}\s*[卷部集篇]" + _HEADING_BOUNDARY, core):
+        if re.match(
+            r"^\s*第\s*[0-9０-９〇零一二三四五六七八九" r"十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10}\s*[卷部集篇]"
+            + _HEADING_BOUNDARY,
+            core,
+        ):
             push()
             current_name = core.strip()
             continue
@@ -301,7 +320,7 @@ def find_repeated(lines: list[str], min_count: int = 3, min_len: int = 4, max_le
                 "lines": where[s],
                 "ad_like": ad,
                 "keywords": hit[:3],
-            }
+            },
         )
     return out
 
@@ -349,12 +368,12 @@ _STRONG = tuple(k for k in AD_KEYWORDS if k not in _URL_HINTS)
 
 # 成对的引号：整行被一对引号包住，就是一句台词/一段引用。台词里提到广告词
 # （"「微信联系。」"）不是广告，一律不许整行删。
-_QUOTE_PAIRS = tuple(zip("「『\"'“‘", "」』\"'”’"))
+_QUOTE_PAIRS = tuple(zip("「『\"'“‘", "」』\"'”’", strict=False))
 
 # 成对的括号：括号里只剩广告词才算"引用"（《微信》、（微信）），
 # 里面还成句的（"（未完待续，请收藏本站）"）照旧按广告处理 —— 括号是
 # 广告最爱的容器，不能像引号那样一律豁免。
-_BRACKET_PAIRS = tuple(zip("（(【[《〈", "）)】]》〉"))
+_BRACKET_PAIRS = tuple(zip("（(【[《〈", "）)】]》〉", strict=False))
 
 # 叙述性用字。摘掉广告成分后残留这些字，说明剩下的还成句（"微信响了"→"响了"），
 # 不能当广告碎片删掉。这张表只能用来**阻止删除**，不能拿来证明"这是正文"：
@@ -486,7 +505,7 @@ def _is_solicit_template(text: str, residual_real: int) -> bool:
 
 
 def _is_source_watermark(
-    text: str, residual: str, has_url: bool, residual_real: int
+    text: str, residual: str, has_url: bool, residual_real: int,
 ) -> bool:
     """整行是不是「内容来自：某某站」这类出处水印（见 _SOURCE_WORDS）。
 
@@ -714,7 +733,7 @@ def judge_ad_line(line: str, line_no: int = 0) -> dict | None:
     residual_real = _real_content_len(residual)
     body_hits = _body_hits(hits)
     whole = _judge_whole_line(
-        stripped, hits, body_hits, has_url, residual, residual_real
+        stripped, hits, body_hits, has_url, residual, residual_real,
     )
     return {
         "line": line_no,
@@ -915,7 +934,7 @@ def _suggest(r: dict) -> list[str]:
         out.append("疑似整本书糊成超长行，需要先按章节标记重新切行（M2 重点）")
     if r["toc"]["suspected"]:
         out.append(
-            f"开头有一簇 {r['toc']['cluster_len']} 行连续章节标题（目录块），清洗时删除或转成电子书目录"
+            f"开头有一簇 {r['toc']['cluster_len']} 行连续章节标题（目录块），清洗时删除或转成电子书目录",
         )
     if r["repeated_lines"]:
         ad_like = [x for x in r["repeated_lines"] if x["ad_like"]]

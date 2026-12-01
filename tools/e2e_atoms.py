@@ -29,7 +29,7 @@ ALLOWED_RADIUS = {"0", "2px", "50%"}
 
 
 def _strip_css_comments(text: str) -> str:
-    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
 
 
 def _font_sizes(text: str) -> Counter:

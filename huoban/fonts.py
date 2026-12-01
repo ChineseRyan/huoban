@@ -39,12 +39,12 @@ from pathlib import Path
 
 __all__ = [
     "BODY_FAMILY",
-    "HEADING_FAMILY",
-    "EXTB_FAMILY",
-    "KAI_FAMILY",
     "BODY_ROLE",
-    "HEADING_ROLE",
+    "EXTB_FAMILY",
     "EXTB_ROLE",
+    "HEADING_FAMILY",
+    "HEADING_ROLE",
+    "KAI_FAMILY",
     "KAI_ROLE",
     "EmbeddedFont",
     "FontPlan",
@@ -494,7 +494,7 @@ def _subset_bytes(path: Path, chars: set[str], *, weight: int = _EMBED_WEIGHT):
 
 
 def _font_face_css(
-    family: str, url: str, fmt: str, local_chain, *, unicode_range: str | None = None
+    family: str, url: str, fmt: str, local_chain, *, unicode_range: str | None = None,
 ) -> str:
     """拼一条 @font-face。
 
@@ -523,7 +523,7 @@ def _font_face_css(
 
 def _pkg_href(filename: str) -> str:
     """包内路径 → content.opf 的 href（相对 OEBPS/）。"""
-    return filename[len("OEBPS/"):] if filename.startswith("OEBPS/") else filename
+    return filename.removeprefix("OEBPS/")
 
 
 def _pkg_url(filename: str) -> str:
@@ -560,7 +560,7 @@ def _resolve_source(role: str, override, pool: dict[str, str], warnings: list[st
         # 悄悄换成另一份字库比不嵌更糟：调用方以为自己拿到了指定字形，
         # 实际拿到的却是别的东西，而且这在阅读器里完全看不出来。
         warnings.append(
-            f"{path.name} 不是 OFL 开源字体（思源 / Noto / 花园明朝），拒绝内嵌：{role} 退回系统字体回退链"
+            f"{path.name} 不是 OFL 开源字体（思源 / Noto / 花园明朝），拒绝内嵌：{role} 退回系统字体回退链",
         )
         return None
     warnings.append(f"指定的字体 {text} 不存在：{role} 退回系统字体回退链")
@@ -635,10 +635,10 @@ def plan_fonts(
                     media_type=media,
                     data=data,
                     chars=len(have),
-                )
+                ),
             )
         css_blocks.append(
-            _font_face_css(family, _pkg_url(filename), _MEDIA_BY_EXT[ext][0], local_chain)
+            _font_face_css(family, _pkg_url(filename), _MEDIA_BY_EXT[ext][0], local_chain),
         )
         covered_all |= have
 
@@ -668,7 +668,7 @@ def plan_fonts(
                 data, ext, media, have = cache[extb_source]
             except Exception as exc:  # noqa: BLE001
                 warnings.append(
-                    f"补字字体 {Path(extb_source).name} 子集化失败（{exc}）：缺字会落到系统回退字体"
+                    f"补字字体 {Path(extb_source).name} 子集化失败（{exc}）：缺字会落到系统回退字体",
                 )
             else:
                 filename = f"OEBPS/Fonts/{_ROLE_SPEC[EXTB_ROLE][0]}{ext}"
@@ -681,7 +681,7 @@ def plan_fonts(
                             media_type=media,
                             data=data,
                             chars=len(have),
-                        )
+                        ),
                     )
                 css_blocks.append(
                     _font_face_css(
@@ -690,7 +690,7 @@ def plan_fonts(
                         _MEDIA_BY_EXT[ext][0],
                         _ROLE_SPEC[EXTB_ROLE][1],
                         unicode_range=_EXTB_UNICODE_RANGE,
-                    )
+                    ),
                 )
                 covered_all |= have
 
@@ -701,7 +701,7 @@ def plan_fonts(
     if missing:
         sample = "".join(missing[:8])
         warnings.append(
-            f"有 {len(missing)} 种字符不在内嵌字体里（如 {sample}）：这些字会落到系统回退字体"
+            f"有 {len(missing)} 种字符不在内嵌字体里（如 {sample}）：这些字会落到系统回退字体",
         )
 
     return FontPlan(fonts=fonts, css="\n".join(css_blocks), warnings=warnings)

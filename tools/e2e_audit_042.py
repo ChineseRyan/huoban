@@ -22,11 +22,8 @@ import io
 import json
 import multiprocessing as mp
 import os
-import re
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import traceback
@@ -39,7 +36,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE_OUT = ROOT / "backups" / "audit-verify-20261130" / "042-baseline"
 sys.path.insert(0, str(ROOT))
 
-from gui import api as gapi, prefs, workdir  # noqa: E402
+from gui import api as gapi  # noqa: E402
+from gui import prefs, workdir
 from huoban import clean, diagnose, encoding, kf8, model, redact  # noqa: E402
 from huoban.epub import write_epub  # noqa: E402
 from huoban.epubread import _DocParser, read_epub_with_report  # noqa: E402
@@ -157,9 +155,9 @@ def make_raw_epub(path: Path, *, body: str = "<p>正文。</p>", language: str =
     path.parent.mkdir(parents=True, exist_ok=True)
     nav_items = ('<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
                  '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>') if include_nav else ""
-    opf = f'''<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>审计样本</dc:title><dc:language>{language}</dc:language></metadata><manifest><item id="css" href="Styles/main.css" media-type="text/css"/><item id="ch" href="Text/ch.xhtml" media-type="application/xhtml+xml"/>{nav_items}</manifest><spine><itemref idref="ch"/></spine></package>'''
-    container = '''<container xmlns="urn:oasis:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'''
-    doc = f'''<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head><body>{body}</body></html>'''
+    opf = f"""<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>审计样本</dc:title><dc:language>{language}</dc:language></metadata><manifest><item id="css" href="Styles/main.css" media-type="text/css"/><item id="ch" href="Text/ch.xhtml" media-type="application/xhtml+xml"/>{nav_items}</manifest><spine><itemref idref="ch"/></spine></package>"""
+    container = """<container xmlns="urn:oasis:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""
+    doc = f"""<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head><body>{body}</body></html>"""
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mimetype", "application/epub+zip")
         z.writestr("META-INF/container.xml", container)
@@ -181,7 +179,7 @@ def case_p0_01(d: Path, log):
     original = d / "原书.txt"; original.write_text("原书字节，绝不能动。", encoding="utf-8")
     out = d / "out.azw3"; part = out.with_name(out.name + ".part")
     os.link(original, part)
-    before = sha(original); error = ""
+    before = sha(original)
     try:
         got = kf8.build(epub, out)
         outcome = {"success": True, "size": got.size_bytes}
@@ -198,7 +196,7 @@ def case_p0_02(d: Path, log):
     src = d / "cover.png"; tiny_png(src)
     original = d / "原书.txt"; original.write_text("原书字节，绝不能动。", encoding="utf-8")
     target = d / "cover_custom.jpg"; os.link(original, target)
-    before = sha(original); error = ""
+    before = sha(original)
     try:
         url = gapi._normalize_cover_image(src, target)
         outcome = {"success": True, "data_url_prefix": url[:23]}
@@ -297,7 +295,6 @@ def case_p0_06(d: Path, log):
         nonlocal injected
         if not injected and not target.exists():
             os.link(sess.source, target); injected = True
-        return None
     api._cover_for_build = cover_hook
     built = api.build_epub(jid, {"title": "审计样本", "outdir": str(out), "fonts": False})
     errbuf = io.StringIO()
@@ -440,8 +437,8 @@ def case_p1_11(d: Path, log):
     rs = read_epub_with_report(skip)
     # 封面页注释里的 real.png 被误当封面，正文同一张真图随后被跳过
     two = d / "comment-cover-real-body.epub"; png = png_bytes()
-    opf = '''<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>审计</dc:title><dc:language>zh-CN</dc:language><meta name="cover" content="coverpage"/></metadata><manifest><item id="coverpage" href="Text/cover.xhtml" media-type="application/xhtml+xml"/><item id="ch" href="Text/ch.xhtml" media-type="application/xhtml+xml"/><item id="img" href="Images/real.png" media-type="image/png"/></manifest><spine><itemref idref="coverpage"/><itemref idref="ch"/></spine></package>'''
-    container = '''<container xmlns="urn:oasis:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'''
+    opf = """<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>审计</dc:title><dc:language>zh-CN</dc:language><meta name="cover" content="coverpage"/></metadata><manifest><item id="coverpage" href="Text/cover.xhtml" media-type="application/xhtml+xml"/><item id="ch" href="Text/ch.xhtml" media-type="application/xhtml+xml"/><item id="img" href="Images/real.png" media-type="image/png"/></manifest><spine><itemref idref="coverpage"/><itemref idref="ch"/></spine></package>"""
+    container = """<container xmlns="urn:oasis:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""
     with zipfile.ZipFile(two, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mimetype", "application/epub+zip"); z.writestr("META-INF/container.xml", container)
         z.writestr("OEBPS/content.opf", opf)
@@ -489,10 +486,10 @@ def case_p1_12(d: Path, log):
 def case_p1_13(d: Path, log):
     src = d / "evil.epub"
     make_raw_epub(src, language='zh-CN" onload="audit(1)',
-                  css='p{color:red}</style><script>audit(4)</script>',
+                  css="p{color:red}</style><script>audit(4)</script>",
                   body='<p onclick="audit(2)">正文</p><script>audit(3)</script>')
-    needles = [b'onload="audit(1)', b'onclick="audit(2)', b'<script>audit(3)</script>',
-               b'<script>audit(4)</script>', b'xml:lang="zh-CN" onload="audit(1)"']
+    needles = [b'onload="audit(1)', b'onclick="audit(2)', b"<script>audit(3)</script>",
+               b"<script>audit(4)</script>", b'xml:lang="zh-CN" onload="audit(1)"']
     rows = []
     for ver, name in ((8, "evil.azw3"), (6, "evil.mobi")):
         out = d / name; err = ""
@@ -808,7 +805,9 @@ def main() -> int:
     for cid in selected:
         case_dir = cases_dir / cid; case_dir.mkdir(parents=True, exist_ok=True)
         lines = []
-        def log(msg):
+        def log(msg, *, lines=lines, cid=cid):
+            # B023：`lines`/`cid` 每轮循环重新创建，用默认参数绑住当前这一轮；
+            # 这个 log 只在这一轮的场景执行期间被调用，绑定与否行为一致。
             text = str(msg); lines.append(text); print(f"[{cid}] {text}", flush=True)
         started = time.perf_counter()
         try:
@@ -834,7 +833,7 @@ def main() -> int:
     (run_dir / "results.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2,
         default=lambda o: o.decode("latin1") if isinstance(o, bytes) else str(o)) + "\n", encoding="utf-8")
     (run_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    global_lines += [f"passed={passed}", f"failed={failed}", f"skipped=0", f"finished={now_iso()}"]
+    global_lines += [f"passed={passed}", f"failed={failed}", "skipped=0", f"finished={now_iso()}"]
     (run_dir / "run.log").write_text("\n".join(global_lines) + "\n", encoding="utf-8")
     write_notes(run_dir, results)
     print(f"\nRESULTS {run_dir / 'results.json'}")

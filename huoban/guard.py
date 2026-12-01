@@ -30,7 +30,10 @@ import time
 from collections.abc import Iterable
 
 __all__ = [
-    "compile_checked", "Budget", "BudgetExceeded", "explain_re_error",
+    "Budget",
+    "BudgetExceeded",
+    "compile_checked",
+    "explain_re_error",
     "guarded_search",
 ]
 
@@ -146,7 +149,7 @@ def guarded_search(pattern: str, text: str, *, seconds: float = 2.0, flags: int 
     ctx = mp.get_context("spawn")
     queue = ctx.Queue()
     proc = ctx.Process(
-        target=_search_worker, args=(queue, pattern, text, flags), daemon=True
+        target=_search_worker, args=(queue, pattern, text, flags), daemon=True,
     )
     proc.start()
     proc.join(seconds)
@@ -235,7 +238,7 @@ class Budget:
         if self.seconds and self.elapsed > self.seconds:
             self._raised = True
             raise BudgetExceeded(
-                f"搜索超时（{self.seconds:g} 秒）", self.done, self.max_hits or 0, "项"
+                f"搜索超时（{self.seconds:g} 秒）", self.done, self.max_hits or 0, "项",
             )
 
     def reset(self) -> None:

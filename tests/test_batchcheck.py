@@ -196,7 +196,7 @@ def case_check_one_detects_encoding_and_oneline() -> None:
 
     one = d / "fake_oneline.txt"
     one.write_bytes(
-        ("".join(ln.strip() for ln in text.splitlines() if ln.strip()) + "\n").encode("utf-8")
+        ("".join(ln.strip() for ln in text.splitlines() if ln.strip()) + "\n").encode("utf-8"),
     )
     rec1 = bc.check_one(one)
     assert rec1["ok"], rec1.get("error")

@@ -94,7 +94,7 @@ def case_gb18030_even_bytes_not_stolen() -> None:
         if len(r) % 2:
             r = r[:-1]
         try:
-            u = r.decode("utf-16-le")
+            r.decode("utf-16-le")
         except UnicodeDecodeError:
             continue
         found += 1
@@ -143,7 +143,8 @@ def case_utf8_bom_prefers_utf8sig() -> None:
 
 def case_odd_length_utf16le_survives() -> None:
     """奇数字节的真 UTF-16LE（被截断）：utf-16-le 严格失败，但按替换字符
-    评分仍应胜出 —— 兜底 note 不许把它误标成"解码失败"。"""
+    评分仍应胜出 —— 兜底 note 不许把它误标成"解码失败"。
+    """
     raw = SIMP.encode("utf-16-le")[:-1]
     cands = {c.encoding: c for c in detect(raw)}
     assert not cands["utf-16-le"].strict_ok
@@ -154,7 +155,8 @@ def case_odd_length_utf16le_survives() -> None:
 
 def case_all_strict_fail_warns() -> None:
     """全部候选严格解码都失败 → 最高分候选的 note 必须写明解码失败，
-    这是"不得静默返回乱码"的兜底告警。"""
+    这是"不得静默返回乱码"的兜底告警。
+    """
     junk = bytes(range(256)) * 8 + bytes([0x80, 0x81, 0xFE, 0xFF, 0x00, 0x01]) * 13
     cands = detect(junk)
     assert cands, "候选不能为空"

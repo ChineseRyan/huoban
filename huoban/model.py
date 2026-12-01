@@ -166,21 +166,21 @@ class Book:
 # 与 diagnose._NUM_TITLE 的区别：这里带上"单位"捕获组，因为单位决定层级
 # （卷/部/集 是 level 2，章/回/节 是 level 1）。
 _HEADING_NUM = re.compile(
-    r"^\s*第\s*([0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10})\s*([卷部集篇章回节幕话話])"
+    r"^\s*第\s*([0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10})\s*([卷部集篇章回节幕话話])",
 )
 _CHAPTER_EN = re.compile(r"^\s*[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s*([0-9]{1,4})")
 # 「星号 Chapter」（`　　☆、CH.1`）的序号：在 `CH.` 后面。
 # 与 diagnose 的「星号 Chapter」家族是同一条判据的两半 —— 那边判"是不是章行"，
 # 这里取"第几章"。两处正则必须同时认这个形态，否则家族认得出、序号恒为 None。
 _STAR_CHAPTER = re.compile(
-    r"^[\s\u3000]*[☆★]\s*[、.．]\s*[Cc][Hh][0-9]{0,2}\s*[.．]\s*([0-9]{1,4})\s*$"
+    r"^[\s\u3000]*[☆★]\s*[、.．]\s*[Cc][Hh][0-9]{0,2}\s*[.．]\s*([0-9]{1,4})\s*$",
 )
 # 章标题文本：剥掉行首的「星 + 顿号 + 空白」，留下 `CH.N`。
 # 用户看到的章名就该是 `CH.1`，不带 `☆、` 与前导全角空格。
 # 源文件里的异体 `CH1.19` 也在这里统一成 `CH.19` —— 同一本书两种写法，
 # 目录里出现两种章名只会让用户以为切错了。
 _STAR_CHAPTER_TITLE = re.compile(
-    r"^[\s\u3000]*[☆★]\s*[、.．]\s*[Cc][Hh][0-9]{0,2}\s*[.．]\s*([0-9]{1,4})\s*$"
+    r"^[\s\u3000]*[☆★]\s*[、.．]\s*[Cc][Hh][0-9]{0,2}\s*[.．]\s*([0-9]{1,4})\s*$",
 )
 # 「（一）」「（十二）」式分节的序号。括号里的数字同样是"第几个"，
 # 所以照样交给 cn_to_int() 转，不另写一套中文数字转换。
@@ -342,7 +342,7 @@ def _paragraph_from_dict(raw) -> Paragraph:
                 "at": _as_int(r.get("at"), 0),
                 "note": str(note),
                 "label": "" if r.get("label") is None else str(r.get("label")),
-            }
+            },
         )
     return Paragraph(
         text="" if text is None else str(text),
@@ -406,7 +406,7 @@ def _as_optional_int(value, *, label: str = "章号") -> int | None:
     except OverflowError as exc:
         raise ChapterTreeError(
             f"章节树里的{label}不是可用的整数（数值太大：{value!r}）："
-            "请把这一章改成普通整数，或删掉它重新清洗一遍"
+            "请把这一章改成普通整数，或删掉它重新清洗一遍",
         ) from exc
     except (TypeError, ValueError):
         return None
@@ -460,14 +460,14 @@ def from_dict(d: dict) -> Book:
         raise TypeError(f"章节树应该是 dict，实际是 {type(d).__name__}")
 
     version = str(d.get("version", SCHEMA_VERSION))
-    major = version.split(".")[0].strip()
+    major = version.split(".", maxsplit=1)[0].strip()
     # v2 相对 v1 只是 Paragraph 多了三个默认字段（image 段专用），旧文件按
     # v2 读入无损 —— 所以两个主版本都接受；其余版本仍然拒绝，宁可当场报错，
     # 也不按不认识的语义读出一本结构错位的书。
     if major not in ("1", "2"):
         raise ValueError(
             f"不认识的章节树版本 {version!r}（当前支持 1 和 {SCHEMA_VERSION}）："
-            "字段含义可能已变，拒绝按旧语义读出错误的章节结构"
+            "字段含义可能已变，拒绝按旧语义读出错误的章节结构",
         )
 
     def _text(key: str) -> str:
@@ -612,7 +612,7 @@ def validate_items(book: Book) -> list[dict]:
             elif safe is None:
                 _add("image_name", LEVEL_LAYOUT,
                     f"{label}图片文件名 {name!r} 不是安全的相对路径"
-                    "（拒绝绝对路径、驱动器相对名、反斜杠与 .. 穿越）"
+                    "（拒绝绝对路径、驱动器相对名、反斜杠与 .. 穿越）",
                 )
         elif p.caption:
             # caption 是图说，只属于 image 段；出现在正文段上说明上游标错了，
@@ -644,11 +644,11 @@ def validate_items(book: Book) -> list[dict]:
         title = ch.title.strip()
         if not title:
             _add("empty_title", LEVEL_ORDER,
-                f"{label}标题为空（start_line={ch.start_line}）：渲染后目录里会出现一个空白条目"
+                f"{label}标题为空（start_line={ch.start_line}）：渲染后目录里会出现一个空白条目",
             )
         if ch.level not in (1, 2):
             _add("bad_level", LEVEL_ORDER,
-                f"{label}「{ch.title}」的 level={ch.level} 不在 1/2 之内（1=章级，2=卷/部/集级）"
+                f"{label}「{ch.title}」的 level={ch.level} 不在 1/2 之内（1=章级，2=卷/部/集级）",
             )
         # 卷/部/集（level=2）是**容器标题**，正文都在它下面的章里，本身没有
         # 段落是正常形态。不豁免的话每本分卷的书都会报一条"正文可能丢了"，
@@ -657,14 +657,14 @@ def validate_items(book: Book) -> list[dict]:
             _add("chapter_empty", LEVEL_LOSS, f"{label}「{ch.title}」一个段落都没有：正文可能在清洗时丢了")
         elif ch.level != 2 and all(not p.text.strip() for p in ch.paragraphs):
             _add("chapter_blank", LEVEL_LOSS,
-                f"{label}「{ch.title}」段落全空（{len(ch.paragraphs)} 段都没字）：正文可能在清洗时丢了"
+                f"{label}「{ch.title}」段落全空（{len(ch.paragraphs)} 段都没字）：正文可能在清洗时丢了",
             )
         # kind 是渲染层唯一的排版依据，契约外的取值会让它不知道该缩进还是该落空行。
         bad_kinds = sorted({p.kind for p in ch.paragraphs if p.kind not in PARAGRAPH_KINDS})
         if bad_kinds:
             _add("bad_kinds", LEVEL_LAYOUT,
                 f"{label}「{ch.title}」出现契约外的段落类型 {bad_kinds}"
-                f"（只允许 {'/'.join(PARAGRAPH_KINDS)}）：渲染层无法决定怎么排版"
+                f"（只允许 {'/'.join(PARAGRAPH_KINDS)}）：渲染层无法决定怎么排版",
             )
         for p in ch.paragraphs:
             _check_paragraph(p, f"{label}「{ch.title}」")
@@ -684,14 +684,14 @@ def validate_items(book: Book) -> list[dict]:
                 first = first_seen[ch.number]
                 _add("number_dup", LEVEL_ORDER,
                     f"章节序号重复：{group_name} 里第 {idx + 1} 个章节「{ch.title}」的序号 "
-                    f"{ch.number} 与第 {first + 1} 个章节「{book.chapters[first].title}」相同"
+                    f"{ch.number} 与第 {first + 1} 个章节「{book.chapters[first].title}」相同",
                 )
             else:
                 first_seen[ch.number] = idx
             if prev is not None and ch.number < prev[0]:
                 _add("number_decrease", LEVEL_ORDER,
                     f"章节序号非递增：{group_name} 里第 {idx + 1} 个章节「{ch.title}」序号 "
-                    f"{ch.number} 小于第 {prev[1] + 1} 个章节的 {prev[0]}（start_line={ch.start_line}）"
+                    f"{ch.number} 小于第 {prev[1] + 1} 个章节的 {prev[0]}（start_line={ch.start_line}）",
                 )
             prev = (ch.number, idx)
 
@@ -724,9 +724,7 @@ def count_chars(text: str) -> int:
             or 0x3400 <= o <= 0x4DBF  # 扩展 A
             or 0xF900 <= o <= 0xFAFF  # 兼容汉字
             or 0x20000 <= o <= 0x2FA1F  # 扩展 B~F
-        ):
-            n += 1
-        elif ch.isalnum():  # 拉丁字母、阿拉伯数字、假名等
+        ) or ch.isalnum():
             n += 1
     return n
 

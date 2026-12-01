@@ -16,8 +16,8 @@ dependencies = []
 gui = ["pywebview", "Pillow"]
 # 字体子集化内嵌（可选能力：没装就退回系统字体回退链）。
 fonts = ["fonttools"]
-# 开发/跑测试要的全套（逐个脚本直跑，不依赖 pytest）。
-dev = ["pywebview", "Pillow", "fonttools"]
+# 开发/跑测试要的全套（逐个脚本直跑，不依赖 pytest；ruff 是静态检查）。
+dev = ["pywebview", "Pillow", "fonttools", "ruff"]
 # 打发行包（build/gui.spec）用。
 build = ["pyinstaller"]
 
@@ -36,4 +36,39 @@ gui = [
 [tool.setuptools.dynamic]
 # 版本只有一个来源：huoban/__init__.py 的 __version__。
 version = { attr = "huoban.__version__" }
+
+[tool.ruff]
+# 与 requires-python 一致：3.10 是支持的最低版本，也是 CI 的一档。
+target-version = "py310"
+# 行宽按现有代码量出来的：88 会报 1044 条 E501、100 报 302 条、120 报 55 条、
+# 130 报 38 条。项目里的中文注释与长字符串本来就走 100 出头，取 120 既不逼着
+# 重排既有代码，又不会让「行宽」淹掉真正的问题（2026-12-01 实测）。
+line-length = 120
+# 本机未跟踪的竞品验证脚本：不进仓库、CI 上也不存在。排除它，让本地与 CI
+# 扫的是同一批文件（不然本地永远有 4 条红、CI 永远绿）。
+extend-exclude = ["tools/e2e_deshelf_verify.py"]
+
+[tool.ruff.lint]
+# 全开：债务档看全量，阻断档由 CI 只跑 `--select F,E9,B` 实现，
+# 不靠 ignore 把问题藏起来。
+select = ["ALL"]
+ignore = [
+    # 中文项目：全角标点（，。：；！？…）被当成「歧义字符」，这条规则在此不成立。
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # 本项目不用 pytest，PT 系列只有这条会碰到现有代码。
+    "PT018",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# 用例框架就是靠 assert 做断言（main() 里按序调 case_*）；S101 的目标是
+# 生产代码，不该管 tests/。
+"tests/*" = ["S101"]
+# 「库代码只返回数据，不 print」，往外输出的只有两个入口（AGENTS.md 代码约定）：
+# 命令行入口 huoban/cli.py 与启动器入口 gui/launcher.py 的 print 是它们的职责，
+# 其余产品代码一条 T201 都不放。
+"huoban/cli.py" = ["T201"]
+"gui/launcher.py" = ["T201"]
+
 

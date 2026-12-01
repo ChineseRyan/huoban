@@ -37,13 +37,14 @@ from huoban.cli import main as cli_main  # noqa: E402
 from huoban.epub import _image_ratio_class, build_epub  # noqa: E402
 from huoban.epubread import (  # noqa: E402
     EpubReadError,
-    _DocParser,
     _cover_filename,
+    _DocParser,
     _image_size,
     read_epub,
     read_epub_with_report,
 )
-from huoban.model import Book, Chapter, Paragraph, from_dict, save as save_book, to_dict  # noqa: E402
+from huoban.model import Book, Chapter, Paragraph, from_dict, to_dict  # noqa: E402
+from huoban.model import save as save_book
 from huoban.render import _paragraph_lines  # noqa: E402
 
 FIXED_MODIFIED = "2026-10-24T00:00:00Z"
@@ -71,7 +72,7 @@ def _png(width: int, height: int) -> bytes:
     """造一个只带文件头与 IHDR 的"PNG"：够 _image_size 读宽高。"""
     return (
         b"\x89PNG\r\n\x1a\n"
-        + b"\x00\x00\x00\x0dIHDR"
+         b"\x00\x00\x00\x0dIHDR"
         + width.to_bytes(4, "big")
         + height.to_bytes(4, "big")
         + b"\x08\x06\x00\x00\x00"
@@ -179,14 +180,14 @@ def case_epub2_basic_split() -> None:
                 "第一卷 风起",
                 "Text/vol.xhtml",
                 _navpoint("第一章 开端", "Text/ch1.xhtml"),
-            )
+            ),
         )
         entries = {
             "OEBPS/content.opf": opf,
             "OEBPS/toc.ncx": ncx,
             "OEBPS/Text/front.xhtml": XHTML.format(body="<p>版权信息一段。</p>"),
             "OEBPS/Text/vol.xhtml": XHTML.format(
-                body='<h1 class="vol-title" title="第一卷 风起">第一卷 风起</h1>'
+                body='<h1 class="vol-title" title="第一卷 风起">第一卷 风起</h1>',
             ),
             "OEBPS/Text/ch1.xhtml": XHTML.format(
                 body=(
@@ -200,7 +201,7 @@ def case_epub2_basic_split() -> None:
                     '<ol class="duokan-footnote-content">'
                     '<li class="duokan-footnote-item"><a href="#n1">1</a> 注释文字。</li>'
                     "</ol>"
-                )
+                ),
             ),
         }
         book = read_epub(_epub(tmp, entries))
@@ -245,7 +246,7 @@ def case_leading_body_title_echo_is_dropped() -> None:
         )
         ncx = _ncx(
             _navpoint("第一章 开端", "Text/ch1.xhtml")
-            + _navpoint("第二章 转折", "Text/ch2.xhtml")
+            + _navpoint("第二章 转折", "Text/ch2.xhtml"),
         )
         entries = {
             "OEBPS/content.opf": opf,
@@ -255,10 +256,10 @@ def case_leading_body_title_echo_is_dropped() -> None:
                     "<p>第一章 开端</p>"
                     "<p>正文第一段。</p>"
                     "<p>他想起第一章 开端时的情形。</p>"
-                )
+                ),
             ),
             "OEBPS/Text/ch2.xhtml": XHTML.format(
-                body=("<p>正文第二段。</p>" "<p>第二章 转折</p>")
+                body=("<p>正文第二段。</p><p>第二章 转折</p>"),
             ),
         }
         book = read_epub(_epub(tmp, entries))
@@ -294,7 +295,7 @@ def case_epub3_nav_parse() -> None:
                 '<li><a href="Text/a.xhtml">第一章 甲</a></li>'
                 '<li><a href="Text/b.xhtml">第二章 乙</a></li>'
                 "</ol></nav>"
-            )
+            ),
         )
         entries = {
             "OEBPS/content.opf": opf,
@@ -323,7 +324,7 @@ def case_multi_anchor_split() -> None:
         )
         ncx = _ncx(
             _navpoint("第一章 甲", "Text/all.xhtml#s1")
-            + _navpoint("第二章 乙", "Text/all.xhtml#s2")
+            + _navpoint("第二章 乙", "Text/all.xhtml#s2"),
         )
         entries = {
             "OEBPS/content.opf": opf,
@@ -332,7 +333,7 @@ def case_multi_anchor_split() -> None:
                 body=(
                     '<h2 id="s1">第一章 甲</h2><p>甲段一。</p><p>甲段二。</p>'
                     '<h2 id="s2">第二章 乙</h2><p>乙段一。</p>'
-                )
+                ),
             ),
         }
         book = read_epub(_epub(tmp, entries))
@@ -355,7 +356,7 @@ def case_anchor_missing_fallback() -> None:
         # 两个节点都指向不存在的锚点
         ncx = _ncx(
             _navpoint("第一章", "Text/all.xhtml#nope1")
-            + _navpoint("第二章", "Text/all.xhtml#nope2")
+            + _navpoint("第二章", "Text/all.xhtml#nope2"),
         )
         body = "".join(f"<p>段落{i}。</p>" for i in range(6))
         entries = {
@@ -391,13 +392,13 @@ def case_unanchored_first_node_owns_doc_head() -> None:
         ncx = _ncx(
             _navpoint("第一章 甲", "Text/ch1.xhtml")
             + _navpoint("第二章 乙", "Text/ch23.xhtml")
-            + _navpoint("第三章 丙", "Text/ch23.xhtml#s3")
+            + _navpoint("第三章 丙", "Text/ch23.xhtml#s3"),
         )
         entries = {
             "OEBPS/content.opf": opf,
             "OEBPS/toc.ncx": ncx,
             "OEBPS/Text/ch1.xhtml": XHTML.format(
-                body="<h1>第一章 甲</h1><p>第一章的正文。</p>"
+                body="<h1>第一章 甲</h1><p>第一章的正文。</p>",
             ),
             "OEBPS/Text/ch23.xhtml": XHTML.format(
                 body=(
@@ -405,7 +406,7 @@ def case_unanchored_first_node_owns_doc_head() -> None:
                     "<p>第二章的正文。</p>"
                     '<h1 xml:id="s3">第三章 丙</h1>'
                     "<p>第三章的正文。</p>"
-                )
+                ),
             ),
         }
         book = read_epub(_epub(tmp, entries))
@@ -427,7 +428,7 @@ def case_piece_merge() -> None:
         docs = {}
         points = ""
         for i, title in enumerate(
-            ["第一章 上（上）", "第一章 上（中）", "第一章 上（下）", "第二章 乙", "第一章 上（续）"]
+            ["第一章 上（上）", "第一章 上（中）", "第一章 上（下）", "第二章 乙", "第一章 上（续）"],
         ):
             src = f"Text/d{i}.xhtml"
             docs[f"OEBPS/{src}"] = XHTML.format(body=f"<p>第{i}片正文。</p>")
@@ -486,7 +487,7 @@ def case_image_ratio_classes() -> None:
                         Paragraph(text="wide.jpg", kind="image", width=1600, height=800),
                         Paragraph(text="strip.gif", kind="image", width=3000, height=900),
                     ],
-                )
+                ),
             ],
         )
         result = build_epub(book, modified=FIXED_MODIFIED, image_dir=images)
@@ -535,7 +536,7 @@ def case_decorative_and_orphan() -> None:
             ),
             "OEBPS/toc.ncx": _ncx(_navpoint("第一章", "Text/ch.xhtml")),
             "OEBPS/Text/ch.xhtml": XHTML.format(
-                body=body_imgs + band + '<p><img src="../Images/real.png"/></p>'
+                body=body_imgs + band + '<p><img src="../Images/real.png"/></p>',
             ),
             "OEBPS/Images/logo.png": logo,
             "OEBPS/Images/band.png": _png(120, 40),
@@ -584,7 +585,7 @@ def case_caption_attachment() -> None:
                     '<div class="duokan-image-single"><img src="../Images/i2.png"/></div>'
                     "<p>夹在中间的正文。</p>"
                     '<div class="duokan-image-maintitle">这句不该挂上去</div>'
-                )
+                ),
             ),
             "OEBPS/Images/i1.png": _png(800, 600),
             "OEBPS/Images/i2.png": _png(800, 600),
@@ -619,7 +620,7 @@ def case_cover_svg_shell() -> None:
             ),
             "OEBPS/toc.ncx": _ncx(_navpoint("第一章", "Text/ch.xhtml")),
             "OEBPS/Text/cover.xhtml": XHTML.format(
-                body='<svg viewBox="0 0 2480 3508"><image xlink:href="../Images/cover.jpg"/></svg>'
+                body='<svg viewBox="0 0 2480 3508"><image xlink:href="../Images/cover.jpg"/></svg>',
             ),
             "OEBPS/Text/ch.xhtml": XHTML.format(body="<p>正文。</p>"),
             "OEBPS/Images/cover.jpg": _jpg(2480, 3508),
@@ -663,7 +664,7 @@ def case_cover_file_empty_without_image_dir() -> None:
             ),
             "OEBPS/toc.ncx": _ncx(_navpoint("第一章", "Text/ch.xhtml")),
             "OEBPS/Text/cover.xhtml": XHTML.format(
-                body='<svg viewBox="0 0 2480 3508"><image xlink:href="../Images/cover.jpg"/></svg>'
+                body='<svg viewBox="0 0 2480 3508"><image xlink:href="../Images/cover.jpg"/></svg>',
             ),
             "OEBPS/Text/ch.xhtml": XHTML.format(body="<p>正文。</p>"),
             "OEBPS/Images/cover.jpg": _jpg(2480, 3508),
@@ -707,7 +708,7 @@ def case_percent_encoded_container_path_is_resolved() -> None:
         try:
             imp = read_epub_with_report(path)
         except KeyError as exc:
-            raise AssertionError(f"百分号编码的 container 路径漏出 KeyError：{exc}")
+            raise AssertionError(f"百分号编码的 container 路径漏出 KeyError：{exc}") from exc
         assert [c.title for c in imp.book.chapters] == ["第一章"], [
             c.title for c in imp.book.chapters
         ]
@@ -721,7 +722,7 @@ def case_container_without_full_path_is_a_readable_error() -> None:
         container = (
             '<?xml version="1.0" encoding="UTF-8"?>'
             '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
-            "<rootfiles><rootfile media-type=\"application/oebps-package+xml\"/></rootfiles>"
+            '<rootfiles><rootfile media-type="application/oebps-package+xml"/></rootfiles>'
             "</container>"
         )
         with zipfile.ZipFile(path, "w") as zf:
@@ -754,7 +755,7 @@ def case_two_imports_into_one_dir_keep_both_covers() -> None:
             ),
             "OEBPS/toc.ncx": _ncx(_navpoint("第一章", "Text/c1.xhtml")),
             "OEBPS/Text/cover.xhtml": XHTML.format(
-                body='<svg viewBox="0 0 600 800"><image xlink:href="../Images/cover.png"/></svg>'
+                body='<svg viewBox="0 0 600 800"><image xlink:href="../Images/cover.png"/></svg>',
             ),
             "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第一章</h2><p>甲书正文。</p>"),
             "OEBPS/Images/cover.png": _png(600, 800),
@@ -772,7 +773,7 @@ def case_two_imports_into_one_dir_keep_both_covers() -> None:
             ),
             "OEBPS/toc.ncx": _ncx(_navpoint("第一章", "Text/c1.xhtml")),
             "OEBPS/Text/cover.xhtml": XHTML.format(
-                body='<svg viewBox="0 0 800 1200"><image xlink:href="../Images/cover.png"/></svg>'
+                body='<svg viewBox="0 0 800 1200"><image xlink:href="../Images/cover.png"/></svg>',
             ),
             "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第一章</h2><p>乙书正文。</p>"),
             "OEBPS/Images/cover.png": _png(800, 1200),
@@ -830,7 +831,7 @@ def case_broken_zip_and_xml() -> None:
             ),
             "OEBPS/toc.ncx": _ncx(
                 _navpoint("第一章", "Text/ch.xhtml#nope")
-                + _navpoint("第二章", "Text/ch.xhtml")
+                + _navpoint("第二章", "Text/ch.xhtml"),
             ),
             "OEBPS/Text/ch.xhtml": (
                 "<html><body><h2>第一章</h2><p>没闭合的段落"
@@ -1040,7 +1041,7 @@ def case_fixed_layout_per_item() -> None:
                 ],
             ),
             "OEBPS/toc.ncx": _ncx(
-                _navpoint("第一章", "Text/a.xhtml") + "\n" + _navpoint("第二章", "Text/b.xhtml")
+                _navpoint("第一章", "Text/a.xhtml") + "\n" + _navpoint("第二章", "Text/b.xhtml"),
             ),
             "OEBPS/Text/a.xhtml": body,
             "OEBPS/Text/b.xhtml": body,
@@ -1138,7 +1139,7 @@ def case_schema_v2_image_paragraph() -> None:
             author="",
             source="X:/a.txt",
             chapters=[Chapter(title="第一章", paragraphs=[p, Paragraph(text="正文。")])],
-        )
+        ),
     )
     raw = d["chapters"][0]["paragraphs"][0]
     assert raw == {"text": "img003.jpg", "kind": "image", "caption": "图说", "width": 927, "height": 1265}, raw
@@ -1305,7 +1306,7 @@ def case_note_number_strip_only_foreign() -> None:
                     '<div class="notes">'
                     '<p class="note">7 条自家注。</p>'
                     "</div>"
-                )
+                ),
             ),
         }
         opf = _opf(
@@ -1337,7 +1338,7 @@ def case_calibre_noteref_and_rearnote() -> None:
                 '<h2 id="c1">第1章 起</h2>'
                 '<p>正文开始<a id="noteref_1" type="noteref" href="notes.xhtml#rearnote_1">[1]</a>继续。</p>'
                 '<p>第二段<a type="noteref" href="notes.xhtml#rearnote_2">[2]</a>。</p>'
-            )
+            ),
         )
         notes = XHTML.format(
             body=(
@@ -1348,7 +1349,7 @@ def case_calibre_noteref_and_rearnote() -> None:
                 '<aside id="rearnote_2" type="rearnote">'
                 '<p><a type="noteref" href="body.xhtml#noteref_2">[2]</a>第二条注。</p></aside>'
                 "</section>"
-            )
+            ),
         )
         path = _epub(
             tmp,
@@ -1363,7 +1364,7 @@ def case_calibre_noteref_and_rearnote() -> None:
                 ),
                 "OEBPS/toc.ncx": _ncx(
                     _navpoint("第1章 起", "Text/body.xhtml")
-                    + _navpoint("注释", "Text/notes.xhtml")
+                    + _navpoint("注释", "Text/notes.xhtml"),
                 ),
                 "OEBPS/Text/body.xhtml": body,
                 "OEBPS/Text/notes.xhtml": notes,
@@ -1403,7 +1404,7 @@ def case_marker_only_note_without_type_attr() -> None:
                 '<p><a href="body.xhtml#c1">第1章</a></p>'
                 '<p><a id="pnote1" href="body.xhtml#p1">〚1〛</a>批语一。</p>'
                 '<p><a id="pnote2" href="body.xhtml#p2">〚2〛</a>批语二。</p>'
-            )
+            ),
         )
         path = _epub(
             tmp,
@@ -1457,7 +1458,7 @@ def case_note_box_container_propagates_kind() -> None:
                     body=(
                         "<h2>第1章</h2><p>正文。</p>"
                         '<div type="footnote"><p>容器里的注一。</p><p>容器里的注二。</p></div>'
-                    )
+                    ),
                 ),
             },
         )
@@ -1486,7 +1487,7 @@ def case_dangling_ref_restored_to_text() -> None:
                     body=(
                         "<h2>第1章</h2>"
                         '<p>正文<a type="noteref" href="gone.xhtml#nope">[9]</a>继续。</p>'
-                    )
+                    ),
                 ),
             },
         )
@@ -1512,17 +1513,17 @@ def case_note_leading_backlink_dropped() -> None:
                     ],
                 ),
                 "OEBPS/toc.ncx": _ncx(
-                    _navpoint("第1章", "Text/b.xhtml") + _navpoint("注释", "Text/n.xhtml")
+                    _navpoint("第1章", "Text/b.xhtml") + _navpoint("注释", "Text/n.xhtml"),
                 ),
                 "OEBPS/Text/b.xhtml": XHTML.format(
-                    body='<h2>第1章</h2><p>正文<a type="noteref" href="n.xhtml#r1">[1]</a>。</p>'
+                    body='<h2>第1章</h2><p>正文<a type="noteref" href="n.xhtml#r1">[1]</a>。</p>',
                 ),
                 "OEBPS/Text/n.xhtml": XHTML.format(
                     body=(
                         "<h2>注释</h2>"
                         '<aside id="r1" type="rearnote">'
                         '<p><a type="noteref" href="b.xhtml#nr1">[1]</a>注文内容。</p></aside>'
-                    )
+                    ),
                 ),
             },
         )
@@ -1547,7 +1548,7 @@ def case_generated_info_page_skipped() -> None:
                     "<p>生成时间：2026-10-24T00:00:00Z</p>"
                     "<p>由 txt2epub 生成</p></div>"
                     "</div>"
-                )
+                ),
             ),
             "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第1章 假</h2><p>假正文一。</p>"),
             "OEBPS/Text/c2.xhtml": XHTML.format(body="<h2>第2章 假</h2><p>假正文二。</p>"),
@@ -1563,7 +1564,7 @@ def case_generated_info_page_skipped() -> None:
         )
         entries["OEBPS/content.opf"] = opf
         entries["OEBPS/toc.ncx"] = _ncx(
-            [("第1章 假", "Text/c1.xhtml"), ("第2章 假", "Text/c2.xhtml")]
+            [("第1章 假", "Text/c1.xhtml"), ("第2章 假", "Text/c2.xhtml")],
         )
         imp = read_epub_with_report(_epub(tmp, entries))
 
@@ -1593,7 +1594,7 @@ def case_back_cover_page_skipped() -> None:
                     '<div class="back">'
                     '<img src="../Images/back.png" alt="封底"/>'
                     "</div>"
-                )
+                ),
             ),
             "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第1章 假</h2><p>假正文一。</p>"),
             "OEBPS/Text/c2.xhtml": XHTML.format(body="<h2>第2章 假</h2><p>假正文二。</p>"),
@@ -1611,7 +1612,7 @@ def case_back_cover_page_skipped() -> None:
         )
         entries["OEBPS/content.opf"] = opf
         entries["OEBPS/toc.ncx"] = _ncx(
-            [("第1章 假", "Text/c1.xhtml"), ("第2章 假", "Text/c2.xhtml")]
+            [("第1章 假", "Text/c1.xhtml"), ("第2章 假", "Text/c2.xhtml")],
         )
         imp = read_epub_with_report(_epub(tmp, entries), image_dir=tmp / "out")
 
@@ -1647,7 +1648,7 @@ def case_back_cover_guide_fallback() -> None:
         entries = {
             "OEBPS/Images/fengdi.png": _png(600, 800),
             "OEBPS/Text/fengdi.xhtml": XHTML.format(
-                body='<div class="back"><img src="../Images/fengdi.png" alt=""/></div>'
+                body='<div class="back"><img src="../Images/fengdi.png" alt=""/></div>',
             ),
             "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第1章 假</h2><p>假正文一。</p>"),
         }
@@ -1695,7 +1696,7 @@ def case_back_cover_not_in_spine_not_reported_orphan() -> None:
                 body=(
                     "<!-- back-cover -->\n"
                     '<div class="back"><img src="../Images/back.png" alt="封底"/></div>'
-                )
+                ),
             ),
             "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第1章 假</h2><p>假正文一。</p>"),
         }
@@ -1737,7 +1738,7 @@ def case_back_image_substring_does_not_grab_a_body_picture() -> None:
                 body=(
                     "<h2>第1章 假</h2><p>假正文一。</p>"
                     '<img src="../Images/back-image-fig.png" alt="插图"/>'
-                )
+                ),
             ),
         }
         opf = _opf(
@@ -1837,7 +1838,7 @@ def case_spine_non_xhtml_not_silent() -> None:
             "OEBPS/Text/a.xml": "<div>甲</div>",
             "OEBPS/Text/b.xml": "<div>乙</div>",
             "OEBPS/Text/c.xhtml": XHTML.format(
-                body="<h2>第1章 假</h2><p>假正文。</p>"
+                body="<h2>第1章 假</h2><p>假正文。</p>",
             ),
         }
         imp = read_epub_with_report(_epub(tmp, entries))
@@ -1906,7 +1907,7 @@ def _fake_epub_bytes() -> bytes:
 
 
 def case_cli_reflow_output_collisions() -> None:
-    """reflow 写盘前的撞车检查：不许把产物写到输入上，也不许写出 traceback。
+    """Reflow 写盘前的撞车检查：不许把产物写到输入上，也不许写出 traceback。
 
     三种情形：--images 指到输入文件本身；--images 指到一个已存在的普通文件
     （以前会在 epubread 里 mkdir 抛未捕获的 FileExistsError）；
@@ -1962,7 +1963,7 @@ def case_cli_reflow_redact_hides_paths_and_errors() -> None:
         # --- reflow --json --redact：stdout payload 与 stderr 摘要都不含书名
         outdir = tmp / "out_redact"
         code, so, se = _run_cli(
-            ["reflow", str(src), "-o", str(outdir), "--json", "--redact"]
+            ["reflow", str(src), "-o", str(outdir), "--json", "--redact"],
         )
         assert code == 0, (code, so[-300:], se[-300:])
         assert SECRET not in so, "payload 漏了书名"
@@ -2033,7 +2034,7 @@ def case_cli_reflow_redact_hides_paths_and_errors() -> None:
         save_book(book, bj)
         epub_out = tmp / "pack_out.epub"
         code, so, se = _run_cli(
-            ["epub", "--book-json", str(bj), "-o", str(epub_out), "--json", "--redact"]
+            ["epub", "--book-json", str(bj), "-o", str(epub_out), "--json", "--redact"],
         )
         assert code == 0, (code, so[-300:], se[-300:])
         assert SECRET not in so and SECRET not in se, "epub 打包漏了书名"
@@ -2053,7 +2054,7 @@ def case_reflow_refuses_to_overwrite_input_with_an_image() -> None:
         entries = {
             "OEBPS/Images/pic.png": _png(400, 600),
             "OEBPS/Text/c1.xhtml": XHTML.format(
-                body='<h2>第1章</h2><p>正文。</p><p><img src="../Images/pic.png"/></p>'
+                body='<h2>第1章</h2><p>正文。</p><p><img src="../Images/pic.png"/></p>',
             ),
         }
         opf = _opf(
@@ -2132,7 +2133,7 @@ def case_cli_reflow_untouched_claim_is_always_true() -> None:
         entries = {
             "OEBPS/Images/pic.png": _png(400, 600),
             "OEBPS/Text/c1.xhtml": XHTML.format(
-                body='<h2>第1章</h2><p>正文。</p><p><img src="../Images/pic.png"/></p>'
+                body='<h2>第1章</h2><p>正文。</p><p><img src="../Images/pic.png"/></p>',
             ),
         }
         opf = _opf(
@@ -2168,7 +2169,7 @@ def case_cli_reflow_untouched_claim_is_always_true() -> None:
         for name in made:
             os.link(epub, imgdir / name)
         code, so, se = _run_cli(
-            ["reflow", str(epub), "-o", str(out), "--images", str(imgdir)]
+            ["reflow", str(epub), "-o", str(out), "--images", str(imgdir)],
         )
         combined = so + se
         assert epub.read_bytes() == before, "reflow 把输入改了"
@@ -2238,7 +2239,7 @@ def case_generated_marker_never_skips_real_body() -> None:
         src = _epub(tmp, {
             "OEBPS/content.opf": opf,
             "OEBPS/Text/ch.xhtml": XHTML.format(
-                body="<!-- back-cover --><p>第一章 真正文</p><p>第二段。</p>"
+                body="<!-- back-cover --><p>第一章 真正文</p><p>第二段。</p>",
             ),
         })
         imp = read_epub_with_report(src)
@@ -2264,10 +2265,10 @@ def case_comment_image_is_not_cover_and_real_image_survives() -> None:
         src = _epub(tmp, {
             "OEBPS/content.opf": opf,
             "OEBPS/Text/cover.xhtml": XHTML.format(
-                body='<!-- <img src="../Images/real.png"/> -->'
+                body='<!-- <img src="../Images/real.png"/> -->',
             ),
             "OEBPS/Text/ch.xhtml": XHTML.format(
-                body='<h2>第一章</h2><p>正文</p><img src="../Images/real.png"/>'
+                body='<h2>第一章</h2><p>正文</p><img src="../Images/real.png"/>',
             ),
             "OEBPS/Images/real.png": _png(40, 60),
         })

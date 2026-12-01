@@ -60,7 +60,7 @@ from xml.etree import ElementTree as ET
 
 from .fonts import BODY_FAMILY, EXTB_FAMILY, HEADING_FAMILY, KAI_FAMILY, FontPlan, plan_fonts
 from .model import PARAGRAPH_KINDS, Book, Chapter, Paragraph, safe_image_name
-from .writes import WriteConflict, atomic_write, ensure_safe_target
+from .writes import atomic_write, ensure_safe_target
 
 __all__ = ["EpubResult", "build_epub", "write_epub"]
 
@@ -95,12 +95,12 @@ _IMAGE_TYPES = {
 #   \ud800-\udfff 孤立代理项，.encode("utf-8") 时会抛 UnicodeEncodeError；
 #   \ufffe/\uffff 规范明确禁止。
 _ILLEGAL_XML_CHARS = frozenset(
-    [chr(c) for c in range(0x00, 0x09)]
+    [chr(c) for c in range(0x09)]
     + [chr(0x0B), chr(0x0C)]
     + [chr(c) for c in range(0x0E, 0x20)]
     + [chr(0x7F)]
     + [chr(c) for c in range(0xD800, 0xE000)]
-    + [chr(0xFFFE), chr(0xFFFF)]
+    + [chr(0xFFFE), chr(0xFFFF)],
 )
 
 # 段落在 xhtml 里的元素形态：kind → (标签, class)。
@@ -202,7 +202,7 @@ def _format_modified(modified) -> str:
             day = datetime.strptime(raw, "%Y-%m-%d")
         except ValueError as exc:
             raise ValueError(
-                f"modified 不是合法日期：{raw!r}（{exc}）"
+                f"modified 不是合法日期：{raw!r}（{exc}）",
             ) from exc
         return day.strftime("%Y-%m-%dT00:00:00Z")
     m = (
@@ -216,18 +216,18 @@ def _format_modified(modified) -> str:
     if m:
         try:
             naive = datetime.strptime(
-                f"{m.group(1)}T{m.group(2)}", "%Y-%m-%dT%H:%M:%S"
+                f"{m.group(1)}T{m.group(2)}", "%Y-%m-%dT%H:%M:%S",
             )
         except ValueError as exc:
             raise ValueError(
-                f"modified 不是合法时间：{raw!r}（{exc}）"
+                f"modified 不是合法时间：{raw!r}（{exc}）",
             ) from exc
         tz_part = m.group(3)
         if tz_part and tz_part != "Z":
             sign = 1 if tz_part[0] == "+" else -1
             hours, minutes = int(tz_part[1:3]), int(tz_part[4:6])
             aware = naive.replace(
-                tzinfo=timezone(sign * timedelta(hours=hours, minutes=minutes))
+                tzinfo=timezone(sign * timedelta(hours=hours, minutes=minutes)),
             )
         else:
             # 没写时区 = 按 UTC 理解（与"不猜本机时区"的确定性口径一致）。
@@ -235,7 +235,7 @@ def _format_modified(modified) -> str:
         return aware.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     raise ValueError(
         f"modified 不是合法的时间格式：{raw!r}"
-        "（要 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM:SS[Z|±HH:MM]）"
+        "（要 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM:SS[Z|±HH:MM]）",
     )
 
 
@@ -303,7 +303,7 @@ def _inline_html(text: str, refs: list[dict], href_of=None) -> str:
         if href:
             parts.append(
                 f'<a class="noteref" epub:type="noteref" href="{_esc_attr(href)}">'
-                f"{_esc(label)}</a>"
+                f"{_esc(label)}</a>",
             )
         else:
             # 全书都找不到这条注的落点：只留文字，不留死链接。
@@ -314,7 +314,7 @@ def _inline_html(text: str, refs: list[dict], href_of=None) -> str:
 
 
 def _para_html(
-    tag: str, text: str, para: "Paragraph | None", cls: str, href_of=None
+    tag: str, text: str, para: Paragraph | None, cls: str, href_of=None,
 ) -> str:
     """渲一个段落元素，带上 id（被链接的落点）与行内引用。
 
@@ -730,7 +730,7 @@ def _render_chapters(
         docs.append((_chapter_filename(1), title_text, doc))
         warnings.append(
             f"这本书没有切出章节：把前言 {len(book.front_matter)} 段、"
-            f"后记 {len(book.tail_matter)} 段合成一页正文 chap0001.xhtml"
+            f"后记 {len(book.tail_matter)} 段合成一页正文 chap0001.xhtml",
         )
         return docs, front_count + tail_count
 
@@ -769,7 +769,6 @@ def _render_chapters(
         章节文件全在 Text/ 下（_chapter_filename 保证），所以同目录之间
         用文件名就够，不需要 ../ 之类的相对路径计算。
         """
-        here_name = here.rsplit("/", 1)[-1]
 
         def _href(anchor: str):
             target = anchor_doc.get(anchor)
@@ -824,7 +823,7 @@ def _render_chapters(
 
 
 def _selfcheck(
-    where: str, doc: str, warnings: list[str], *, strict: bool = False
+    where: str, doc: str, warnings: list[str], *, strict: bool = False,
 ) -> None:
     """自检：生成的文档必须能被 XML 解析。
 
@@ -865,7 +864,7 @@ _XHTML_HEAD = (
 
 
 def _xhtml_doc(
-    lang: str, title: str, body: str, css_href: str, *, body_attrs: str = ""
+    lang: str, title: str, body: str, css_href: str, *, body_attrs: str = "",
 ) -> str:
     """套上 xhtml 骨架。
 
@@ -879,7 +878,7 @@ def _xhtml_doc(
     epubcheck 判未知值）。两页都靠这个 class 去掉整页边距。
     """
     head = _XHTML_HEAD.format(
-        lang=_esc_attr(lang), title=_esc(title), css=_esc_attr(css_href)
+        lang=_esc_attr(lang), title=_esc(title), css=_esc_attr(css_href),
     )
     if body_attrs:
         head = head.replace("<body>\n", f"<body{body_attrs}>\n")
@@ -940,7 +939,7 @@ def _back_doc(lang: str, title: str, image_href: str) -> str:
     # head 里的 <title> 用书名而不是留空：空 title 虽然良构，但一部分校验器会
     # 记一条"标题为空"的警告，而这一页本来也没有别的字可写。
     return _xhtml_doc(
-        lang, title, body, "../Styles/main.css", body_attrs=' class="back-body"'
+        lang, title, body, "../Styles/main.css", body_attrs=' class="back-body"',
     )
 
 
@@ -1083,7 +1082,7 @@ def _ncx_navpoints(book: Book, nodes: list[tuple[int, list[int]]], depth: int, c
         lines.append(f'{pad}  <content src="{src}"/>')
         if children:
             lines.append(
-                _ncx_navpoints(book, [(c, []) for c in children], depth + 1, counter)
+                _ncx_navpoints(book, [(c, []) for c in children], depth + 1, counter),
             )
         lines.append(f"{pad}</navPoint>")
     return "\n".join(lines)
@@ -1205,39 +1204,39 @@ def _opf_doc(
     # back_name 是"包内图片路径"（Images/back.png），封底页本身恒为 Text/back.xhtml。
     if back_name:
         lines.append(
-            '    <item id="back" href="Text/back.xhtml" media-type="application/xhtml+xml"/>'
+            '    <item id="back" href="Text/back.xhtml" media-type="application/xhtml+xml"/>',
         )
     # 内嵌字体放在封面图之前：manifest 的顺序不影响解析，但"字体紧跟在样式表
     # 后面"读起来更像一份说明，也与包内条目顺序（css → 字体 → 封面图）对齐。
     for font_id, href, media in font_items:
         lines.append(
             f'    <item id="{_esc_attr(font_id)}" href="{_esc_attr(href)}"'
-            f' media-type="{_esc_attr(media)}"/>'
+            f' media-type="{_esc_attr(media)}"/>',
         )
     if cover_name:
         lines.append(
             f'    <item id="cover-image" href="{_esc_attr(cover_name)}"'
             f' media-type="{_esc_attr(cover_media or "image/jpeg")}"'
-            ' properties="cover-image"/>'
+            ' properties="cover-image"/>',
         )
     if back_name:
         # 封底图**不带** properties="cover-image"：EPUB 里"封面图"只能有一张，
         # 再挂一次会让阅读器在书架上挑到封底去。它只是一张普通图片。
         lines.append(
             f'    <item id="back-image" href="{_esc_attr(back_name)}"'
-            f' media-type="{_esc_attr(back_media or "image/png")}"/>'
+            f' media-type="{_esc_attr(back_media or "image/png")}"/>',
         )
     # 章节内插图（EPUB 导入带进来的）：紧跟在封面图后面，与包内条目顺序
     # （封面图 → 章节内图片 → 正文）对齐。id 由文件名推出来，保证与 href 一致。
     for img_id, href, media in image_items:
         lines.append(
             f'    <item id="{_esc_attr(img_id)}" href="{_esc_attr(href)}"'
-            f' media-type="{_esc_attr(media)}"/>'
+            f' media-type="{_esc_attr(media)}"/>',
         )
     for idx, (path, _title, _doc) in enumerate(chapter_docs, start=1):
         lines.append(
             f'    <item id="chap{idx:04d}" href="{_esc_attr(path)}"'
-            ' media-type="application/xhtml+xml"/>'
+            ' media-type="application/xhtml+xml"/>',
         )
     lines.append("  </manifest>")
     # spine 顺序 = 读者翻页的顺序：封面 → 正文 → 封底。
@@ -1258,14 +1257,14 @@ def _opf_doc(
     if chapter_docs:
         lines.append(
             '    <reference type="text" title="正文"'
-            f' href="{_esc_attr(chapter_docs[0][0])}"/>'
+            f' href="{_esc_attr(chapter_docs[0][0])}"/>',
         )
     if back_name:
         # guide 的 type 是 EPUB2 的旧词汇表，里面本来就有 "back"（封底）。
         # 老阅读器靠它从"翻到书末"直接定位；EPUB3 阅读器忽略这一条，
         # 它靠 spine 顺序找到封底。两条路都通，所以两处都写。
         lines.append(
-            '    <reference type="back" title="封底" href="Text/back.xhtml"/>'
+            '    <reference type="back" title="封底" href="Text/back.xhtml"/>',
         )
     lines.append("  </guide>")
     lines.append("</package>")
@@ -1769,7 +1768,7 @@ _IMAGE_MAGIC = {
 
 
 def _load_picture(
-    picture_path, warnings: list[str], *, label: str, stem: str, fallback: str
+    picture_path, warnings: list[str], *, label: str, stem: str, fallback: str,
 ) -> tuple[str, str, bytes] | None:
     """读一张要打进包的整页图，返回 (包内路径, media-type, 字节)；不可用时 None + 警告。
 
@@ -1789,7 +1788,7 @@ def _load_picture(
     ext = path.suffix.lower()
     if ext not in _IMAGE_TYPES:
         warnings.append(
-            f"{label} {path.name} 的扩展名 {ext or '（无）'} 不认识（只支持 jpg/png/gif）：{fallback}"
+            f"{label} {path.name} 的扩展名 {ext or '（无）'} 不认识（只支持 jpg/png/gif）：{fallback}",
         )
         return None
     try:
@@ -1805,7 +1804,7 @@ def _load_picture(
     # 问题在打包阶段完全看不出来（包是合法的，破的是阅读体验）。
     if not data.startswith(_IMAGE_MAGIC[ext]):
         warnings.append(
-            f"{label} {path.name} 的内容不是真正的 {ext[1:]} 图（文件头对不上）：{fallback}"
+            f"{label} {path.name} 的内容不是真正的 {ext[1:]} 图（文件头对不上）：{fallback}",
         )
         return None
     ext_norm, media = _IMAGE_TYPES[ext]
@@ -1843,7 +1842,7 @@ def _load_back_cover(back_path, warnings: list[str]) -> tuple[str, str, bytes] |
 
 
 def _load_chapter_images(
-    book: Book, image_dir, warnings: list[str]
+    book: Book, image_dir, warnings: list[str],
 ) -> dict[str, tuple[Path, str]]:
     """把章节树里引用到的插图**登记**下来，返回 {文件名: (磁盘路径, media-type)}。
 
@@ -1918,7 +1917,7 @@ def _load_chapter_images(
             raise ValueError(
                 f"插图 {name} 有 {size / 1024 / 1024:.1f} MB，超过单张 "
                 f"{MAX_CHAPTER_IMAGE_BYTES // 1024 // 1024} MB 上限：拒绝打包"
-                "（不静默丢图，请先缩小这张图）"
+                "（不静默丢图，请先缩小这张图）",
             )
         total_bytes += size
         if total_bytes > MAX_CHAPTER_IMAGES_TOTAL_BYTES:
@@ -1926,7 +1925,7 @@ def _load_chapter_images(
                 f"这本 EPUB 的插图合计超过 "
                 f"{MAX_CHAPTER_IMAGES_TOTAL_BYTES // 1024 // 1024} MB 上限"
                 f"（已累计 {total_bytes / 1024 / 1024:.1f} MB）：拒绝打包，"
-                "请先压缩插图或拆成上下册"
+                "请先压缩插图或拆成上下册",
             )
         try:
             head = _read_head(path, len(_IMAGE_MAGIC[ext]))
@@ -2032,12 +2031,12 @@ def _plan_embed_fonts(book: Book, fonts: bool, warnings: list[str]) -> FontPlan 
         # 计划这一步本身出问题（字体探测异常、磁盘权限等）也只降级：
         # 字体有没有都比"包打不出来"轻得多。
         warnings.append(
-            f"字体子集化没能完成（{exc}）：正文用系统字体渲染"
+            f"字体子集化没能完成（{exc}）：正文用系统字体渲染",
         )
         return None
     if plan is None:
         warnings.append(
-            "没找到可内嵌的开源中文字体（思源/Noto），正文用系统字体渲染"
+            "没找到可内嵌的开源中文字体（思源/Noto），正文用系统字体渲染",
         )
         return None
     warnings.extend(plan.warnings)
@@ -2119,7 +2118,7 @@ def build_epub(
     chapter_images = _load_chapter_images(view, image_dir, warnings)
     images_ok = set(chapter_images)
     chapter_docs, paragraph_count = _render_chapters(
-        view, lang, book_title, warnings, images_ok=images_ok
+        view, lang, book_title, warnings, images_ok=images_ok,
     )
 
     cover_name, cover_media = (cover[0], cover[1]) if cover else (None, None)
@@ -2144,7 +2143,7 @@ def build_epub(
                 f.media_type,
             )
             for f in (font_plan.fonts if font_plan else [])
-        ]
+        ],
     )
 
     # 章节内插图的 manifest 条目：id 由文件名推出来（img003.jpg → img-img003），
@@ -2159,7 +2158,7 @@ def build_epub(
                 media,
             )
             for name, (_src, media) in chapter_images.items()
-        ]
+        ],
     )
 
     nav_doc = _nav_doc(lang, view)

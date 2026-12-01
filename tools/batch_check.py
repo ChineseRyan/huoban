@@ -33,7 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from huoban.clean import clean_bytes, clean_file, clean_text  # noqa: E402
+from huoban.clean import clean_bytes, clean_text  # noqa: E402
 from huoban.encoding import detect  # noqa: E402
 from huoban.model import stats  # noqa: E402
 from huoban.redact import alias_table, load_name_map, redact_batch_record, shape  # noqa: E402
@@ -142,10 +142,10 @@ def check_one(path: Path) -> dict:
             chars=st["chars"],
             front_matter=len(book.front_matter),
             max_chapter_paragraphs=max(
-                (len(c.paragraphs) for c in book.chapters), default=0
+                (len(c.paragraphs) for c in book.chapters), default=0,
             ),
             front_matter_ratio=round(
-                len(book.front_matter) / max(st["paragraphs"], 1), 3
+                len(book.front_matter) / max(st["paragraphs"], 1), 3,
             ),
             duplicate_titles=dup_all,
             duplicate_ratio=round(dup_all / n, 3) if n else 0.0,
@@ -175,7 +175,7 @@ def check_one(path: Path) -> dict:
             # 78 字的注释清单上误报过一次。这两个字段都留着给报告用。
             oneline_suspected=bool((res.report.get("oneline") or {}).get("suspected")),
             oneline_long_lines=int(
-                (res.report.get("oneline") or {}).get("long_line_count", 0)
+                (res.report.get("oneline") or {}).get("long_line_count", 0),
             ),
         )
     except Exception as exc:  # noqa: BLE001 —— 批量脚本要跑完整批
@@ -283,7 +283,7 @@ def summarize(records: list[dict]) -> str:
             if r.get("ok"):
                 lines.append(
                     f"  {r['name'][:44]:<46} 章{r['chapters']:>4} 段{r['paragraphs']:>6}"
-                    f" 前言{r['front_matter']:>4}  | {'、'.join(r['flags'])}"
+                    f" 前言{r['front_matter']:>4}  | {'、'.join(r['flags'])}",
                 )
             else:
                 lines.append(f"  {r['name'][:44]:<46} {r['flags'][0]}  {r.get('error', '')[:70]}")
@@ -293,7 +293,7 @@ def summarize(records: list[dict]) -> str:
         lines.append(f"提示 {len(noted)} 本（计入正常书；是书的形态，不是清洗缺陷）：")
         for r in sorted(noted, key=lambda r: r["name"]):
             lines.append(
-                f"  {r['name'][:44]:<46} 章{r['chapters']:>4} | {'、'.join(r['notes'])}"
+                f"  {r['name'][:44]:<46} 章{r['chapters']:>4} | {'、'.join(r['notes'])}",
             )
         lines.append("")
     ok = [r for r in records if not r["flags"]]
@@ -363,12 +363,12 @@ def main(argv: list[str] | None = None) -> int:
         # 脱敏模式不落 root 绝对路径：那串字符里就有书名所在的中文目录名。
         payload["root"] = shape(str(root))
         (out.parent / "name-map.json").write_text(
-            json.dumps(name_map, ensure_ascii=False, indent=1), encoding="utf-8"
+            json.dumps(name_map, ensure_ascii=False, indent=1), encoding="utf-8",
         )
     else:
         payload["root"] = str(root)
     out.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8"
+        json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8",
     )
     print(summarize(records))
     print(f"\n明细：{out}", file=sys.stderr)

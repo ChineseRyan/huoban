@@ -26,21 +26,21 @@ import re
 from dataclasses import dataclass, replace
 
 # 复用体检模块的判定常量，绝不复制一份 —— 否则报告与清洗会用两套标准。
-from .diagnose import AD_KEYWORDS, TERMINAL, _URL, squeeze
+from .diagnose import _URL, AD_KEYWORDS, TERMINAL, squeeze
 
 __all__ = [
-    "ZERO_WIDTH_CHARS",
     "INDENT_MIN_WIDTH",
     "INDENT_STR",
+    "ZERO_WIDTH_CHARS",
     "CleanLine",
-    "find_zero_width",
-    "strip_zero_width",
+    "analyze_line",
     "clean_line",
     "clean_line_text",
+    "find_zero_width",
+    "normalize_line",
     "normalize_punctuation",
     "normalize_quotes",
-    "normalize_line",
-    "analyze_line",
+    "strip_zero_width",
 ]
 
 # ---------------------------------------------------------------------------
@@ -238,7 +238,7 @@ _FW_ALNUM = str.maketrans(
         **{0xFF10 + i: 0x30 + i for i in range(10)},   # ０-９ → 0-9
         **{0xFF21 + i: 0x41 + i for i in range(26)},   # Ａ-Ｚ → A-Z
         **{0xFF41 + i: 0x61 + i for i in range(26)},   # ａ-ｚ → a-z
-    }
+    },
 )
 
 CN_ELLIPSIS = "\u2026\u2026"   # 中文省略号：两个 U+2026
@@ -254,7 +254,7 @@ _MAX_PASSES = 8
 # 1) 一串英文句点。紧贴英文/数字/斜杠的点列不碰（那是小数点、版本号、网址），
 #    例如 "3.14" "v1.2.3" "www.example.com" "a.com/..." 全部原样保留。
 _ASCII_DOT_RUN = re.compile(
-    r"(?<![A-Za-z0-9/.\uff0e])(?:\.|\uff0e){2,}(?![A-Za-z0-9/.\uff0e])"
+    r"(?<![A-Za-z0-9/.\uff0e])(?:\.|\uff0e){2,}(?![A-Za-z0-9/.\uff0e])",
 )
 # 2) 连写的中文句号。"他说。。。" 是省略号的常见手误，收敛成 "……"；
 #    单独一个 "。" 是正常句号，不动。
@@ -295,7 +295,7 @@ _SP = r"[ \t\u3000\u00a0]+"
 #   b) 一边是数字、一边是中文 —— 同理
 # 绝不删：英文单词之间、数字与单位之间（10 km）、两个数字之间（3 5）。
 _CJK_SPACE = re.compile(
-    rf"(?:(?<={_NEI}){_SP}(?=[{_NEI_BODY}0-9])|(?<=[0-9]){_SP}(?={_NEI}))"
+    rf"(?:(?<={_NEI}){_SP}(?=[{_NEI_BODY}0-9])|(?<=[0-9]){_SP}(?={_NEI}))",
 )
 
 

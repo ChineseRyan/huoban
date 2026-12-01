@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -265,7 +264,7 @@ def case_ensure_rejects_junction_without_the_python312_helper() -> None:
                 pass
             else:
                 raise AssertionError(
-                    "没有 Path.is_junction 时 junction 没有被拒绝"
+                    "没有 Path.is_junction 时 junction 没有被拒绝",
                 )
         assert not (real / W.book_key(src)).exists(), "写入穿过 junction 到了外部"
     finally:

@@ -192,10 +192,10 @@ def case_validate_volume_restart() -> None:
         chapters.append(Chapter(title=f"第{vol}卷", number=vol, level=2, paragraphs=[Paragraph(text="卷首")]))
         for n in (1, 2, 3):
             chapters.append(
-                Chapter(title=f"第{vol}卷第{n}章", number=n, level=1, paragraphs=[Paragraph(text="正文")])
+                Chapter(title=f"第{vol}卷第{n}章", number=n, level=1, paragraphs=[Paragraph(text="正文")]),
             )
     assert validate(Book(encoding="utf-8", chapters=chapters)) == [], validate(
-        Book(encoding="utf-8", chapters=chapters)
+        Book(encoding="utf-8", chapters=chapters),
     )
 
 
@@ -233,7 +233,7 @@ def case_validate_duplicate_volume_titles() -> None:
         chapters.append(Chapter(title="第1卷", number=1, level=2, paragraphs=[Paragraph(text="卷首")]))
         for n in (1, 2):
             chapters.append(
-                Chapter(title=f"第{n}章", number=n, level=1, paragraphs=[Paragraph(text="正文")])
+                Chapter(title=f"第{n}章", number=n, level=1, paragraphs=[Paragraph(text="正文")]),
             )
     issues = validate(Book(encoding="utf-8", chapters=chapters))
     # 卷序号确实重复了，这一条该报 —— 说明分组没有把两卷的章混在一起
@@ -244,7 +244,7 @@ def case_validate_duplicate_volume_titles() -> None:
 
 
 def case_anchor_refs_roundtrip() -> None:
-    """anchor 与 refs 只在非空时才写进 JSON（v1 旧文件重新序列化必须逐字节不变）。"""
+    """Anchor 与 refs 只在非空时才写进 JSON（v1 旧文件重新序列化必须逐字节不变）。"""
     para = Paragraph(text="正文继续。", refs=[{"at": 2, "note": "n1", "label": "[1]"}],
                      anchor="nr1")
     note = Paragraph(text="注一。", kind="note", anchor="n1")
@@ -462,7 +462,7 @@ def case_overflow_chapter_number_is_a_readable_error() -> None:
     try:
         load(p)
     except OverflowError as exc:
-        raise AssertionError(f"章号 1e999 漏出了 OverflowError：{exc}")
+        raise AssertionError(f"章号 1e999 漏出了 OverflowError：{exc}") from exc
     except ValueError as exc:
         text = str(exc)
         assert "章号" in text or "整数" in text, text

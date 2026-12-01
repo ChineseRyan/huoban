@@ -47,11 +47,11 @@ from huoban.clean import clean_text  # noqa: E402
 from huoban.diagnose import AD_KEYWORDS  # noqa: E402  我们自己的词表，非书内原文
 from huoban.encoding import decode  # noqa: E402
 from huoban.redact import (  # noqa: E402
+    _lookup_alias,
     alias_for,
     alias_table,
     load_name_map,
     shape,
-    _lookup_alias,
 )
 
 
@@ -106,10 +106,10 @@ _WS_IN_STRUCT = r"[ \t\u3000\u00a0]*"
 _SPACED_BARE_ORDER_RE = re.compile(
     r"^[ \t\u3000\u00a0]*"
     + _WS_IN_STRUCT.join("自") + "序[ \t\u3000\u00a0]*$"
-    r"|^[ \t\u3000\u00a0]*序[ \t\u3000\u00a0]*$"
+    r"|^[ \t\u3000\u00a0]*序[ \t\u3000\u00a0]*$",
 )
 _SPACED_STRUCT_RE = re.compile(
-    "|".join(_WS_IN_STRUCT.join(re.escape(c) for c in w) for w in _STRUCT_WORDS)
+    "|".join(_WS_IN_STRUCT.join(re.escape(c) for c in w) for w in _STRUCT_WORDS),
 )
 
 # 结构标记：孪生本里原样保留（不替换）的片段。
@@ -269,7 +269,7 @@ def fake_scan(orig: str, twin: str) -> list[tuple[int, str]]:
     if len(a) != len(b):
         return [(0, "行数不一致")]
     bad: list[tuple[int, str]] = []
-    for i, (ln, tl) in enumerate(zip(a, b), start=1):
+    for i, (ln, tl) in enumerate(zip(a, b, strict=False), start=1):
         for hit in fake_markers(ln, tl):
             bad.append((i, hit))
     return bad
@@ -439,7 +439,7 @@ def cmd_check(argv: list[str]) -> int:
             same += 1
 
     ta, tb = _title_shapes(real.book), _title_shapes(twin.book)
-    title_same = sum(1 for x, y in zip(ta, tb) if x == y)
+    title_same = sum(1 for x, y in zip(ta, tb, strict=False) if x == y)
 
     print(f"source={shape(str(src))}")
     print(f"fields_compared={len(keys)} identical={same} drift={drift} only_one_side={only_one}")

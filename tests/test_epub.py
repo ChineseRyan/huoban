@@ -21,13 +21,12 @@
 
 from __future__ import annotations
 
-import os
+import io
 import re
 import sys
 import tempfile
 import uuid
 import zipfile
-import io
 from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -37,8 +36,8 @@ sys.path.insert(0, str(ROOT))
 
 from huoban import epub, writes  # noqa: E402
 from huoban.epub import build_epub, write_epub  # noqa: E402
-from huoban.writes import WriteConflict  # noqa: E402
 from huoban.model import Book, Chapter, Paragraph  # noqa: E402
+from huoban.writes import WriteConflict  # noqa: E402
 
 NS = {
     "opf": "http://www.idpf.org/2007/opf",
@@ -105,7 +104,7 @@ def _chapter_roots(result) -> list:
 
 
 def _tags(root, find="xhtml:body") -> list[str]:
-    """body 的直接子元素标签名（去掉命名空间前缀）。"""
+    """Body 的直接子元素标签名（去掉命名空间前缀）。"""
     body = root.find(find, NS)
     assert body is not None, "找不到 body"
     return [c.tag.split("}")[1] for c in body]
@@ -165,7 +164,7 @@ def _spine_idrefs(result) -> list[str]:
 
 
 def case_package_structure() -> None:
-    """mimetype 第一个、未压缩、内容逐字节精确；条目顺序就是契约里的包结构。"""
+    """Mimetype 第一个、未压缩、内容逐字节精确；条目顺序就是契约里的包结构。"""
     result = _build(_book(_chapter("第一章 起", ["甲。"])))
     assert result.files == [
         "mimetype",
@@ -226,7 +225,7 @@ def case_opf_metadata() -> None:
 
 
 def case_manifest_spine_consistent() -> None:
-    """manifest 与 spine 双向一致：spine 里的 idref 都在 manifest、xhtml 都在 spine 里。
+    """Manifest 与 spine 双向一致：spine 里的 idref 都在 manifest、xhtml 都在 spine 里。
 
     例外是导航文档：nav.xhtml 是 xhtml，但它按设计不进 spine（见 case_nav_not_in_spine），
     所以这里按 properties="nav" 豁免。
@@ -364,7 +363,7 @@ def case_chapter_files() -> None:
 
     roots = _chapter_roots(result)
     for root, title, expect in zip(roots, ["第一章 甲", "第二章 乙"],
-                                  [["一。", "二。", "三。"], ["四。"]]):
+                                  [["一。", "二。", "三。"], ["四。"]], strict=False):
         h1 = root.find(".//xhtml:h1", NS)
         assert h1 is not None, "章节文件里必须有 <h1> 标题"
         assert "".join(h1.itertext()) == title, "h1 文本必须等于 Chapter.title"
@@ -648,7 +647,7 @@ def case_back_cover_page() -> None:
         assert "OEBPS/Images/back.png" in result.files, result.files
         assert result.files[-1] == "OEBPS/Text/back.xhtml", result.files[-1]
         assert result.files.index("OEBPS/Images/back.png") > result.files.index(
-            "OEBPS/Images/cover.png"
+            "OEBPS/Images/cover.png",
         ), "契约顺序：封面图 → 封底图 → 章节内图片"
 
         # 2) spine 末尾多一个 back，封面仍在第一位
@@ -720,7 +719,7 @@ def case_back_cover_unusable_produces_no_page() -> None:
     """
     with tempfile.TemporaryDirectory() as tmp:
         fake = Path(tmp) / "封底.png"
-        fake.write_bytes("这不是图片".encode("utf-8"))
+        fake.write_bytes("这不是图片".encode())
         book = _book(_chapter("第一章", ["甲。"]))
         result = _build(book, back_cover=str(fake))
 
@@ -770,7 +769,7 @@ def case_title_author_fallback() -> None:
 
 
 def case_identifier_and_modified() -> None:
-    """identifier 用 uuid5 且可复算；modified 三种输入都归一成 YYYY-MM-DDTHH:MM:SSZ。"""
+    """Identifier 用 uuid5 且可复算；modified 三种输入都归一成 YYYY-MM-DDTHH:MM:SSZ。"""
     book = _book(_chapter("第一章", ["甲"]), title="书A", source="D:/样本/书A.txt")
     first = _build(book)
     second = _build(book)
@@ -972,7 +971,7 @@ def case_tail_matter_still_folds_into_last_chapter() -> None:
             _chapter("第一章", ["甲。"]),
             _chapter("第二章", ["乙。"]),
             tail=[Paragraph(text="后记。")],
-        )
+        ),
     )
     roots = _chapter_roots(result)
     assert len(roots) == 2, roots
@@ -1026,7 +1025,7 @@ def case_all_xml_wellformed() -> None:
                 ET.fromstring(zf.read(name))
     # 每章标题（去首尾空白后）必须与 Chapter.title 一致
     roots = _chapter_roots(result)
-    for root, ch in zip(roots, book.chapters):
+    for root, ch in zip(roots, book.chapters, strict=False):
         h1 = root.find(".//xhtml:h1", NS)
         assert "".join(h1.itertext()) == ch.title.strip()
 
@@ -1123,7 +1122,7 @@ def case_cover_bytes_validated() -> None:
     """扩展名说是 png、内容却是文本：退回纯文字封面，别把裂图塞进书里。"""
     with tempfile.TemporaryDirectory() as tmp:
         fake = Path(tmp) / "封面.png"
-        fake.write_bytes("这不是图片".encode("utf-8"))
+        fake.write_bytes("这不是图片".encode())
         result = _build(_book(_chapter("第一章", ["甲。"])), cover_path=str(fake))
         assert not [n for n in result.files if n.startswith("OEBPS/Images/")], "坏图不能进包"
         assert not [i for i in _manifest(result) if i.get("properties") == "cover-image"]
@@ -1158,7 +1157,7 @@ def case_chapter_images_are_read_whole_at_zip_time() -> None:
                     Paragraph(text="lie.png", kind="image"),
                     Paragraph(text="gone.png", kind="image"),
                 ],
-            )
+            ),
         )
         result = _build(book, image_dir=d)
 
@@ -1181,7 +1180,7 @@ def case_chapter_images_are_read_whole_at_zip_time() -> None:
 
 
 def case_modified_string_and_invalid() -> None:
-    """modified 是字符串时：日期补时间、"T"分隔归一成 UTC；认不出来就直接报错。"""
+    """Modified 是字符串时：日期补时间、"T"分隔归一成 UTC；认不出来就直接报错。"""
     book = _book(_chapter("第一章", ["甲。"]))
     a = build_epub(book, modified="2026-10-24")
     assert b"2026-10-24T00:00:00Z" in _read(a, "OEBPS/content.opf")
@@ -1312,7 +1311,7 @@ def case_noteref_links_and_footnote_type() -> None:
     assert link.get("class") == "noteref"
     assert link.get("href") == "#n1"
     assert link.get("epub:type") or link.get(
-        "{http://www.idpf.org/2007/ops}type"
+        "{http://www.idpf.org/2007/ops}type",
     ) == "noteref", dict(link.attrib)
     assert "".join(link.itertext()) == "[1]"
 
@@ -1326,7 +1325,7 @@ def case_noteref_cross_chapter_href() -> None:
     """注释在另一章时，链接必须写成跨文件路径，否则跳过去是个空锚点。"""
     book = _book(
         _chapter("第一章", [
-            Paragraph(text="正文里引一处。", refs=[{"at": 2, "note": "n9", "label": "[9]"}])
+            Paragraph(text="正文里引一处。", refs=[{"at": 2, "note": "n9", "label": "[9]"}]),
         ]),
         _chapter("注释", [
             Paragraph(text="第九条注。", kind="note", anchor="n9"),
@@ -1341,7 +1340,7 @@ def case_noteref_cross_chapter_href() -> None:
 def case_noteref_dangling_becomes_plain_text() -> None:
     """落点全书都找不到时只留文字：一条点了没反应的死链接比不链接更糟。"""
     book = _book(_chapter("第一章", [
-        Paragraph(text="正文里引一处。", refs=[{"at": 2, "note": "ghost", "label": "[7]"}])
+        Paragraph(text="正文里引一处。", refs=[{"at": 2, "note": "ghost", "label": "[7]"}]),
     ]))
     result = _build(book)
     root = _chapter_roots(result)[0]
@@ -1464,7 +1463,7 @@ def case_manifest_ids_unique_when_stems_collide() -> None:
                     Paragraph(text="same.png", kind="image"),
                     Paragraph(text="same.jpg", kind="image"),
                 ],
-            )
+            ),
         )
         result = _build(book, image_dir=d)
         ids = [item.get("id") for item in _manifest(result)]

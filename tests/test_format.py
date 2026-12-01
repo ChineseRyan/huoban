@@ -47,7 +47,6 @@ from gui import prefs as prefs_mod  # noqa: E402
 from gui.api import Api, Job, Session, _plan_outputs  # noqa: E402
 from gui.prefs import resolve as resolve_prefs  # noqa: E402
 
-
 SAMPLE = (
     "《假书》\n"
     "作者：某人\n"
@@ -186,8 +185,8 @@ def case_app_info_ships_the_tick_state_and_never_disables_it():
     **绝不提供**一个"disabled 与否"的布尔 —— 一旦有这个键，界面就会去用它，
     然后就掉进上面第 4 条那个坑。
     """
-    from gui.api import Api
     from gui import prefs
+    from gui.api import Api
 
     info = Api().app_info()
     tick = info.get("azw3_tick")
@@ -242,25 +241,63 @@ def case_locked_is_about_settings_not_about_the_machines_ability():
 
 
 def case_the_rule_lives_in_exactly_one_place():
-    """五条生效规则只许有一处实现：`gui/prefs.py` 的 `outputs_for()`。
+    """输出格式规则只许在 `gui/prefs.py` 的 `outputs_for()` 里判，api.py 只许调用。
 
     为什么必须钉：这条规则以前在别处也会被顺手重写一遍（`api._plan_outputs`
     一开始就是自己判的）。两处各判一遍，改一处忘一处，就会出现
-    「偏好说只出 AZW3、打包却说两个都要」这种自相矛盾。这里用静态检查兜住：
-    后端那一层只许**调用**，不许自己出现 `if ... == "azw3"` 这种判定。
+    「偏好说只出 AZW3、打包却说两个都要」这种自相矛盾。
+
+    用 **AST** 而不是 `src.index(...)` 字符串切片：函数改名、缩进重排、换个
+    参数顺序都不该让这条测试失效（旧写法一改名就 KeyError/ValueError，属于
+    死抠细节）。查的是两件真事：api.py 里**有**一次 `outputs_for(...)` 调用；
+    那个调用所在的函数里**没有**再拿格式字面量自己判一遍。
     """
-    src = (ROOT / "gui" / "api.py").read_text(encoding="utf-8")
-    # 定位 _plan_outputs 的函数体，别把别处合法的字符串比较误伤
-    start = src.index("def _plan_outputs(")
-    end = src.index("\n\n\ndef ", start)
-    body = src[start:end]
-    for needle in ('== "azw3"', '== "epub+azw3"', 'in prefs_mod.FORMATS'):
-        assert needle not in body, f"_plan_outputs 里自己判了格式规则：{needle}"
-    # 它必须真的委托给 outputs_for()
-    assert "prefs_mod.outputs_for(" in body, "没有委托给 prefs.outputs_for"
-    # 反过来：prefs 里那份必须在、且被 api 用着
-    prefs_src = (ROOT / "gui" / "prefs.py").read_text(encoding="utf-8")
-    assert "def outputs_for(" in prefs_src
+    import ast
+
+    api_src = (ROOT / "gui" / "api.py").read_text(encoding="utf-8")
+    tree = ast.parse(api_src)
+
+    def calls_outputs_for(node) -> bool:
+        return any(
+            isinstance(sub, ast.Call)
+            and isinstance(sub.func, ast.Attribute)
+            and sub.func.attr == "outputs_for"
+            for sub in ast.walk(node)
+        )
+
+    owners = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and calls_outputs_for(node)
+    ]
+    assert owners, "gui/api.py 里没有任何函数调用 prefs.outputs_for —— 规则被重写了？"
+
+    formats = {"epub", "azw3", "epub+azw3"}
+    for func in owners:
+        for sub in ast.walk(func):
+            if not isinstance(sub, ast.Compare):
+                continue
+            operands = [sub.left, *sub.comparators]
+            # 判等格式字面量 = 在自己判「哪个档要什么」；`"epub" in kinds`
+            # 这种把 outputs_for 的返回值翻成布尔是允许的。
+            if any(isinstance(op, (ast.Eq, ast.NotEq)) for op in sub.ops):
+                for operand in operands:
+                    if isinstance(operand, ast.Constant) and operand.value in formats:
+                        raise AssertionError(
+                            f"{func.name} 里自己拿格式字面量做判定（api.py:{sub.lineno}）",
+                        )
+            # 遍历 FORMATS 自己算一遍，同样算重复实现。
+            for operand in operands:
+                if isinstance(operand, ast.Attribute) and operand.attr == "FORMATS":
+                    raise AssertionError(
+                        f"{func.name} 里自己遍历 FORMATS（api.py:{sub.lineno}）",
+                    )
+
+    prefs_tree = ast.parse((ROOT / "gui" / "prefs.py").read_text(encoding="utf-8"))
+    assert any(
+        isinstance(node, ast.FunctionDef) and node.name == "outputs_for"
+        for node in ast.walk(prefs_tree)
+    ), "gui/prefs.py 里没有 outputs_for()"
 
 
 # ---------------------------------------------------------------------------
@@ -337,7 +374,7 @@ def _run_build_with(tmp: Path, meta: dict, *, fake_azw3: bool = True,
             raise Azw3Error("假失败")
         out = Path(out_path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes("假 azw3".encode("utf-8"))
+        out.write_bytes("假 azw3".encode())
         return _Got(out)
 
     azw3_mod.convert = fake_convert
@@ -364,7 +401,7 @@ def case_build_epub_only_leaves_one_epub():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         job, session, calls = _run_build_with(
-            tmp, {"title": "只出EPUB", "plugins": None, "format": "epub", "azw3": False}
+            tmp, {"title": "只出EPUB", "plugins": None, "format": "epub", "azw3": False},
         )
         names = _visible_files(session.outdir)
         assert names == ["只出EPUB.epub"], names
@@ -376,7 +413,7 @@ def case_build_epub_plus_azw3_leaves_two_files():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         job, session, calls = _run_build_with(
-            tmp, {"title": "两个都要", "plugins": None, "format": "epub+azw3"}
+            tmp, {"title": "两个都要", "plugins": None, "format": "epub+azw3"},
         )
         names = _visible_files(session.outdir)
         assert names == ["两个都要.azw3", "两个都要.epub"], names
@@ -392,7 +429,7 @@ def case_build_azw3_only_leaves_only_azw3():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         job, session, calls = _run_build_with(
-            tmp, {"title": "只出AZW3", "plugins": None, "format": "azw3"}
+            tmp, {"title": "只出AZW3", "plugins": None, "format": "azw3"},
         )
         names = _visible_files(session.outdir)
         assert names == ["只出AZW3.azw3"], f"仅出 AZW3 时产物目录不对：{names}"
@@ -409,7 +446,7 @@ def case_build_azw3_only_keeps_the_step_epub_in_work():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         job, session, calls = _run_build_with(
-            tmp, {"title": "跳板", "plugins": None, "format": "azw3"}
+            tmp, {"title": "跳板", "plugins": None, "format": "azw3"},
         )
         assert len(calls) == 1, calls
         bridge = calls[0]
@@ -433,7 +470,7 @@ def case_build_azw3_only_still_reports_a_name_and_a_path():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         job, session, calls = _run_build_with(
-            tmp, {"title": "指针", "plugins": None, "format": "azw3"}
+            tmp, {"title": "指针", "plugins": None, "format": "azw3"},
         )
         p = job.payload
         assert p["name"] == "指针.azw3", p["name"]
@@ -449,7 +486,7 @@ def case_build_epub_still_reports_epub_path():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         job, session, calls = _run_build_with(
-            tmp, {"title": "老契约", "plugins": None, "format": "epub", "azw3": False}
+            tmp, {"title": "老契约", "plugins": None, "format": "epub", "azw3": False},
         )
         p = job.payload
         assert p["name"] == "老契约.epub", p["name"]
@@ -462,7 +499,7 @@ def case_build_epub_plus_azw3_points_the_main_file_at_the_epub():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         job, session, calls = _run_build_with(
-            tmp, {"title": "两个都要", "plugins": None, "format": "epub+azw3"}
+            tmp, {"title": "两个都要", "plugins": None, "format": "epub+azw3"},
         )
         p = job.payload
         assert Path(p["epub"]).name == "两个都要.epub", p["epub"]
@@ -486,7 +523,7 @@ def case_format_comes_from_prefs_when_the_book_says_nothing():
         os.environ["HUOBAN_PREFS_PATH"] = str(prefs_path)
         try:
             job, session, calls = _run_build_with(
-                tmp, {"title": "偏好生效", "plugins": None}
+                tmp, {"title": "偏好生效", "plugins": None},
             )
             names = _visible_files(session.outdir)
             assert names == ["偏好生效.azw3"], names
@@ -529,8 +566,6 @@ def case_azw3_failure_in_azw3_only_mode_is_reported_not_silent():
     所以失败时产物目录本来就是空的；但**不能悄悄当成成功**。
     走真实的 `_spawn` 路径验（界面看到的就是这条路）。
     """
-    import time
-
     import huoban.azw3 as azw3_mod
 
     real_convert = azw3_mod.convert
@@ -613,7 +648,7 @@ def case_fonts_untouched_uses_prefs_in_the_real_build():
         tmp = Path(td)
         _set_fonts(False)
         got = _run_build_spying_fonts(
-            tmp, {"title": "不碰", "plugins": None, "format": "epub", "fonts": None}
+            tmp, {"title": "不碰", "plugins": None, "format": "epub", "fonts": None},
         )
         assert got is False, f"④ 页没表态却没用偏好（字体被塞进去了）：{got}"
 
@@ -624,7 +659,7 @@ def case_fonts_touched_overrides_prefs_in_the_real_build():
         tmp = Path(td)
         _set_fonts(False)
         got = _run_build_spying_fonts(
-            tmp, {"title": "碰过", "plugins": None, "format": "epub", "fonts": True}
+            tmp, {"title": "碰过", "plugins": None, "format": "epub", "fonts": True},
         )
         assert got is True, f"④ 页碰过却被偏好压住了：{got}"
 
@@ -654,7 +689,7 @@ def case_delete_source_checked_moves_the_source_into_the_recycle_bin():
         tmp = Path(td)
         _set_delete_source(True)
         job, session, _ = _run_build_with(
-            tmp, {"title": "删原稿", "plugins": None, "format": "epub"}
+            tmp, {"title": "删原稿", "plugins": None, "format": "epub"},
         )
         assert job.payload.get("source_deleted") is True, job.payload
         assert not session.source.exists(), f"原稿还在原处：{session.source}"
@@ -667,7 +702,7 @@ def case_delete_source_unchecked_leaves_the_source_alone():
         tmp = Path(td)
         _set_delete_source(False)
         job, session, _ = _run_build_with(
-            tmp, {"title": "不删", "plugins": None, "format": "epub"}
+            tmp, {"title": "不删", "plugins": None, "format": "epub"},
         )
         assert job.payload.get("source_deleted") is False, job.payload
         assert session.source.exists(), "没授权却把原稿删了"
@@ -679,7 +714,7 @@ def case_delete_source_bad_value_means_do_not_delete():
         tmp = Path(td)
         _set_delete_source("true")
         job, session, _ = _run_build_with(
-            tmp, {"title": "坏值", "plugins": None, "format": "epub"}
+            tmp, {"title": "坏值", "plugins": None, "format": "epub"},
         )
         assert job.payload.get("source_deleted") is False, job.payload
         assert session.source.exists(), "坏值被当成 True，原稿被删了"
@@ -754,7 +789,7 @@ def case_single_file_on_leaves_only_the_product_in_the_outdir():
         tmp = Path(td)
         _set_single_file(True)
         job, session, _ = _run_build_with(
-            tmp, {"title": "只留成书", "plugins": None, "format": "epub"}
+            tmp, {"title": "只留成书", "plugins": None, "format": "epub"},
         )
         names = _visible_files(session.outdir)
         assert names == ["只留成书.epub"], f"勾上时产物目录不止成品：{names}"
@@ -766,7 +801,7 @@ def case_single_file_on_keeps_the_intermediates_in_work():
         tmp = Path(td)
         _set_single_file(True)
         job, session, _ = _run_build_with(
-            tmp, {"title": "中间态", "plugins": None, "format": "epub"}
+            tmp, {"title": "中间态", "plugins": None, "format": "epub"},
         )
         for name in ("book.json", "report.json"):
             assert (session.work / name).is_file(), (
@@ -779,7 +814,7 @@ def case_single_file_off_publishes_intermediates_to_the_outdir():
         tmp = Path(td)
         _set_single_file(False)
         job, session, _ = _run_build_with(
-            tmp, {"title": "没勾", "plugins": None, "format": "epub"}
+            tmp, {"title": "没勾", "plugins": None, "format": "epub"},
         )
         names = _visible_files(session.outdir)
         assert names == sorted(["没勾.epub", "book.json", "report.json"]), (
@@ -792,7 +827,7 @@ def case_single_file_off_also_keeps_the_authoritative_copy_in_work():
         tmp = Path(td)
         _set_single_file(False)
         job, session, _ = _run_build_with(
-            tmp, {"title": "权威", "plugins": None, "format": "epub"}
+            tmp, {"title": "权威", "plugins": None, "format": "epub"},
         )
         for name in ("book.json", "report.json"):
             assert (session.work / name).is_file(), (
@@ -817,7 +852,7 @@ def case_single_file_off_never_clears_old_intermediates_from_the_outdir():
         api = Api()
         job = Job(job_id="sf-legacy")
         api._run_build(
-            job, session, {"title": "没勾旧残留", "plugins": None, "format": "epub"}
+            job, session, {"title": "没勾旧残留", "plugins": None, "format": "epub"},
         )
         assert job.error == "", job.error
         names = _visible_files(outdir)
@@ -841,7 +876,7 @@ def case_single_file_off_ownership_and_report_come_from_the_work_copy():
         tmp = Path(td)
         _set_single_file(False)
         job, session, _ = _run_build_with(
-            tmp, {"title": "归属", "plugins": None, "format": "epub"}
+            tmp, {"title": "归属", "plugins": None, "format": "epub"},
         )
         outdir = session.outdir
         assert (outdir / "book.json").is_file(), _visible_files(outdir)
@@ -927,7 +962,7 @@ def case_confirmed_overwrite_replaces_the_old_product():
         first = _build_once(session, {"title": "换掉", "format": "epub"})
         assert first.payload.get("needs_confirm") is True
         second = _build_once(
-            session, {"title": "换掉", "format": "epub", "confirm_overwrite": True}
+            session, {"title": "换掉", "format": "epub", "confirm_overwrite": True},
         )
         assert second.payload.get("needs_confirm") is None, second.payload
         assert target.exists(), "确认后没有产物"
@@ -991,7 +1026,7 @@ def case_confirmed_overwrite_of_source_never_deletes_the_new_book():
             assert first.payload.get("needs_confirm") is None, first.payload
             assert session.source.read_bytes()[:2] == b"PK", "第一趟没出书"
             second = _build_once(
-                session, {"title": "同书", "format": "epub", "confirm_overwrite": True}
+                session, {"title": "同书", "format": "epub", "confirm_overwrite": True},
             )
         finally:
             _set_delete_source(False)
@@ -1019,7 +1054,7 @@ def case_confirm_flag_without_conflict_is_harmless():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         job, session, _ = _run_build_with(
-            tmp, {"title": "无冲突", "format": "epub", "confirm_overwrite": True}
+            tmp, {"title": "无冲突", "format": "epub", "confirm_overwrite": True},
         )
         assert job.payload.get("needs_confirm") is None, job.payload
         assert (session.outdir / "无冲突.epub").exists()
@@ -1058,7 +1093,7 @@ def case_build_epub_answers_the_conflict_synchronously():
         spawned: list[str] = []
         api._spawn = lambda job, fn: spawned.append(job.job_id)  # type: ignore[assignment]
         res2 = api.build_epub(
-            "s1", {"title": "当场回", "format": "epub", "confirm_overwrite": True}
+            "s1", {"title": "当场回", "format": "epub", "confirm_overwrite": True},
         )
         assert res2.get("job_id"), res2
         assert spawned == [res2["job_id"]], f"确认之后没起 worker：{spawned}"

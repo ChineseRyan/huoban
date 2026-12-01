@@ -23,7 +23,7 @@ def render_markdown(r: dict) -> str:
         parts.append(
             "> **本报告已脱敏。** 标题候选、重复行、广告样例里的正文都换成了"
             "「长N 中N 西N 空N 符N #指纹」的形状描述；行号、次数、命中词与全部"
-            "计数未动。核对原文请拿行号回本地文件用眼睛看。\n"
+            "计数未动。核对原文请拿行号回本地文件用眼睛看。\n",
         )
     parts.append(
         _table(
@@ -34,7 +34,7 @@ def render_markdown(r: dict) -> str:
                 ["空行", r["blank_count"]],
                 ["探测编码", f"{enc['chosen']}（置信度 {enc['confidence']}）"],
             ],
-        )
+        ),
     )
 
     parts.append("\n## 编码候选\n")
@@ -42,10 +42,17 @@ def render_markdown(r: dict) -> str:
         _table(
             ["编码", "得分", "汉字占比", "常用字占比", "替换字符", "严格解码"],
             [
-                [c["encoding"], c["score"], c["cjk_ratio"], c["common_ratio"], c["replacement_ratio"], "是" if c["strict_ok"] else "否"]
+                [
+                    c["encoding"],
+                    c["score"],
+                    c["cjk_ratio"],
+                    c["common_ratio"],
+                    c["replacement_ratio"],
+                    "是" if c["strict_ok"] else "否",
+                ]
                 for c in enc["candidates"]
             ],
-        )
+        ),
     )
 
     parts.append("\n## 章节结构\n")
@@ -57,7 +64,7 @@ def render_markdown(r: dict) -> str:
         parts.append(
             f"- 数字编号：{num['numeric_titles']} 个，递增 {num.get('increasing_pairs')}/{num.get('pairs')}，"
             f"重复号 {num.get('duplicate_numbers')}，范围 {num.get('range')}，"
-            f"连续性判定：{'连续' if num['monotonic'] else '不连续'}"
+            f"连续性判定：{'连续' if num['monotonic'] else '不连续'}",
         )
     if ch["samples"]:
         parts.append("\n前几个标题候选：\n")
@@ -73,10 +80,20 @@ def render_markdown(r: dict) -> str:
     parts.append(f"- 行内夹广告：**{ads['inline_count']}** 行")
     if ads["whole_line_samples"]:
         parts.append("\n整行广告样例：\n")
-        parts.append(_table(["行号", "命中词", "内容"], [[x["line"], ",".join(x["keywords"]), x["text"]] for x in ads["whole_line_samples"][:8]]))
+        parts.append(
+            _table(
+                ["行号", "命中词", "内容"],
+                [[x["line"], ",".join(x["keywords"]), x["text"]] for x in ads["whole_line_samples"][:8]],
+            ),
+        )
     if ads["inline_samples"]:
         parts.append("\n行内夹广告样例（需行内切除）：\n")
-        parts.append(_table(["行号", "命中词", "内容"], [[x["line"], ",".join(x["keywords"]), x["text"]] for x in ads["inline_samples"][:8]]))
+        parts.append(
+            _table(
+                ["行号", "命中词", "内容"],
+                [[x["line"], ",".join(x["keywords"]), x["text"]] for x in ads["inline_samples"][:8]],
+            ),
+        )
 
     parts.append("\n## 段落形态\n")
     parts.append(
@@ -91,7 +108,7 @@ def render_markdown(r: dict) -> str:
                 ["含零宽字符的行", p.get("zero_width_count", 0)],
                 ["行尾有残留空白", p.get("trailing_space_count", 0)],
             ],
-        )
+        ),
     )
 
     parts.append("\n## 目录块与糊行检测\n")
@@ -101,10 +118,18 @@ def render_markdown(r: dict) -> str:
         _table(
             ["检测", "结果"],
             [
-                ["开头疑似目录块", f"{'是' if toc['suspected'] else '否'}（扫描 {toc['scanned']} 行，命中 {toc['hits']} 行，最密集连续簇 {toc.get('cluster_len', 0)} 行 @ {toc.get('cluster_first_lines', [])[:5]}）"],
-                ["疑似整本书糊成一行", f"{'是' if single['suspected'] else '否'}（超长行 {single['long_line_count']}，含多个章节标记的行 {single['lines_with_multiple_chapters']}）"],
+                [
+                    "开头疑似目录块",
+                    f"{'是' if toc['suspected'] else '否'}（扫描 {toc['scanned']} 行，命中 {toc['hits']} 行，"
+                    f"最密集连续簇 {toc.get('cluster_len', 0)} 行 @ {toc.get('cluster_first_lines', [])[:5]}）",
+                ],
+                [
+                    "疑似整本书糊成一行",
+                    f"{'是' if single['suspected'] else '否'}（超长行 {single['long_line_count']}，"
+                    f"含多个章节标记的行 {single['lines_with_multiple_chapters']}）",
+                ],
             ],
-        )
+        ),
     )
 
     parts.append("\n## 建议动作\n")

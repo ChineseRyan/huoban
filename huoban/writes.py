@@ -19,9 +19,17 @@ from contextlib import contextmanager
 from pathlib import Path
 
 __all__ = [
-    "WriteConflict", "same_file", "conflicts", "ensure_safe_directory",
-    "ensure_safe_target", "atomic_write", "atomic_write_text", "part_path",
-    "TargetLock", "target_lock", "file_lock",
+    "TargetLock",
+    "WriteConflict",
+    "atomic_write",
+    "atomic_write_text",
+    "conflicts",
+    "ensure_safe_directory",
+    "ensure_safe_target",
+    "file_lock",
+    "part_path",
+    "same_file",
+    "target_lock",
 ]
 
 
@@ -306,6 +314,7 @@ def _target_lock_root() -> Path:
 
 class TargetLock:
     """一组输出目标的跨进程锁；可按路径排序获取，避免并发构建死锁。"""
+
     def __init__(self, targets, *, blocking: bool = True) -> None:
         keys = sorted({os.path.normcase(str(Path(p).absolute())) for p in targets})
         self.locks = []

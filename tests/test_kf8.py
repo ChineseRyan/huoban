@@ -168,49 +168,49 @@ def _make_epub(
     """
     chapters = list(_CHAPTERS if chapters is None else chapters)
     manifest, spine, navpoints = [], [], []
-    for index, (heading, body) in enumerate(chapters, start=1):
+    for index, (heading, _body) in enumerate(chapters, start=1):
         name = f"Text/chapter-{index:03}.xhtml"
         manifest.append(
-            f'<item id="c{index}" href="{name}" media-type="application/xhtml+xml"/>'
+            f'<item id="c{index}" href="{name}" media-type="application/xhtml+xml"/>',
         )
         spine.append(f'<itemref idref="c{index}"/>')
         navpoints.append(
             f'<navPoint id="n{index}" playOrder="{index}">'
             f"<navLabel><text>{heading}</text></navLabel>"
-            f'<content src="{name}"/></navPoint>'
+            f'<content src="{name}"/></navPoint>',
         )
     if with_frontpage:
         # 一份不属于目录的前页（封面页/标题页）。真实 EPUB 基本都有，
         # NCX 的 doc 索引因此从 1 起 —— pos_fid 若拿目录序号当分块号，就会错位。
         manifest.append(
-            '<item id="front" href="Text/front.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="front" href="Text/front.xhtml" media-type="application/xhtml+xml"/>',
         )
         spine.insert(0, '<itemref idref="front"/>')
     if with_fonts:
         manifest.append(
-            '<item id="font1" href="Fonts/test.otf" media-type="font/otf"/>'
+            '<item id="font1" href="Fonts/test.otf" media-type="font/otf"/>',
         )
         manifest.append(
-            '<item id="css" href="Styles/main.css" media-type="text/css"/>'
+            '<item id="css" href="Styles/main.css" media-type="text/css"/>',
         )
     if with_cover:
         manifest.append(
             '<item id="cover-image" href="Images/cover.png" media-type="image/png"'
-            ' properties="cover-image"/>'
+            ' properties="cover-image"/>',
         )
     if with_cover_page:
         # 真实 EPUB 的 spine 第一项常常是封面页（只有一张封面图）。
         manifest.append(
-            '<item id="cover" href="Text/cover.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="cover" href="Text/cover.xhtml" media-type="application/xhtml+xml"/>',
         )
         spine.insert(0, '<itemref idref="cover"/>')
     if with_back:
         # 封底：一张图 + 一个只有图的页（spine 末尾）。
         manifest.append(
-            '<item id="back-image" href="Images/back.png" media-type="image/png"/>'
+            '<item id="back-image" href="Images/back.png" media-type="image/png"/>',
         )
         manifest.append(
-            '<item id="back" href="Text/back.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="back" href="Text/back.xhtml" media-type="application/xhtml+xml"/>',
         )
         spine.append('<itemref idref="back"/>')
     meta_cover = '<meta name="cover" content="cover-image"/>' if with_cover else ""
@@ -234,7 +234,7 @@ def _make_epub(
     ncx = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
-        "<head><meta name=\"dtb:uid\" content=\"test-book\"/></head>"
+        '<head><meta name="dtb:uid" content="test-book"/></head>'
         "<docTitle><text>" + title + "</text></docTitle>"
         "<navMap>" + "".join(navpoints) + "</navMap>"
         "</ncx>"
@@ -414,7 +414,7 @@ def case_record_offsets_are_monotonic_and_inside_the_file():
         _, data, info = _build(Path(td))
         offsets = [r["offset"] for r in info["record_table"]]
         assert offsets[0] > 0
-        for a, b in zip(offsets, offsets[1:]):
+        for a, b in zip(offsets, offsets[1:], strict=False):
             assert b > a, (a, b)
         assert offsets[-1] < len(data), (offsets[-1], len(data))
 
@@ -520,9 +520,7 @@ def case_fdst_fcis_flis_are_pointed_at_real_records():
         magics = {}
         for index, rec in enumerate(recs):
             off = rec["offset"]
-            end = recs[index + 1]["offset"] if index + 1 < len(recs) else len(data)
             magics[index] = data[off:off + 4]
-        fdst = info["mobi"].get("fdst_record")
         # parse_header 目前只解析到 KF8 段；这里直接按记录内容自己找。
         found = {m: i for i, m in enumerate(magics.values()) if m in (b"FDST", b"FCIS", b"FLIS")}
         assert b"FDST" in found, [m for m in magics.values()][-8:]
@@ -550,8 +548,8 @@ def case_exth_carries_title_author_language_and_doc_type():
     with tempfile.TemporaryDirectory() as td:
         _, data, info = _build(Path(td))
         by_type = {item["type"]: item["data"] for item in info["exth"]}
-        assert by_type.get(kf8.EXTH_TITLE) == "测试书".encode("utf-8"), by_type
-        assert by_type.get(kf8.EXTH_AUTHOR) == "测试作者".encode("utf-8"), by_type
+        assert by_type.get(kf8.EXTH_TITLE) == "测试书".encode(), by_type
+        assert by_type.get(kf8.EXTH_AUTHOR) == "测试作者".encode(), by_type
         assert by_type.get(kf8.EXTH_LANGUAGE) == b"zh-CN", by_type
         assert by_type.get(kf8.EXTH_DOC_TYPE) == b"EBOK", by_type
 
@@ -562,7 +560,7 @@ def case_full_name_points_at_the_utf8_title():
         _, data, info = _build(Path(td))
         assert info["full_name"] == "测试书", info["full_name"]
         # 纯中文书名：PalmDB 名只能是 ASCII，但 fullName 必须是原文
-        assert info["mobi"]["full_name_length"] == len("测试书".encode("utf-8"))
+        assert info["mobi"]["full_name_length"] == len("测试书".encode())
 
 
 def case_exth_entries_are_four_byte_aligned():
@@ -809,7 +807,7 @@ def case_kf8_header_points_at_all_four_indices():
 
 
 def case_chunk_index_maps_every_chapter_to_a_span():
-    """chunk 索引：每章一条，label = 该章正文在文本流里的字节起点。"""
+    """Chunk 索引：每章一条，label = 该章正文在文本流里的字节起点。"""
     with tempfile.TemporaryDirectory() as td:
         _, data, info = _build(Path(td))
         chunk = kf8.parse_indices(data)["chunk"]
@@ -837,7 +835,7 @@ def case_chunk_index_maps_every_chapter_to_a_span():
 
 
 def case_chunk_cncx_holds_the_aid_pointers():
-    """chunk 的 CNCX 放的是「插到哪个 aid 元素里」的 XPath 串。
+    """Chunk 的 CNCX 放的是「插到哪个 aid 元素里」的 XPath 串。
 
     Kindle 复原正文靠它：skeleton 里一个 `<body aid="0000">`，
     chunk 的 CNCX 写 `P-//*[@aid='0000']`，正文就插进那个元素。
@@ -857,7 +855,7 @@ def case_chunk_cncx_holds_the_aid_pointers():
 
 
 def case_skeleton_index_mirrors_every_chunk():
-    """skeleton 索引：每个 chunk 一条，几何正好框住它那段骨架 HTML。
+    """Skeleton 索引：每个 chunk 一条，几何正好框住它那段骨架 HTML。
 
     值序列是 `[块数, 块数, 起点, 长度, 起点, 长度]` —— 六个值，不是四个。
     TAGX 里 tag 1 声明两个值、tag 6 声明四个值，写少了读取器会认为条目残缺。
@@ -1030,7 +1028,7 @@ def case_mobi7_stylesheet_has_no_dead_urls():
         urls = [
             (m.group(1) or m.group(2) or m.group(3) or "").strip()
             for m in re.finditer(
-                r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"()\s]+))\s*\)""", flow
+                r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"()\s]+))\s*\)""", flow,
             )
         ]
         dead = [u for u in urls if not (u.startswith("data:") or u.startswith("#"))]
@@ -1076,7 +1074,7 @@ def case_calibre_restores_the_embedded_font():
                 for n in names if n.lower().endswith(".css")
             )
         assert "测试字体" in css, css[:400]
-        got = re.search(r'src:\s*url\(([^)]+)\)', css)
+        got = re.search(r"src:\s*url\(([^)]+)\)", css)
         assert got, css[:400]
         assert got.group(1).strip().strip('"\'') in fonts[0], (got.group(1), fonts[0])
 
@@ -1195,7 +1193,7 @@ def case_ncx_pos_fid_points_at_the_matching_chunk():
         out = tmp / "book.azw3"
         kf8.build(src, out)
         data = out.read_bytes()
-        info = kf8.parse_header(data)
+        kf8.parse_header(data)
         ind = kf8.parse_indices(data)
         ncx = ind["ncx"]
         chunk = ind["chunk"]
@@ -1304,7 +1302,7 @@ def case_exth_carries_the_updated_title_503():
     with tempfile.TemporaryDirectory() as td:
         _, data, info = _build(Path(td))
         exth = {item["type"]: item["data"] for item in info["exth"]}
-        assert exth.get(503) == "测试书".encode("utf-8"), sorted(exth)
+        assert exth.get(503) == "测试书".encode(), sorted(exth)
 
 
 def case_every_image_goes_into_the_resource_area():
@@ -1358,7 +1356,7 @@ def case_cover_page_is_not_rendered_as_a_chapter():
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         src = _make_epub(
-            tmp / "book.epub", with_cover=True, with_cover_page=True
+            tmp / "book.epub", with_cover=True, with_cover_page=True,
         )
         out = tmp / "book.azw3"
         kf8.build(src, out)
@@ -1369,7 +1367,7 @@ def case_cover_page_is_not_rendered_as_a_chapter():
             "封面页被当成正文了", len(ind["chunk"]["entries"]))
         assert len(ind["ncx"]["entries"]) == len(_CHAPTERS), len(ind["ncx"]["entries"])
         flow = _flow_bytes(data, info)
-        assert "封面".encode("utf-8") not in flow, "正文里还有封面页"
+        assert "封面".encode() not in flow, "正文里还有封面页"
         assert b"kindle:embed:0001" not in flow, "正文还在引用封面图"
 
 
@@ -1689,7 +1687,7 @@ def case_nested_opf_and_ncx_relative_src_resolve():
             "<manifest>"
             '<item id="c1" href="../Nav/ch1.xhtml" media-type="application/xhtml+xml"/>'
             '<item id="ncx" href="../Nav/toc.ncx" media-type="application/x-dtbncx+xml"/>'
-            "</manifest><spine toc=\"ncx\"><itemref idref=\"c1\"/></spine></package>"
+            '</manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>'
         )
         ncx = (
             '<?xml version="1.0" encoding="UTF-8"?>'
@@ -1794,11 +1792,11 @@ def case_truncated_record_table_is_a_readable_error() -> None:
             except kf8.Kf8Error as exc:
                 reported.append((cut, str(exc)))
             except struct.error as exc:
-                raise AssertionError(f"截断长度 {cut} 漏出 struct.error：{exc}")
+                raise AssertionError(f"截断长度 {cut} 漏出 struct.error：{exc}") from exc
             except Exception as exc:  # noqa: BLE001
                 raise AssertionError(
-                    f"截断长度 {cut} 漏出 {type(exc).__name__}：{exc}"
-                )
+                    f"截断长度 {cut} 漏出 {type(exc).__name__}：{exc}",
+                ) from exc
         assert reported, "四个截断样本都没有被明确拒绝（用例失去判断力）"
         assert any("截断" in text or "记录" in text for _, text in reported), reported
 
@@ -1808,25 +1806,25 @@ def case_active_content_is_removed_from_both_outputs() -> None:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         src = tmp / "evil.epub"
-        opf = '''<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>审计样本</dc:title><dc:language>zh-CN" onload="audit(1)</dc:language></metadata><manifest><item id="css" href="Styles/main.css" media-type="text/css"/><item id="ch" href="Text/ch.xhtml" media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine><itemref idref="ch"/></spine></package>'''
-        container = '''<container xmlns="urn:oasis:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'''
-        doc = '''<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head><body><p onclick="audit(2)">正文</p><script>audit(3)</script></body></html>'''
-        ncx = '''<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint><navLabel><text>第一章</text></navLabel><content src="Text/ch.xhtml"/></navPoint></navMap></ncx>'''
+        opf = """<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>审计样本</dc:title><dc:language>zh-CN" onload="audit(1)</dc:language></metadata><manifest><item id="css" href="Styles/main.css" media-type="text/css"/><item id="ch" href="Text/ch.xhtml" media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest><spine><itemref idref="ch"/></spine></package>"""
+        container = """<container xmlns="urn:oasis:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""
+        doc = """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title></head><body><p onclick="audit(2)">正文</p><script>audit(3)</script></body></html>"""
+        ncx = """<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint><navLabel><text>第一章</text></navLabel><content src="Text/ch.xhtml"/></navPoint></navMap></ncx>"""
         with zipfile.ZipFile(src, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("mimetype", "application/epub+zip")
             zf.writestr("META-INF/container.xml", container)
             zf.writestr("OEBPS/content.opf", opf)
-            zf.writestr("OEBPS/Styles/main.css", 'p{color:red}</style><script>audit(4)</script>')
+            zf.writestr("OEBPS/Styles/main.css", "p{color:red}</style><script>audit(4)</script>")
             zf.writestr("OEBPS/Text/ch.xhtml", doc)
             zf.writestr("OEBPS/toc.ncx", ncx)
-        needles = [b'onload="audit(1)', b'onclick="audit(2)', b'<script>audit(3)</script>',
-                   b'<script>audit(4)</script>', b'xml:lang="zh-CN" onload="audit(1)"']
+        needles = [b'onload="audit(1)', b'onclick="audit(2)', b"<script>audit(3)</script>",
+                   b"<script>audit(4)</script>", b'xml:lang="zh-CN" onload="audit(1)"']
         for version in (8, 6):
             out = tmp / f"evil-{version}.azw3"
             kf8.build(src, out, file_version=version)
             data = out.read_bytes()
             assert not [n for n in needles if n in data], (version, [n for n in needles if n in data])
-            assert "正文".encode("utf-8") in data, version
+            assert "正文".encode() in data, version
 
 
 _CASES = [

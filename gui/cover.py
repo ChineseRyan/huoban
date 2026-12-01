@@ -27,12 +27,13 @@ import threading
 from pathlib import Path
 
 __all__ = [
+    "BACKGROUNDS",
     "TEMPLATES",
     "THEMES",
-    "BACKGROUNDS",
     "CoverError",
-    "auto_pick",
     "auto_look",
+    "auto_pick",
+    "available",
     "background_label",
     "background_names",
     "make_back_cover",
@@ -40,7 +41,6 @@ __all__ = [
     "next_background",
     "next_choice",
     "pick_background",
-    "available",
 ]
 
 # --------------------------------------------------------------------------
@@ -97,7 +97,10 @@ _FONT_FALLBACKS = {
 
 
 class CoverError(ValueError):
-    """封面生成的参数或绘制缺陷。docs/gui-design.md 的「`gui/cover.py` 接口」一节：非法 template/theme 直接抛，不做修补。"""
+    """封面生成的参数或绘制缺陷。
+
+    docs/gui-design.md 的「`gui/cover.py` 接口」一节：非法 template/theme 直接抛，不做修补。
+    """
 
 
 # --------------------------------------------------------------------------
@@ -246,15 +249,8 @@ POOL_LONG = ["简", "栏", "疏"]
 
 
 # --------------------------------------------------------------------------
-# 闸门：可用性
-# --------------------------------------------------------------------------
-def available() -> bool:
-    """封面能不能画（Pillow 在不在）。界面据此决定「自动生成」按钮是否可点。"""
-    return Image is not None
-
-
-# --------------------------------------------------------------------------
-# 自动挑选（docs/gui-design.md 的「自动挑选」一节：种子固定，同一本书永远同一个样子）
+# 版式池（自动挑选与「换一个」共用；对外接口在文件末尾的「对外接口」一节）
+# docs/gui-design.md 的「自动挑选」一节：种子固定，同一本书永远同一个样子
 # --------------------------------------------------------------------------
 def _pool_for(title: str) -> list[str]:
     n = len(title.replace(" ", ""))
@@ -263,50 +259,6 @@ def _pool_for(title: str) -> list[str]:
     if n <= 9:
         return POOL_MID
     return POOL_LONG
-
-
-def auto_pick(title: str) -> tuple[str, str]:
-    """书名 → (template, theme)。纯函数、无 random、同一书名恒定。"""
-    clean = (title or "").strip()
-    if not clean:
-        # 没有书名时给一个确定的兜底，而不是抛异常：封面是可选步骤，
-        # 空书名不该阻断整个打包流程。
-        clean = "未命名"
-    digest = hashlib.sha256(clean.encode("utf-8")).hexdigest()
-    pool = _pool_for(clean)
-    template = pool[int(digest[:8], 16) % len(pool)]
-    allowed = ALLOWED[template]
-    # 次 8 位定配色。乘一个与长度互质的奇数再取模，避免"同一本书
-    # 换个书名长度就系统性偏向某个配色"的伪相关。
-    theme = allowed[(int(digest[8:16], 16) * 7) % len(allowed)]
-    return template, theme
-
-
-def next_choice(title: str, template: str, theme: str, step: int = 1) -> tuple[str, str]:
-    """「换一个」：先在当前版式的允许配色内循环，配色轮完再换池内下一款版式。
-
-    docs/gui-design.md 的「`gui/cover.py` 接口」一节要求仍然确定性 —— 同一个起点连点两次拿到同一个下一个，所以这里
-    不用 random，只做确定性的环形推进。
-    """
-    if template not in ALLOWED:
-        return auto_pick(title)
-    allowed = ALLOWED[template]
-    if theme not in allowed:
-        idx = -1
-    else:
-        idx = allowed.index(theme)
-    idx = (idx + step) % len(allowed)
-    if idx == 0 and step > 0:
-        # 配色绕回起点 → 说明这款版式的配色轮完了，换池内下一款版式
-        pool = _pool_for((title or "未命名").replace(" ", ""))
-        if template in pool:
-            t = (pool.index(template) + step) % len(pool)
-        else:
-            t = 0
-        template = pool[t]
-        allowed = ALLOWED[template]
-        idx = 0
-    return template, allowed[idx]
 
 
 # --------------------------------------------------------------------------
@@ -703,7 +655,7 @@ def fit(text: str, kind: str, wght, maxw: float, maxh: float, size0: float,
     return int(min0), wrap(text, f, maxw), min0 * tr_ratio
 
 
-def fit_v(text: str, kind: str, wght, maxh: float, size0: float,
+def fit_v(text: str, maxh: float, size0: float,
           min0: float = 36, step: float = 1.05) -> int:
     size = size0
     while size >= min0:
@@ -851,7 +803,7 @@ def t_jian(spec, th, seed, cv):
     chunks = [c for c in chunks if c]
     cols = len(chunks)
     maxh = H * 0.62
-    size = fit_v(max(chunks, key=len), "serif", 500, maxh, cv.S(168),
+    size = fit_v(max(chunks, key=len), maxh, cv.S(168),
                  min0=cv.S(64), step=1.12)
     f = F("serif", size, 500)
     step = size * 1.12
@@ -908,7 +860,7 @@ def t_kuang(spec, th, seed, cv):
     return img
 
 
-def t_dui(spec, th, seed, cv):
+def t_dui(spec, th, seed, cv):  # noqa: ARG001 - 模板回调统一签名 (spec, th, seed, cv)，本款不用 seed
     """对 · 色块对切：底部深色块压上来，书名跨界"""
     cv.cur = "对"
     W, H, M = cv.W, cv.H, cv.M
@@ -944,7 +896,7 @@ def t_dui(spec, th, seed, cv):
     return canvas
 
 
-def t_lao(spec, th, seed, cv):
+def t_lao(spec, th, seed, cv):  # noqa: ARG001 - 模板回调统一签名 (spec, th, seed, cv)，本款不用 seed
     """栏 · 稿纸界栏：竖栏格做底，书名压在干净的白条上"""
     cv.cur = "栏"
     img, d = cv.new()
@@ -1222,7 +1174,8 @@ def pick_background(title: str, step: int = 0) -> str:
 
 def next_background(name: str, step: int = 1) -> str:
     """「换一个」：确定性轮转。非法起点回落到确定性起点而不是抛错 ——
-    用户手上可能是一个已经消失的素材名（换了素材包），不该因此画不出封面。"""
+    用户手上可能是一个已经消失的素材名（换了素材包），不该因此画不出封面。
+    """
     names = background_names()
     if not names:
         raise CoverError("这台机器上没有背景素材（gui/assets/backgrounds/ 是空的）")
@@ -1233,7 +1186,8 @@ def next_background(name: str, step: int = 1) -> str:
 
 def background_label(name: str) -> str:
     """给界面看的名字。认不出来就回原名 —— 界面上宁可见一个工程记号，
-    也不要空着一块让人以为加载失败。"""
+    也不要空着一块让人以为加载失败。
+    """
     info = BACKGROUNDS.get(name)
     return (info or {}).get("label") or name
 
@@ -1317,12 +1271,15 @@ def all_looks(title: str) -> list[dict]:
     while bi < nb or ti < nt:
         want_bg = nb > 0 and (nt == 0 or bi * gap <= ti)
         if want_bg and bi < nb:
-            out.append(bgs[bi]); bi += 1
+            out.append(bgs[bi])
+            bi += 1
             continue
         if ti < nt:
-            out.append(tpls[ti]); ti += 1
+            out.append(tpls[ti])
+            ti += 1
         elif bi < nb:
-            out.append(bgs[bi]); bi += 1
+            out.append(bgs[bi])
+            bi += 1
     return out
 
 
@@ -1491,7 +1448,7 @@ def _audit(text_log, template: str) -> None:
         if got + 1e-9 < need:
             raise CoverError(
                 f"封面「{template}」的字看不清：{size}px 文字与底色对比 {got:.2f}:1，"
-                f"低于 {need}:1（模板 {name}）"
+                f"低于 {need}:1（模板 {name}）",
             )
 
 
@@ -1505,6 +1462,8 @@ def available() -> bool:
 
 def auto_pick(title: str) -> tuple[str, str]:
     """书名 → (template, theme)。纯函数、无 random、同一书名恒定。"""
+    # 没有书名时给一个确定的兜底，而不是抛异常：封面是可选步骤，
+    # 空书名不该阻断整个打包流程。
     clean = (title or "").strip() or "未命名"
     digest = hashlib.sha256(clean.encode("utf-8")).hexdigest()
     pool = _pool_for(clean)
@@ -1632,7 +1591,7 @@ def make_cover(title: str, author: str = "", subtitle: str = "", source: str = "
     if background is not None:
         if background not in _BACKGROUNDS:
             raise CoverError(
-                f"不认识的背景 {background!r}；只有 {'、'.join(background_names()) or '（空）'}"
+                f"不认识的背景 {background!r}；只有 {'、'.join(background_names()) or '（空）'}",
             )
         if width < 200 or height < 200:
             raise CoverError(f"封面太小（{width}×{height}），至少 200×200")

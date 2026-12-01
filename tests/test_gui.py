@@ -39,20 +39,19 @@ os.environ["HUOBAN_PREFS_PATH"] = str(_WORK_SANDBOX / "prefs" / "prefs.json")
 
 from gui import api as gapi  # noqa: E402
 from gui.api import (  # noqa: E402
+    _ALERT_BRIEF,
+    REVIEW_PAGE,
     Api,
     InputError,
     Job,
     Session,
-    REVIEW_PAGE,
-    _ALERT_BRIEF,
     _book_glyphs,
     _book_meta,
     _detail,
     _detail_chap,
-    _rows_chap,
-    _epub_summary,
     _groups_of,
     _review_payload,
+    _rows_chap,
     safe_name,
 )
 from huoban.clean import clean_text  # noqa: E402
@@ -372,6 +371,7 @@ def case_chapter_rows_five_keys_and_idx_roundtrip():
     得锁住行结构没变、idx 没被排序换掉、level=2 卷容器不报"空章"。
     """
     from types import SimpleNamespace
+
     from gui.api import _chapter_rows, _detail_tree
     from huoban.model import Book, Chapter, Paragraph
 
@@ -607,7 +607,7 @@ def case_import_summary_never_leaks_image_names():
         "epub_version": "3.0", "nav_entries": 0, "chapters": 0, "volumes": 0,
         "merged_groups": 0, "merged_pieces": 0, "front_matter_entries": 0,
         "toc_dropped": 0, "continuation_docs": 0, "empty_chapters": 0,
-        "images_kept": 1, "images_decorative": 0, "images_orphan": 0,
+        "images_kept": 1,
         "images_kept_origin": ["SECRET-IMAGE-NAME.png"],
         "images_decorative": ["SECRET-DECOR.png"],
         "images_orphan": ["SECRET-ORPHAN.png"],
@@ -721,7 +721,7 @@ def case_import_outdir_reuses_only_same_source():
     first.mkdir()
     # 造一份"属于 a"的 book.json（save_book 写的就是这个字段）
     (first / "book.json").write_text(
-        json.dumps({"source": str(a)}, ensure_ascii=False), encoding="utf-8"
+        json.dumps({"source": str(a)}, ensure_ascii=False), encoding="utf-8",
     )
 
     again = _import_outdir(a, "同本书")
@@ -749,7 +749,7 @@ def case_import_outdir_third_source_skips_occupied():
         assert not d.exists() or d.name == dirs[-1].name if dirs else True
         d.mkdir()
         (d / "book.json").write_text(
-            json.dumps({"source": str(p)}, ensure_ascii=False), encoding="utf-8"
+            json.dumps({"source": str(p)}, ensure_ascii=False), encoding="utf-8",
         )
         dirs.append(d)
     names = [d.name for d in dirs]
@@ -780,7 +780,7 @@ def case_import_outdir_finds_own_numbered_dir():
         d = _import_outdir(src, "同本书")
         d.mkdir()
         (d / "book.json").write_text(
-            json.dumps({"source": str(src)}, ensure_ascii=False), encoding="utf-8"
+            json.dumps({"source": str(src)}, ensure_ascii=False), encoding="utf-8",
         )
         return d
 
@@ -1015,7 +1015,7 @@ def case_build_keeps_epub_when_book_json_is_locked():
     import subprocess
     import sys
 
-    script = r'''
+    script = r"""
 import os, stat, sys, time, tempfile
 from pathlib import Path
 sys.path.insert(0, r"@ROOT@")
@@ -1056,7 +1056,7 @@ try:
     print("OK:", bool(q["payload"]) and bool(made) and any("book.json" in w for w in q["payload"]["warnings"]))
 finally:
     bp.chmod(stat.S_IWRITE)
-'''.replace("@ROOT@", str(Path(__file__).resolve().parents[1]))
+""".replace("@ROOT@", str(Path(__file__).resolve().parents[1]))
 
     proc = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True, timeout=300,
@@ -1279,7 +1279,7 @@ def case_epub_broken_package_is_input_error():
         assert "bad.epub" in msg, "报错要说清是哪个文件"
         assert "BadZipFile" in msg or "zlib" in msg or "损坏" in msg, msg
     except BaseException as exc:  # noqa: BLE001
-        raise AssertionError(f"应该收成 EpubReadError，实际是 {type(exc).__name__}: {exc}")
+        raise AssertionError(f"应该收成 EpubReadError，实际是 {type(exc).__name__}: {exc}") from exc
     else:
         raise AssertionError("坏包居然读成功了")
 
@@ -1291,9 +1291,9 @@ def case_broken_package_message_explains_itself():
     `exc.__class__.__name__`，用户看到的是
     「包里有损坏或不支持的内容（error）」—— 一个叫 error 的东西是什么？
     """
-    from huoban.epubread import _digest_exc
-
     import zlib
+
+    from huoban.epubread import _digest_exc
 
     # 这三个都在 `read_epub_with_report` 的捕获元组里，必须都能讲人话
     for exc, must in (
@@ -1415,7 +1415,7 @@ def case_format_gate_comes_before_the_size_gate():
 
         # 收的格式又超上限 → 仍然报大小（顺序换过头会把这句话吞掉）
         p = root / "大书.txt"
-        p.write_bytes("第一章 开始\n".encode("utf-8") * 30)
+        p.write_bytes("第一章 开始\n".encode() * 30)
         try:
             Api()._run_import(job, Session(source=p, adjust=None))
         except InputError as exc:
@@ -1485,7 +1485,7 @@ def case_import_summary_separates_images_only_from_empty():
         front_matter=[],
         # 图片段不计字数（model.stats 明确跳过 kind=="image"），所以这本书 0 字
         chapters=[
-            Chapter(title="第一话", level=1, paragraphs=[Paragraph(text="p1.png", kind="image")])
+            Chapter(title="第一话", level=1, paragraphs=[Paragraph(text="p1.png", kind="image")]),
         ],
         tail_matter=[],
     )
@@ -1497,13 +1497,13 @@ def case_import_summary_separates_images_only_from_empty():
         "warnings": [],
     }
     with_images = _import_summary(
-        {**base, "images_kept": 12}, book, outdir=Path("X:/tmp/图集_gui")
+        {**base, "images_kept": 12}, book, outdir=Path("X:/tmp/图集_gui"),
     )
     assert with_images["stats"]["chars"] == 0, with_images["stats"]
     assert with_images["content_state"] == "images_only", with_images["content_state"]
 
     without = _import_summary(
-        {**base, "images_kept": 0}, book, outdir=Path("X:/tmp/图集_gui")
+        {**base, "images_kept": 0}, book, outdir=Path("X:/tmp/图集_gui"),
     )
     assert without["content_state"] == "empty", without["content_state"]
 
@@ -1522,7 +1522,7 @@ def case_content_state_rules_are_exhaustive():
 
 
 def _fake_session(
-    tmp: Path, *, source_cover: str | None = None, source_back: str | None = None
+    tmp: Path, *, source_cover: str | None = None, source_back: str | None = None,
 ) -> Session:
     """造一个"清洗已经跑完"的会话，用来直接调 worker 里的函数。"""
     result = clean_text(SAMPLE, source="假书.txt")
@@ -1562,7 +1562,7 @@ def _build_with_fake_azw3(session: Session, meta: dict, *, error: str = ""):
         if error:
             raise azw3_mod.Azw3Error(error)
         out = Path(out_path)
-        out.write_bytes("假 azw3".encode("utf-8"))
+        out.write_bytes("假 azw3".encode())
         return _Got(out)
 
     azw3_mod.convert = fake_convert
@@ -2097,7 +2097,7 @@ def case_overwrite_confirmation_keeps_part_names_out_of_the_done_page():
 
         # 第三趟：确认覆盖 → 先写临时名，成功后旧件进回收站、临时件改名
         job, calls = _build_with_fake_azw3(
-            session, {**meta, "confirm_overwrite": True}
+            session, {**meta, "confirm_overwrite": True},
         )
         assert job.error == "", job.error
         assert len(calls) == 1, calls
@@ -2174,12 +2174,12 @@ def case_book_glyphs_are_the_books_own_characters():
     assert _book_glyphs(short, n=3) == "好", _book_glyphs(short, n=3)
     # 攒不够 n 个就返回已有的那几枚，不拿重复字凑数
     mixed = Book(chapters=[Chapter(title="x", paragraphs=[
-        Paragraph(text="甲乙丙丁戊")
+        Paragraph(text="甲乙丙丁戊"),
     ])])
     assert _book_glyphs(mixed, n=48) == "甲乙丙丁戊", _book_glyphs(mixed, n=48)
     # 长段落里有重字时，出来的是保序去重后的结果（不是截前 n 个）
     repeat = Book(chapters=[Chapter(title="x", paragraphs=[
-        Paragraph(text="天地玄黄天地玄黄宇宙洪荒")
+        Paragraph(text="天地玄黄天地玄黄宇宙洪荒"),
     ])])
     assert _book_glyphs(repeat, n=8) == "天地玄黄宇宙洪荒", _book_glyphs(repeat)
 
@@ -2189,18 +2189,17 @@ def case_ui_ink_glyphs_come_from_the_payload():
 
     试用反馈：0 章书取不到真字时前端回落《兰亭集序》，每本书印出来都是
     "永和九年岁在癸丑"，一眼假。现在取不到就一枚字模都不印。
+
+    旧写法读 `ui.html`，断的是 `currentPayload.glyphs`、`BG_GLYPHS`、
+    `function bgNextGlyph()` 这些源码片段：把取值换成写死古文、只要那几行
+    还在，它照样绿。现在改成真浏览器跑 `--only inkglyphs`，断言付梓屏上
+    **每一枚字模都能在后端下发的 payload.glyphs 里找到**，且没印兰亭集序。
     """
-    src = _ui_source()
-    assert "currentPayload.glyphs" in src, "前端没有读后端给的 glyphs"
-    assert "BG_GLYPHS" not in src, "写死的《兰亭集序》兜底没删干净"
-    assert "永和九年岁在癸丑" not in src, "写死的古文还留在界面里"
-    assert "return \"\";" in src, "取不到真字时应返回空串"
-    assert "var ch = bgNextGlyph();" in src, "bgBornInk 要从 bgNextGlyph 取字"
-    assert "if (!ch) { return; }" in src, "bgBornInk 要在空字源时不造字"
-    assert "if (!bgGlyphSource())" in src, "bgTickInk 要在空字源时跳过造字"
-    # 字模表绕圈时不许把同一个字印两遍（试用反馈第 3 条）：取字要跳过在场那些
-    assert "function bgNextGlyph()" in src, "取字要单独成函数，才测得住"
-    assert "live[bgSlots[i].gl.textContent] = true;" in src, "取字没把在场字记进黑名单"
+    _assert_scenario_ok("inkglyphs", "每枚字模都来自 payload.glyphs")
+    _assert_scenario_ok("inkglyphs", "没有印写死的《兰亭集序》")
+    # 前置：付梓真的走到完成页、屏上确实采到了字模 —— 否则上面两条是空判。
+    _assert_scenario_ok("inkglyphs", "付梓真的跑完（到完成页）")
+    _assert_scenario_ok("inkglyphs", "付梓屏采到字模")
 
 
 def case_book_glyphs_fall_back_to_front_matter_when_no_chapters():
@@ -2247,7 +2246,7 @@ def case_review_payload_gives_every_row_key_for_select_all():
     report = {
         "dropped_lines": [
             {"line": i, "text": "广告 %d" % i, "kind": "ad"} for i in range(1, 61)
-        ]
+        ],
     }
     result = SimpleNamespace(report=report, book=Book(title="测试书"), merges=[], text="")
     session = SimpleNamespace(result=result, adjust=None, extra={}, source=Path("x.txt"))
@@ -2309,6 +2308,98 @@ def case_review_zero_group_lights_up_without_a_click():
 
 def _ui_source() -> str:
     return (ROOT / "gui" / "ui.html").read_text(encoding="utf-8")
+
+
+# 界面行为用例用的真浏览器：先看 CHROME，再找本机装的那两个。
+_BROWSERS = (
+    r"D:\software\CentBrowser\Application\chrome.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+)
+_SCENARIO_CACHE: dict[str, dict[str, bool]] = {}
+_SCENARIO_DETAILS: dict[str, dict[str, str]] = {}
+
+
+def _browser_path() -> str:
+    raw = os.environ.get("CHROME", "")
+    for candidate in (raw, *_BROWSERS):
+        if candidate and Path(candidate).is_file():
+            return candidate
+    raise AssertionError(
+        "界面行为用例需要真浏览器：设 CHROME，或装 CentBrowser / Chrome。"
+        "（读源码字符串的旧写法骗不过用户，这一批必须真点）",
+    )
+
+
+def _ui_scenario_checks(name: str) -> dict[str, bool]:
+    """在真浏览器里跑 `tools/e2e_ui.py` 的一个场景，返回 {检查项: 是否通过}。
+
+    `tools/e2e_ui.py` 是项目现有的浏览器验收工具（真 js_api + headless
+    Chrome + 真点击）。这里只读它的报表：断言的是用户能感知的行为
+    （点了以后状态变没变、文字显示成什么样），不再从 ui.html 里 grep 变量名。
+    每个场景跑一次就缓存 —— 同一进程里多条用例共用同一次浏览器运行。
+    """
+    if name in _SCENARIO_CACHE:
+        return _SCENARIO_CACHE[name]
+    import subprocess
+    import tempfile
+
+    sample = Path(tempfile.mkdtemp(prefix="t2e-ui-sample-")) / "样本.txt"
+    sample.write_text(
+        "第一章 开始\n\n他在山里走了三天，终于看见灯火。\n\n第二章 结束\n\n风停了。\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [
+            sys.executable, "-B", str(ROOT / "tools" / "e2e_ui.py"),
+            "--only", name, "--sample", str(sample), "--chrome", _browser_path(),
+        ]
+        # 反证用：`HUOBAN_E2E_MUTATE=1` 让场景在**内存里**把界面改坏再跑
+        # （工具自己的 --mutate；盘上 ui.html 一个字节不动），用来验证这条用例
+        # 真能抓住那个坏法。
+        + (["--mutate"] if os.environ.get("HUOBAN_E2E_MUTATE") else []),
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
+    )
+    checks: dict[str, bool] = {}
+    details: dict[str, str] = {}
+    current: str | None = None
+    for line in (proc.stdout or "").splitlines():
+        match = re.match(r"^\s{2}(ok  |FAIL)\s+(.*)$", line)
+        if match:
+            current = match.group(2).strip()
+            checks[current] = match.group(1).startswith("ok")
+            details[current] = ""
+            continue
+        # 检查项下面那行（8 个空格缩进）是详情：判断「到底量到了什么」要用它。
+        if current is not None and line.startswith("        ") and line.strip():
+            details[current] = line.strip()
+    if not checks:
+        raise AssertionError(
+            f"浏览器场景 {name} 没有产出任何检查项（退出码 {proc.returncode}）：\n"
+            + (proc.stdout or "")[-1200:]
+            + (proc.stderr or "")[-600:],
+        )
+    _SCENARIO_CACHE[name] = checks
+    _SCENARIO_DETAILS[name] = details
+    return checks
+
+
+def _scenario_detail(name: str, wanted: str) -> str:
+    """取某个检查项（按文案片段找）下面那行详情。"""
+    _ui_scenario_checks(name)  # 确保场景已经跑过、详情已缓存
+    for label, text in _SCENARIO_DETAILS.get(name, {}).items():
+        if wanted in label:
+            return text
+    return ""
+
+
+def _assert_scenario_ok(name: str, wanted: str) -> None:
+    """断言浏览器场景里某一项（按文案片段找）通过。"""
+    checks = _ui_scenario_checks(name)
+    hits = [label for label in checks if wanted in label]
+    assert hits, f"浏览器场景 {name} 里找不到「{wanted}」：{sorted(checks)}"
+    failed = [label for label in hits if not checks[label]]
+    assert not failed, f"浏览器实测没过：{failed}"
 
 
 def case_ui_drop_listener_blocks_the_default_action():
@@ -2381,10 +2472,10 @@ class _FakeDropWebview:
             def on(self, event, handler):
                 outer.on_calls += 1
                 if outer.silent_fail:
-                    return None  # 静默失败：不抛异常、计数不涨
+                    return  # 静默失败：不抛异常、计数不涨
                 outer.dom._dnd_state["num_listeners"] += 1
                 outer.handlers.append(handler)
-                return None
+                return
 
         return Element()
 
@@ -2510,7 +2601,7 @@ def case_drop_event_with_files_but_no_path_writes_diagnostic():
         assert fake.handlers, "注册成功但没拿到 drop 回调，用例失去判断力"
         fake.dom._dnd_state["paths"] = ["C:/私密目录/真实路径.epub"]
         fake.handlers[0].fn({
-            "dataTransfer": {"files": [{"name": "甲书.epub"}, {"name": "乙书.txt"}]}
+            "dataTransfer": {"files": [{"name": "甲书.epub"}, {"name": "乙书.txt"}]},
         })
         log_path = root / "huoban-error.log"
         text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
@@ -2553,7 +2644,7 @@ def case_drop_event_with_path_does_not_log():
     with _DropEnv(fake) as root:
         app_mod._register_drop(window, api)
         fake.handlers[0].fn({
-            "dataTransfer": {"files": [{"name": "甲书.epub", "pywebviewFullPath": "C:/书/甲书.epub"}]}
+            "dataTransfer": {"files": [{"name": "甲书.epub", "pywebviewFullPath": "C:/书/甲书.epub"}]},
         })
         log_path = root / "huoban-error.log"
         scripts = list(window.scripts)
@@ -2590,7 +2681,7 @@ def _call_drop(handler, event):
     except Exception as exc:  # noqa: BLE001 - 抛出去就等于这次拖放彻底无声
         raise AssertionError(
             "拖放回调把异常抛出去了（pywebview 的事件线程会静默吞掉）："
-            f"{type(exc).__name__}: {exc}"
+            f"{type(exc).__name__}: {exc}",
         ) from exc
 
 
@@ -2617,8 +2708,8 @@ def case_drop_callback_dispatches_the_path_to_the_page():
         assert fake.handlers, "注册成功但没拿到 drop 回调，用例失去判断力"
         _call_drop(fake.handlers[0], {
             "dataTransfer": {"files": [
-                {"name": "甲书.epub", "pywebviewFullPath": "C:/书/甲书.epub"}
-            ]}
+                {"name": "甲书.epub", "pywebviewFullPath": "C:/书/甲书.epub"},
+            ]},
         })
         log_path = root / "huoban-error.log"
 
@@ -2653,8 +2744,8 @@ def case_drop_callback_failure_is_logged_and_swallowed():
         assert fake.handlers, "注册成功但没拿到 drop 回调，用例失去判断力"
         _call_drop(fake.handlers[0], {
             "dataTransfer": {"files": [
-                {"name": "甲书.epub", "pywebviewFullPath": "C:/私密目录/甲书.epub"}
-            ]}
+                {"name": "甲书.epub", "pywebviewFullPath": "C:/私密目录/甲书.epub"},
+            ]},
         })
         log_path = root / "huoban-error.log"
         text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
@@ -2719,7 +2810,6 @@ def case_ui_resize_check_refuses_to_run_without_a_url():
     """
     import shutil
     import subprocess
-    import sys
 
     node = shutil.which("node")
     if not node:
@@ -2756,7 +2846,7 @@ def case_ui_resize_check_fails_a_size_where_nothing_was_measured():
     （坏地址必须是 8 档全 FAIL、退出码 1）。
     """
     src = (Path(__file__).resolve().parents[1] / "tools" / "ui_resize_check.js").read_text(
-        encoding="utf-8"
+        encoding="utf-8",
     )
     # 1) 必须有「地标数为 0 → 判失败」这条判断
     assert re.search(r"if\s*\(\s*!\s*o\.landmarks\s*\)", src), (
@@ -2836,9 +2926,9 @@ def case_every_intermediate_name_is_declared():
     做法：故意在产物目录里预置一批中间态（模拟将来多出的一种名字），打包一次，
     然后扫产物目录 —— 留下的任何非成品名字，只要不在名单内就报错。
     """
-    from gui.api import INTERMEDIATE_NAMES
-
     import tempfile
+
+    from gui.api import INTERMEDIATE_NAMES
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -2990,7 +3080,7 @@ def case_repack_after_title_change_reuses_the_same_work_dir():
 
 
 def case_report_path_points_at_the_work_dir_not_the_product_dir():
-    """payload 里的 report_path 必须指向 report.json 的**真实位置**（work 区）。
+    """Payload 里的 report_path 必须指向 report.json 的**真实位置**（work 区）。
 
     单文件输出之后产物目录里没有 report.json 了，`report_path` 若还拼
     `outdir/report.json`，界面拿到的就是一个不存在的路径 —— 排查时点开是空的。
@@ -3101,7 +3191,7 @@ def case_ui_is_one_lf_file():
     与所有按行 grep 的工具出怪事（本项目一直只认 LF）。
     """
     raw = (ROOT / "gui" / "ui.html").read_bytes()
-    assert b'\r' not in raw, "ui.html 里混进了 CRLF"
+    assert b"\r" not in raw, "ui.html 里混进了 CRLF"
     # 引擎源码同样必须纯 LF：Windows 的 write_text() 默认会把 \n 翻成 \r\n，
     # 上一轮 CRLF 事故只查了 ui.html，huoban/epub.py 与 huoban/fonts.py
     # 整份被写成 CRLF 没被发现（测试肥鱼的 e2e_lf.py 抓到，2026-11-28）。
@@ -3111,7 +3201,7 @@ def case_ui_is_one_lf_file():
     src = raw.decode("utf-8")
     assert src.count("<script") == 1, "script 块不止一个"
     assert "<link " not in src, "不该有 <link>（会引外部样式）"
-    assert "<img src=\"http" not in src, "不该有远程图片"
+    assert '<img src="http' not in src, "不该有远程图片"
 
 
 # ---------- 首屏拖放：一团墨跟手（第 3 组） ----------
@@ -3210,7 +3300,7 @@ def case_ui_drag_colors_come_from_cover_palette():
     用户之后挑封面会见到同一套；墨是兜底色。深浅各一档，跟着主题走。
     """
     src = _ui_source()
-    m = re.search(r"var DRAG_COLORS = \[(.+?)\n  \];", src, re.S)
+    m = re.search(r"var DRAG_COLORS = \[(.+?)\n  \];", src, re.DOTALL)
     assert m, "找不到五色表 DRAG_COLORS（或被改成了别处）"
     block = m.group(1).lower()
 
@@ -3253,7 +3343,7 @@ def case_ui_drop_first_frame_snaps_into_place():
     assert "var first = !bloomSeated;" in body, "分不出是不是第一次显形"
     assert 'classList.remove("bloom-snap");\n      bloomSeated = true;' in body, \
         "就位之后没记下来，后续每一下 dragover 都会关过渡（跟手就变成硬跳）"
-    assert 'bloomSeated = false;' in src[src.find("function setDropState"):src.find("function setDropState") + 400], \
+    assert "bloomSeated = false;" in src[src.find("function setDropState"):src.find("function setDropState") + 400], \
         "收墨时没复位，第二次拖进来又会从兜底位置飘过来"
     for piece in ('area.classList.add("bloom-snap")',
                   'style.setProperty("--x"',
@@ -3263,7 +3353,7 @@ def case_ui_drop_first_frame_snaps_into_place():
         assert piece in body, "首次显形没做对：" + piece
     order = [body.find(p) for p in ('classList.add("bloom-snap")',
                                     'style.setProperty("--x"',
-                                    'getComputedStyle(',
+                                    "getComputedStyle(",
                                     'classList.remove("bloom-snap")')]
     assert order == sorted(order), "关过渡的顺序不对（必须在写坐标之前挂、量完之后摘）"
     # 只在首次挂：后续跟手还得留着那条缓动，否则墨团是硬贴着光标走
@@ -3314,7 +3404,7 @@ def case_ui_drag_page_text_is_not_a_book():
 
 
 def case_ui_drag_exe_and_json_get_no_verdict():
-    """exe / json 不再单独判：悬停只有迎宾态，松手后由 Python 拒。
+    """Exe / json 不再单独判：悬停只有迎宾态，松手后由 Python 拒。
 
     2026-11-17 起判词退场；这条钉住 MIME 黑名单不许加回来。
     """
@@ -3346,26 +3436,15 @@ def case_ui_font_checkbox_keeps_the_users_choice():
     每次重画④页（重进、校定、重跑）都会跑一遍，无条件写初值就等于把用户的选择
     抹掉。所以初值只在「他没动过」时写；换一本书时清回未动的状态。
     同一本书重跑（forceImport）不清。
+
+    旧写法断 `var fontsTouched = false;`、`fontsTouched = true;`、
+    `if (!fontsTouched) {` 这些源码：把守卫删了、字符串还在，它照样绿。
+    现在真浏览器跑 `--only fontstick`：勾一下 → 走真实重进路径重画 ④ 页 →
+    断言勾还在；再换一本书 → 初值重新跟偏好。
     """
-    src = _ui_source()
-    assert "var fontsTouched = false;" in src, "「用户动过没有」的标记没了"
-    listen = src[src.find('el("m-fonts").addEventListener("change"'):]
-    listen = listen[:listen.find("});")]
-    assert "fontsTouched = true;" in listen, "用户动勾没记下来"
-    meta = src[src.find("function renderMeta"):]
-    meta = meta[:meta.find('setView("meta")')]
-    i_guard = meta.find("if (!fontsTouched) {")
-    i_init = meta.find('el("m-fonts").checked = !!prefState.fonts;')
-    assert i_guard >= 0, "初值又变成无条件写了"
-    assert i_init > i_guard, "初值的写入口没被这个标记挡住"
-    start = src[src.find("function startImport(path)"):]
-    start = start[:start.find("function forceImport")]
-    assert "fontsTouched = false;" in start, "换一本书时没让初值重新按偏好刷新"
-    i_force = src.find("function forceImport(jobId)")
-    assert i_force >= 0, "forceImport 的签名改了，这条用例已失去判断力（先修用例）"
-    force = src[i_force:]
-    force = force[:force.find("\n  function ")]
-    assert "fontsTouched = false;" not in force, "同一本书重跑把用户的勾清掉了"
+    _assert_scenario_ok("fontstick", "④ 页重画后保住用户的勾（不冲回偏好）")
+    _assert_scenario_ok("fontstick", "用户点一下字体勾就生效")
+    _assert_scenario_ok("fontstick", "换一本书后初值重新跟偏好")
 
 
 def case_ui_font_untouched_sends_null_to_the_build():
@@ -3373,13 +3452,18 @@ def case_ui_font_untouched_sends_null_to_the_build():
 
     「没表态」必须是 null，**不能**送当前 checked：一送 checked，④ 页就永远
     盖住偏好页，偏好里关掉字体等于白设 —— 这正是本批要修的毛病。
+
+    旧写法断的是 `'fonts: fontsTouched ? el("m-fonts").checked : null'` 这一整行
+    源码：把三元表达式改成永远上报 checked、只要那行字还在（或换个写法），
+    它可能绿也可能假红；真正该看的是**后端收到了什么**。
+    现在真浏览器跑 `--only buildargs`：两趟真打包，断言第一趟（没碰勾）
+    `build_epub` 收到的 `meta.fonts` 是 null，第二趟（碰过）是布尔且等于界面状态。
     """
-    src = _ui_source()
-    seg = src[src.find("var meta = {"):]
-    seg = seg[:seg.find("};")]
-    assert 'fonts: fontsTouched ? el("m-fonts").checked : null' in seg, \
-        "没碰过时没有送 null，④ 页会盖住偏好页"
-    assert 'fonts: el("m-fonts").checked' not in seg, "还在无条件送 checked"
+    _assert_scenario_ok("buildargs", "没碰过字体时 build 收到的是 null")
+    _assert_scenario_ok("buildargs", "碰过字体时 build 收到的是布尔且等于界面状态")
+    # 前置：两趟都真的打完了包、桥确实记到了入参。
+    _assert_scenario_ok("buildargs", "两趟都真的打包完成")
+    _assert_scenario_ok("buildargs", "桥记到了两趟 build_epub 的入参")
 
 
 def case_ui_azw3_tick_initial_comes_from_the_backend():
@@ -3422,9 +3506,9 @@ def case_ui_azw3_locked_tick_uses_no_disabled():
 
     # 界面上不许出现说明文字：把注释与 <style> 去掉再查
     body = src[src.find("</style>"):]
-    body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
     body = re.sub(r"//[^\n]*", "", body)
-    body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.DOTALL)
     for banned in ("已在偏好", "不可取消", "偏好页里设"):
         assert banned not in body, f"界面上多出了说明文字：{banned}"
     # 那个勾那一行也不许有 title（设计：不加悬停提示）
@@ -3434,26 +3518,19 @@ def case_ui_azw3_locked_tick_uses_no_disabled():
 
 
 def case_ui_azw3_locked_swallows_the_click():
-    """锁死时点击不改状态、不发请求 —— 靠吃掉事件实现，不是靠置灰。
+    """锁死时点方块、点说明文字都不改状态 —— 在真浏览器里点，不读源码字符串。
 
-    要拦三处（少一处就能被绕过）：
-      · input 的 click / keydown —— 点小方块、敲空格；
-      · label 的 click —— 点说明文字，label 会把点击转给 input；
-      · change 兜底回写 —— 防止有别的路径改了它。
+    行为（2026-11-28 开发者定）：偏好是「只出 AZW3」时，④ 页那个勾是锁定态，
+    点小方块、再点一次、点旁边文字，勾都不能变。旧用例断言的是
+    `preventDefault` / `azw3Tick.checked` / `m-azw3-row` 这些源码片段：
+    把拦截逻辑删了、字符串还在，它照样绿；改个变量名它反而红。
+
+    证据在 `tools/e2e_ui.py` 的 tick 场景（真 headless Chrome 里点）：
+    `④ 页锁定档点不掉（偏好 azw3）` 这一项就是它。
     """
-    src = _ui_source()
-    # 定位点击拦截那一段：从 lockedNow 到 IIFE 结束
-    i = src.find("function lockedNow")
-    assert i >= 0, "找不到 lockedNow（拦截逻辑）"
-    seg = src[i - 400:i + 1400]
-    assert "preventDefault" in seg, "锁死的勾没有 preventDefault"
-    assert 'addEventListener("click"' in seg, "没拦 click"
-    assert 'addEventListener("keydown"' in seg, "没拦键盘"
-    assert 'addEventListener("change"' in seg, "没有 change 兜底回写"
-    # 回写的值必须是"当前该有的状态"，不是随便写个 true/false
-    assert "azw3Tick.checked" in seg, "回写用的不是 azw3Tick.checked"
-    # label 那一行也要拦（点说明文字同样会切换勾）
-    assert "m-azw3-row" in seg, "没拦 label（点说明文字能绕过）"
+    _assert_scenario_ok("tick", "④ 页锁定档点不掉（偏好 azw3）")
+    # 对照：可取消的档点了要能变，证明上面那条不是「点哪儿都不动」的假绿。
+    _assert_scenario_ok("tick", "④ 页未锁定档可取消（偏好 epub）")
 
 
 def case_ui_azw3_sends_the_real_tick_state():
@@ -3466,7 +3543,7 @@ def case_ui_azw3_sends_the_real_tick_state():
     src = _ui_source()
     start = src[src.find("function startBuild"):]
     start = start[:start.find("busyEnter")]
-    assert "azw3: el(\"m-azw3\").checked" in start, \
+    assert 'azw3: el("m-azw3").checked' in start, \
         "startBuild 没送真实的勾选状态"
     assert "azw3: false" not in start, "还在写死 false"
 
@@ -4101,7 +4178,7 @@ def case_cancel_during_clean_fires_at_the_next_checkpoint():
     root = _tmp_root("checkpoint")
     src = _checkpoint_book(root)
     job, raised, steps = _run_with_fake_clean(
-        api_mod, total=9000, cancel_at=7000, path=src
+        api_mod, total=9000, cancel_at=7000, path=src,
     )
 
     assert isinstance(raised, api_mod.Cancelled), (
@@ -4126,7 +4203,7 @@ def case_cancelled_clean_is_not_reported_as_failure():
     src = _checkpoint_book(root)
     api = Api()
     job, raised, _steps = _run_with_fake_clean(
-        api_mod, total=9000, cancel_at=100, path=src
+        api_mod, total=9000, cancel_at=100, path=src,
     )
     assert isinstance(raised, api_mod.Cancelled), raised
 
@@ -4328,18 +4405,21 @@ def case_ui_prefs_format_always_keeps_one_lit():
     设计稿写的是「点最后一块亮着的不动」——只有「想把唯一亮着的那块点灭」
     才拦。旧实现多拦了一条「两块都亮时点哪块都不动」，导致 `epub+azw3` 与
     `azw3` 两档在界面上根本到不了（测试肥鱼 2026-11-28 报）。
+
+    旧用例断言 `var next = !onNow;` 这类源码行：逻辑改成别的写法、行为没变，
+    它也可能红；真把「两块都亮时点不动」加回来，只要那几行还在它就绿。
+    这里改成在真浏览器里连点 6 下，看每一步两块印的亮灭与落盘的 format。
     """
-    src = _ui_source()
-    assert "至少点亮一块" in src
-    assert "if (onNow && other) { return; }" not in src, "两块都亮时被锁死了"
-    assert "var next = !onNow;" in src, "点击没按 toggle 写"
-    # 只剩一块亮着时，点它自己 → 不动（不灭、也不跳到另一块）。
-    # 开发者 2026-11-28 裁定：设计稿的「不动」为准，测试脚本那条判据是错的。
-    assert "if (!next && !other) { return; }" in src, "「点最后一块亮着的不动」的拦截没了"
-    assert 't[pair[1] === "epub" ? "azw3" : "epub"] = true;' not in src, \
-        "不该在点唯一亮着的那块时跳到另一块"
-    # 三档映射只有一处
-    assert 'return { epub: fmt !== "azw3", azw3: fmt === "azw3" || fmt === "epub+azw3" };' in src
+    checks = _ui_scenario_checks("tick")
+    steps = [label for label in checks if label.startswith("偏好页格式第")]
+    assert len(steps) >= 7, f"浏览器里的格式点击步骤不够：{steps}"
+    failed = [label for label in steps if not checks[label]]
+    assert not failed, f"浏览器实测的格式点击不对：{failed}"
+    # 关键那两步单独点名（免得以后有人把整段步骤删了还说「全过」）。
+    _assert_scenario_ok("tick", "只剩 EPUB 亮时点它自己（应不动）")
+    _assert_scenario_ok("tick", "两块都亮时点 EPUB（应灭掉它，只剩 AZW3）")
+    _assert_scenario_ok("tick", "只剩 AZW3 亮时点它自己（应不动）")
+    _assert_scenario_ok("tick", "两块都亮时点 AZW3（应灭掉它，只剩 EPUB）")
 
 
 def case_ui_prefs_fonts_row_is_just_four_words():
@@ -4354,14 +4434,21 @@ def case_ui_prefs_fonts_row_is_just_four_words():
 
 
 def case_ui_prefs_long_path_does_not_reuse_shortDir():
-    """偏好页「输出到」按甲方案自己做长路径，**不复用全站 shortDir()**。"""
-    src = _ui_source()
-    assert "function fitMiddle(node, full)" in src
-    start = src.index("function drawPrefOutdir(")
-    end = src.index("\n  function ", start)
-    body = src[start:end]
-    assert "fitMiddle(" in body
-    assert "shortDir" not in body, "偏好页复用了 ④ 页的 shortDir"
+    """偏好页「输出到」按甲方案显示长路径（头…尾），不是全站那个 shortDir。
+
+    旧用例找 `function fitMiddle(node, full)`、再断言 `drawPrefOutdir` 的函数体里
+    没有 `shortDir` —— 全是函数名/字符串：换个函数名就红，把显示改回
+    shortDir 但只要调用名还在，它反而绿。
+
+    改成真浏览器里塞一条 85 字的长路径，读**屏幕上实际显示的文字**
+    （`tools/e2e_ui.py` 的 chev 场景，真 headless Chrome）。
+    """
+    _assert_scenario_ok("chev", "长路径按甲方案省略显示")
+    checks = _ui_scenario_checks("chev")
+    label = next(
+        name for name in checks if "长路径按甲方案省略显示" in name
+    )
+    assert checks[label], f"长路径显示没通过：{label}"
 
 
 def case_ui_prefs_delete_note_waits_for_the_full_hold():
@@ -4414,13 +4501,13 @@ def case_ui_prefs_placeholder_defaults_match_the_backend():
     from gui.prefs import DEFAULTS
 
     src = _ui_source()
-    m = re.search(r"var prefState = \{(.*?)\};", src, re.S)
+    m = re.search(r"var prefState = \{(.*?)\};", src, re.DOTALL)
     assert m, "ui.html 里找不到 prefState 定义"
     body = m.group(1)
     got: dict = {}
     for key in DEFAULTS:
         mm = re.search(
-            rf"{key}\s*:\s*(true|false|\"[^\"]*\"|'[^']*')", body
+            rf"{key}\s*:\s*(true|false|\"[^\"]*\"|'[^']*')", body,
         )
         assert mm, f"prefState 里找不到 {key}"
         raw = mm.group(1)
@@ -4741,23 +4828,40 @@ def case_ui_meta_outdir_row_aligns_with_the_ticks():
 
 
 def case_ui_meta_outdir_text_is_optically_centered():
-    """④ 页「输出到」里三段字的墨迹中线要对齐（两两差 ≤0.5px）。
+    """④ 页「输出到」里三段字的墨迹中线两两 ≤0.5px —— 真浏览器 4 倍截图量。
 
     输入框内边距上下不对称时，字在框里会被推高/压低；`.outdir-row` 又给输入框加了
-    `top: 1px` 的补偿。2026-11-28 在真 Chrome 里按 4 倍截图逐字形上下缘实测：
-    「跟随偏好」比「输出到」和「选目录」高 1.1px。改法是把内边距 3/6 改 4/5：
-      · 上下和仍是 9px → 输入框总高 26px 不变，**下划线的位置一点不动**；
-      · 内容盒整体下移 1px → 字下移 1px，三段字落在同一根中线上。
-    像素值在 tools/ 的界面回归里量；这里钉住那组数与「不动 top 补偿」这两件事。
+    `top: 1px` 的补偿。这段补偿怎么来的见设计稿，用户能感知的只有一件事：
+    **三段字有没有落在同一根墨迹中线上**。
+
+    旧写法断言 `padding: 4px 0 5px`、`top: 1px` 两个样式字面量：换个等价写法
+    （`top: 1.0px`）就红，而字其实一个字都没动；反过来把上下内边距改坏、
+    只要那两个串还在，它也可能绿。现在走 `tools/e2e_ink.py` 的 4 倍截图管线
+    （`--only inkmeta`），量的是**墨迹**中线 —— DOM 盒子的 top+height/2 不等于
+    字形中心，薄盒子上会得出假绿。
     """
-    src = _ui_source()
-    i = src.find('.outdir-row input[type="text"] {')
-    assert i >= 0, "找不到 ④ 页输出目录输入框的样式"
-    seg = src[i: src.index("}", i)]
-    assert "padding: 4px 0 5px" in seg, (
-        f"输入框内边距不是 4/5，「跟随偏好」会偏离「选目录」的墨迹中线：{seg}"
-    )
-    assert "top: 1px" in seg, "输入框那 1px 的补偿被动了，下划线位置会跟着跑"
+    label = "④ 页输出到三段文字墨迹居中对齐"
+    _assert_scenario_ok("inkmeta", label)
+    # 前置：真的量到三对中线，否则「没量到」会被当成通过（空判）。
+    detail = _scenario_detail("inkmeta", label)
+    assert "三对中线差" in detail, f"没量到三对中线差：{detail!r}"
+    pairs = detail.count("=")
+    assert pairs >= 3, f"只量到 {pairs} 对中线差：{detail!r}"
+
+
+def case_ui_prefs_outdir_text_and_arrow_are_optically_centered():
+    """偏好页「输出到」：路径文字与右侧箭头的墨迹中线差 ≤1px（深浅两版都要）。
+
+    开发者 0.4.0 测试期记下的已知问题：旧量法把行高当字高、把 `‹` 当成页面上的
+    `›`，于是加了 `top:-2px` 反而把箭头推歪。用户看到的是「文字和箭头齐不齐」。
+    这里走 `--only inkchev` 的 4 倍截图量墨迹中线，浅色、深色两版都断。
+    """
+    label = "输出目录文字与箭头墨迹居中对齐"
+    _assert_scenario_ok("inkchev", label)
+    # 前置：两版都真的量到了墨迹，别让「没量到」混成通过。
+    _assert_scenario_ok("inkchev", "深浅两版都量到了墨迹")
+    detail = _scenario_detail("inkchev", label)
+    assert "浅色版" in detail and "深色版" in detail, f"两版没都量到：{detail!r}"
 
 
 def case_ui_meta_option_labels_have_no_explanations():
@@ -5258,8 +5362,8 @@ def case_cancel_import_keeps_the_previous_product():
             old_product.write_bytes(b"PD old")
             # 第二趟：让它**真的复用**同一个产物目录（同源复用的自动判断另有
             # R1-10 那条大小写 bug 挡着，这里先把它打桩绕开，只测取消回收）。
-            from gui import workdir as wd
             import gui.api as api_mod
+            from gui import workdir as wd
 
             job = Job(job_id="second")
             real_claim = wd.write_claim
@@ -5301,7 +5405,7 @@ def case_discard_only_recycles_this_tasks_product():
     product = outdir / "书.epub"
     product.write_bytes(b"PD new")
     mine = outdir / "我自己放的.txt"
-    mine.write_bytes("别动我".encode("utf-8"))
+    mine.write_bytes("别动我".encode())
 
     api = Api()
     job = Job(job_id="d1")
@@ -5606,7 +5710,6 @@ def case_gui_rechecks_target_after_precheck_race() -> None:
         original = api._cover_for_build
         def hook(_sess, _meta):
             os.link(session.source, target)
-            return None
         api._cover_for_build = hook
         job = Job("probe", stage="build")
         try:
@@ -5655,7 +5758,11 @@ def case_same_session_rejects_second_worker() -> None:
         started, second, release = threading.Event(), threading.Event(), threading.Event()
         count = 0
         lock = threading.Lock()
-        def fake_import(_job, _session):
+        def fake_import(_job, _session, *, lock=lock, started=started,
+                        second=second, release=release):
+            # B023：这几个事件/锁每轮循环都会重新创建，用默认参数把**当前这一轮**
+            # 的对象绑进闭包。下面本来就等第一个 worker 结束才进下一轮，绑不绑
+            # 行为一样；绑上是让"闭包晚绑定"这类事故没有落脚点。
             nonlocal count
             with lock:
                 count += 1
@@ -5936,6 +6043,8 @@ _CASES = [
     case_ui_meta_outdir_follows_prefs_and_clears,
     case_ui_meta_outdir_row_aligns_with_the_ticks,
     case_ui_meta_outdir_text_is_optically_centered,
+    # 0.4.0 测试期已知问题：偏好页「输出到」文字与箭头的墨迹对齐（真截图量）
+    case_ui_prefs_outdir_text_and_arrow_are_optically_centered,
     # 设计复验打回：④ 页七条里的 ①②③④（文案与「更多选项」上面那条横线）
     case_ui_meta_option_labels_have_no_explanations,
     case_ui_meta_facts_row_is_gone,

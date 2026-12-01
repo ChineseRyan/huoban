@@ -20,8 +20,8 @@ from .epubread import read_epub_with_report
 from .model import load as load_book
 from .model import save as save_book
 from .model import validate
-from .render import render_txt
 from .redact import load_name_map, redact_diagnose, redact_report, scrub_line, shape
+from .render import render_txt
 from .report import render_markdown
 from .writes import WriteConflict, atomic_write_text, conflicts, same_file
 
@@ -58,7 +58,7 @@ def _load_name_map(path: str | None) -> dict[str, str] | None:
     try:
         return load_name_map(path)
     except ValueError as exc:
-        raise SystemExit(str(exc))
+        raise SystemExit(str(exc)) from exc
 
 
 def _load_adjust(value: str | None) -> dict | None:
@@ -89,16 +89,16 @@ def _load_adjust(value: str | None) -> dict | None:
         try:
             text = p.read_text(encoding="utf-8")
         except OSError as exc:
-            raise ValueError(f"读不到 adjust 文件：{p}（{exc.strerror or exc}）")
+            raise ValueError(f"读不到 adjust 文件：{p}（{exc.strerror or exc}）") from exc
         where = str(p)
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"{where} 不是合法 JSON：第 {exc.lineno} 行 {exc.msg}")
+        raise ValueError(f"{where} 不是合法 JSON：第 {exc.lineno} 行 {exc.msg}") from exc
     if not isinstance(data, dict):
         raise ValueError(
-            f"{where} 应该是 JSON 对象（形如 {{\"protect_lines\": [12]}}），"
-            f"实际是 {type(data).__name__}"
+            f'{where} 应该是 JSON 对象（形如 {{"protect_lines": [12]}}），'
+            f"实际是 {type(data).__name__}",
         )
     return data
 
@@ -438,8 +438,8 @@ def main(argv: list[str] | None = None) -> int:
         metavar="JSON|文件",
         help=(
             "人工调整（复核界面勾选的结果）：JSON 文本，或装着 JSON 的文件路径。"
-            "形如 {\"protect_lines\": [1024], \"protect_ranges\": [[200,240]], "
-            "\"merge_breaks\": [1052]}；行号指清洗前的原文行号"
+            '形如 {"protect_lines": [1024], "protect_ranges": [[200,240]], '
+            '"merge_breaks": [1052]}；行号指清洗前的原文行号'
         ),
     )
     _add_redact_args(c)
@@ -726,13 +726,13 @@ def main(argv: list[str] | None = None) -> int:
                     kb = azw3_result.size_bytes / 1024
                     print(
                         f"AZW3 已生成：{_mask_path(azw3_result.path, args.redact)}"
-                        f"（{kb:.0f} KB，{azw3_result.seconds:.1f} 秒）"
+                        f"（{kb:.0f} KB，{azw3_result.seconds:.1f} 秒）",
                     )
                 else:
                     print(f"AZW3 没转成：{azw3_error}")
                     print(
                         "  EPUB 已经生成好了，不影响阅读；"
-                        "AZW3 这次没出来，可以再跑一次试试"
+                        "AZW3 这次没出来，可以再跑一次试试",
                     )
         # AZW3 失败时用返回码表态：用户明确要了它，没给到就不能装作成功。
         return 2 if (args.azw3 and azw3_result is None) else 0

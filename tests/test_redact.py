@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from huoban.cli import main as cli_main
 from huoban.cleanreport import render_clean_markdown
+from huoban.cli import main as cli_main
 from huoban.redact import (
     alias_for,
     alias_table,
@@ -38,7 +38,6 @@ def _sample_report() -> dict:
         "size_bytes": 4096,
         "encoding": {"chosen": "utf-8", "confidence": 0.9},
         "lines": {"total": 800, "blank": 100},
-        "dropped": {"ad": 3, "toc": 18, "extra_blank": 40},
         "merged": {"groups": 2, "absorbed_lines": 4},
         "fixed": {"inline_ad_cut_lines": 1, "zero_width_lines": 0,
                   "trailing_space_lines": 0, "punctuation_lines": 0},
@@ -371,7 +370,7 @@ def case_cli_clean_redact_leaks_nothing_on_either_stream():
         return  # 假样本不在（新检出）就跳过，不硬造
     outdir = ROOT / "backups" / "redact-selftest-20261025" / "clean_out"
     code, so, se = _run_cli(
-        ["clean", str(SAMPLE_TXT), "-o", str(outdir), "--json", "--redact"]
+        ["clean", str(SAMPLE_TXT), "-o", str(outdir), "--json", "--redact"],
     )
     assert code == 0, (code, se[-400:])
     assert SECRET[:2] not in so and SECRET[:2] not in se
@@ -419,7 +418,7 @@ def case_cli_mask_map_must_exist():
     try:
         code, _so, _se = _run_cli(
             ["diagnose", str(SAMPLE_TXT), "--json", "--redact",
-             "--mask-map", str(ROOT / "backups" / "no-such-map.json")]
+             "--mask-map", str(ROOT / "backups" / "no-such-map.json")],
         )
     except SystemExit as exc:
         assert str(exc.code) != "0"

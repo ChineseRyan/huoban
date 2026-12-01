@@ -231,7 +231,7 @@ def _selftest() -> int:
                     "critical": critical,
                     "error": f"{type(exc).__name__}: {exc}",
                     "traceback": traceback.format_exc()[-1200:],
-                }
+                },
             )
             return None
         ok = (not critical) or _step_is_ok(name, detail)
@@ -242,7 +242,7 @@ def _selftest() -> int:
                 "critical": critical,
                 "ms": round((time.perf_counter() - t0) * 1000),
                 "detail": detail,
-            }
+            },
         )
         return detail
 
@@ -334,7 +334,7 @@ def _selftest() -> int:
             payload = poll["payload"]
             built = api.build_epub(
                 jid, {"title": "自检", "author": "", "language": "zh-CN",
-                      "fonts": fonts_available}
+                      "fonts": fonts_available},
             )
             for _ in range(1200):
                 poll2 = api.job_poll(built["job_id"])
@@ -472,7 +472,7 @@ def main() -> int:
         if code == 0:
             return 0
         text = "".join(
-            traceback.format_exception(type(exc), exc, exc.__traceback__)
+            traceback.format_exception(type(exc), exc, exc.__traceback__),
         )
         _append_error_log(text)
         if sys.stderr is not None:

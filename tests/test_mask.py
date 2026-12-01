@@ -29,6 +29,20 @@ LINE_HEAD = "第十二章 夜过石桥"
 LINE_NUM = "12、夜过石桥"
 LINE_PLAIN = "他站了很久，没有说话。"
 LINE_TOC = "目录"
+# 专供「汉字必须被换掉」那条用的句子：含「中」，正是普查里被改坏过的那个字。
+LINE_CN = "他站在山路中间，钟声响了三下，风从松林里穿过。"
+
+# 「哪些字是汉字」的判据由测试自己写一份 —— **不许 import 被测实现的
+# `mask._is_cjk`**。拿被测函数当标准答案就是「自己考自己」：它改错了，
+# 用例会跟着一起错（probe：把「中」判成非汉字，旧用例照样绿）。
+# 口径与产品一致：CJK 扩展 A + 基本区 + 兼容汉字。
+_CJK_RANGES = ((0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF))
+
+
+def _is_cjk_here(ch: str) -> bool:
+    """测试自己的汉字判据（独立于 tools/mask.py 的实现）。"""
+    code = ord(ch)
+    return any(low <= code <= high for low, high in _CJK_RANGES)
 
 
 def _doc() -> str:
@@ -53,13 +67,26 @@ def case_only_cjk_changes() -> None:
     这是整份影子语料的安全底线：一旦动了 ASCII，替换就可能自己拼出
     "www."、".com"、"1234.com" 这种假域名 —— 孪生本凭空多出广告行，
     同构性作废，而且比原书"更脏"，调试结论全错。
+
+    判据用测试自己的 `_is_cjk_here`（见文件顶部注释）：不用被测实现的
+    `mask._is_cjk` 当标准答案，否则它把某个字判错，用例会跟着一起错。
+    两个方向都断：非汉字逐字不动；正文里的汉字必须真的换掉（LINE_CN 那条
+    专门钉「中」这类常用字）。
     """
-    for line in (BODY, LINE_AD, LINE_HEAD, LINE_NUM, LINE_PLAIN):
+    for line in (BODY, LINE_AD, LINE_HEAD, LINE_NUM, LINE_PLAIN, LINE_CN):
         got = mask.mask_line(line)
-        kept = [c for c in line if not mask._is_cjk(c)]
-        got_ascii = [c for c in got if not mask._is_cjk(c)]
-        assert kept == got_ascii, (line, got)
-        assert len(got) == len(line)
+        assert len(got) == len(line), (line, got)
+        for pos, (before, after) in enumerate(zip(line, got, strict=False)):
+            if not _is_cjk_here(before):
+                assert after == before, (
+                    f"非汉字被动了：{before!r}→{after!r} @{pos}（{line!r}）"
+                )
+
+    # 反向：正文里的汉字必须被换掉（掩码这件事本身）。只挑没有结构标记的句子。
+    plain = mask.mask_line(LINE_CN)
+    for before, after in zip(LINE_CN, plain, strict=False):
+        if _is_cjk_here(before):
+            assert after != before, f"正文里的汉字没被换掉：{before!r}（{LINE_CN!r}→{plain!r}）"
 
 
 def case_body_text_is_gone() -> None:

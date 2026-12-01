@@ -93,7 +93,7 @@ def case_strip_zero_width_bom_positions():
 
 
 def case_strip_zero_width_keeps_emoji_zwj():
-    """emoji 组合靠 ZWJ 连接，删了 emoji 会散架 —— 必须保留。"""
+    """Emoji 组合靠 ZWJ 连接，删了 emoji 会散架 —— 必须保留。"""
     family = "👨\u200d👩\u200d👧"
     assert strip_zero_width(family) == family
     # 但同一行里的普通 ZWSP 照删
@@ -307,7 +307,7 @@ def case_normalize_line_keeps_english():
     got = normalize_line(raw)
     assert got.indented is True
     assert "v1.2.3" in got.text and "2024.10" in got.text, got.text
-    assert "Hello World" == normalize_line("Hello World").text
+    assert normalize_line("Hello World").text == "Hello World"
 
 
 # ---------------------------------------------------------------------------

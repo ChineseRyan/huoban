@@ -54,7 +54,7 @@ def _verdict(label: str, untouched: bool, refused: bool,
 
 
 def case_diagnose_same_path(tmp: Path) -> tuple[str, bool, str]:
-    """diagnose -o 指向输入本身（R1-01）。"""
+    """Diagnose -o 指向输入本身（R1-01）。"""
     book = _make_book(tmp / "d1" / "book.txt", "论读书")
     before = _sha(book)
     r = _run(["diagnose", str(book), "-o", str(book)])
@@ -128,8 +128,8 @@ def case_cancel_during_azw3_keeps_source(tmp: Path) -> tuple[str, bool, str]:
     import threading
     import time
 
-    import huoban.azw3 as azw3
     from gui.api import Api
+    from huoban import azw3
 
     d = tmp / "d5"
     book = _make_book(d / "book.txt", "取消")

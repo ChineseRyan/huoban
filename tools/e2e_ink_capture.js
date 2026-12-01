@@ -1,20 +1,32 @@
 // 4 倍截图取墨迹中线：给 e2e_ink.py 用的浏览器侧。
 //
-// 它只做三件事：把页面驱动到 ④ 页、量指定元素的 rect、按 rect 用
+// 它只做三件事：把页面驱动到目标屏、量指定元素的 rect、按 rect 用
 // `Page.captureScreenshot{scale:4}` 各截一张图存盘。像素分析在 Python 侧做
 // （Pillow 已在项目依赖里）。
 //
 // 用法（由 tools/e2e_ink.py 调起，不单独用）：
-//   node tools/e2e_ink_capture.js <页面URL> <输出目录> <样本TXT路径>
+//   node tools/e2e_ink_capture.js <页面URL> <输出目录> <样本TXT路径> [--target=meta|prefs] [--mutate]
+//
+//   --target=meta   ④ 页「输出到」那一行：输出到 / 跟随偏好 / 选目录（默认）
+//   --target=prefs  偏好页「输出到」那一行：路径文字 + 右侧小箭头（深浅各一组）
+//   --mutate        反证用：在内存里把那一行的排版弄坏（只注入 <style>，不写盘）
 const { spawn } = require('child_process');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
 
-const CHROME = process.env.CHROME || 'D:\\software\\CentBrowser\\Application\\chrome.exe';
-const [URL_, OUTDIR, SAMPLE] = process.argv.slice(2);
+const CHROME = process.env.CHROME || '';
+const args = process.argv.slice(2);
+const positional = args.filter((a) => !a.startsWith('--'));
+const [URL_, OUTDIR, SAMPLE] = positional;
+const TARGET = (args.find((a) => a.startsWith('--target=')) || '--target=meta').split('=')[1];
+const MUTATE = args.includes('--mutate');
 if (!URL_ || !OUTDIR || !SAMPLE) {
-  console.error('用法: node e2e_ink_capture.js <URL> <输出目录> <样本路径>');
+  console.error('用法: node e2e_ink_capture.js <URL> <输出目录> <样本路径> [--target=meta|prefs] [--mutate]');
+  process.exit(2);
+}
+if (!CHROME || !fs.existsSync(CHROME)) {
+  console.error('找不到浏览器：请设 CHROME');
   process.exit(2);
 }
 fs.mkdirSync(OUTDIR, { recursive: true });
@@ -23,8 +35,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PORT = 9500 + Math.floor(Math.random() * 300);
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ink-'));
 
-const SCENARIO = `(async function(){
-  var SAMPLE = ${JSON.stringify(SAMPLE)};
+// 85 字级长路径：让偏好页那一行走「省略显示」，同时保持 `.pf-pth` 字号档。
+const LONG_PATH = 'D:\\\\我的文档\\\\书稿备份\\\\2026年长篇合集\\\\网文精校\\\\第一批' +
+  '\\\\已通过三审的稿子\\\\最终定稿版\\\\上传用\\\\按书名分好\\\\活板成品输出目录';
+
+const HELPERS = `
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
   function view(){ return document.body.getAttribute('data-view'); }
   function $(id){ return document.getElementById(id); }
@@ -38,6 +53,11 @@ const SCENARIO = `(async function(){
     }
     throw new Error('超时：' + label + '（当前 ' + view() + '）');
   }
+`;
+
+const SCENARIO_META = `(async function(){
+  var SAMPLE = ${JSON.stringify(SAMPLE)};
+  ${HELPERS}
   window.__onDropPath(SAMPLE);
   await until(function(){ return view() === 'result'; }, 180000, '结果页');
   await sleep(400);
@@ -61,7 +81,22 @@ const SCENARIO = `(async function(){
   return 'ok';
 })()`;
 
-const MEASURE = `(function(){
+const SCENARIO_PREFS = `(async function(){
+  var LONG = ${JSON.stringify(LONG_PATH)};
+  ${HELPERS}
+  // 先给偏好配一条长路径：这样这一行显示的是「头…尾」的路径字（12.5px 档），
+  // 而不是「与书稿放在一起」（15px 档）—— 两档字号不同，墨迹中线要分开看。
+  await fetch('/api', {method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({method:'prefs_save', args:[{outdir: LONG, format: 'epub'}]})});
+  document.documentElement.setAttribute('data-dark', '0');
+  $('btn-prefs').click();
+  await until(function(){ return view() === 'prefs'; }, 15000, '偏好页');
+  // openPrefs 会异步 prefs_load 再 drawPrefs（长路径省略在那一刻算），等它落定。
+  await sleep(1400);
+  return 'ok';
+})()`;
+
+const MEASURE_META = `(function(){
   function rect(sel){
     var el = document.querySelector(sel);
     if (!el) { return null; }
@@ -80,6 +115,36 @@ const MEASURE = `(function(){
     btnText: document.querySelector('#view-meta #btn-outdir').textContent
   };
 })()`;
+
+const MEASURE_PREFS = `(function(){
+  function rect(sel){
+    var el = document.querySelector(sel);
+    if (!el) { return null; }
+    var r = el.getBoundingClientRect();
+    var st = getComputedStyle(el);
+    return { top: r.top, left: r.left, width: r.width, height: r.height,
+             bottom: r.bottom, right: r.right,
+             fontSize: st.fontSize, lineHeight: st.lineHeight, paddingTop: st.paddingTop };
+  }
+  var v = document.querySelector('#pf-outdir-v');
+  var chev = document.querySelector('#pf-outdir .chev');
+  return {
+    vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio,
+    text: rect('#pf-outdir-v'),
+    chev: rect('#pf-outdir .chev'),
+    textContent: v ? v.textContent : null,
+    chevContent: chev ? chev.textContent : null,
+    dark: document.documentElement.getAttribute('data-dark'),
+    row: rect('#pf-outdir')
+  };
+})()`;
+
+const MUTATE_META = "(function(){var s=document.createElement('style');s.id='e2e-mutate';"
+  + "s.textContent='#view-meta #m-outdir{padding-top:7px !important;padding-bottom:2px !important;}';"
+  + "document.head.appendChild(s);return 'ok';})()";
+const MUTATE_PREFS = "(function(){var s=document.createElement('style');s.id='e2e-mutate';"
+  + "s.textContent='#pf-outdir-v{padding-top:4px !important;}';"
+  + "document.head.appendChild(s);return 'ok';})()";
 
 (async () => {
   const child = spawn(CHROME, [
@@ -139,7 +204,6 @@ const MEASURE = `(function(){
       width: 1040, height: 760, deviceScaleFactor: 1, mobile: false,
     });
     await send('Page.navigate', { url: URL_ });
-    // 等页面真的导航过去（about:blank 的 readyState 也是 complete，不能只看它）。
     for (let i = 0; i < 200; i++) {
       const href = await js('location.href');
       if (href && decodeURI(href) === decodeURI(URL_)) break;
@@ -152,62 +216,109 @@ const MEASURE = `(function(){
     }
     await sleep(500);
 
-    const scen = await js(SCENARIO);
+    const scen = await js(TARGET === 'prefs' ? SCENARIO_PREFS : SCENARIO_META);
     if (scen !== 'ok') throw new Error('场景没跑完：' + scen);
 
-    const meta = await js(MEASURE);
-    // 诊断用：整屏一张，确认页面到底长什么样
-    {
-      const full = await send('Page.captureScreenshot', { format: 'png' });
-      if (full && full.result && full.result.data) {
-        fs.writeFileSync(path.join(OUTDIR, 'full.png'), Buffer.from(full.result.data, 'base64'));
-      }
+    if (MUTATE) {
+      await js(TARGET === 'prefs' ? MUTATE_PREFS : MUTATE_META);
+      await sleep(500);
     }
-    const shots = {
-      label: { rect: meta.label, pad: 2, cropBottom: 0 },
-      input: { rect: meta.input, pad: 2, cropBottom: 0 },
-      input_text: { rect: meta.input, pad: 2, cropBottom: 4 },
-      btn: { rect: meta.btn, pad: 2, cropBottom: 0 },
-    };
-    async function shootAll(prefix) {
-      const out = {};
-      for (const [name, spec] of Object.entries(shots)) {
-        const r = spec.rect;
-        if (!r) { out[name] = null; continue; }
-        const x = Math.max(0, r.left - spec.pad);
-        const y = Math.max(0, r.top - spec.pad);
-        const w = Math.min(meta.vw - x, r.width + spec.pad * 2);
-        const h = Math.min(meta.vh - y, r.height + spec.pad * 2);
-        const clip = { x, y, width: w, height: h - spec.cropBottom, scale: 4 };
-        const shot = await send('Page.captureScreenshot', {
-          format: 'png', clip, captureBeyondViewport: false,
-        });
-        if (!shot || !shot.result || !shot.result.data) {
-          throw new Error('截图失败：' + prefix + name);
+
+    if (TARGET === 'prefs') {
+      // 深浅两版各量一次、各截一组。CSS 只认 html[data-dark]，直接改属性即可。
+      const out = { target: TARGET, mutate: MUTATE, themes: {}, meta: null };
+      for (const theme of ['light', 'dark']) {
+        await js("document.documentElement.setAttribute('data-dark','"
+          + (theme === 'dark' ? '1' : '0') + "')");
+        await sleep(320);
+        const m = await js(MEASURE_PREFS);
+        out.meta = { vw: m.vw, vh: m.vh, dpr: m.dpr };
+        const shots = { text: { rect: m.text, pad: 3 }, chev: { rect: m.chev, pad: 4 } };
+        const items = {};
+        for (const [name, spec] of Object.entries(shots)) {
+          const r = spec.rect;
+          if (!r) { items[name] = null; continue; }
+          const x = Math.max(0, r.left - spec.pad);
+          const y = Math.max(0, r.top - spec.pad);
+          const w = Math.min(m.vw - x, r.width + spec.pad * 2);
+          const h = Math.min(m.vh - y, r.height + spec.pad * 2);
+          const clip = { x, y, width: w, height: h, scale: 4 };
+          const shot = await send('Page.captureScreenshot', {
+            format: 'png', clip, captureBeyondViewport: false,
+          });
+          if (!shot || !shot.result || !shot.result.data) {
+            throw new Error('截图失败：' + theme + '-' + name);
+          }
+          const file = path.join(OUTDIR, theme + '_' + name + '.png');
+          fs.writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
+          items[name] = { file, clip, rect: r };
         }
-        const file = path.join(OUTDIR, prefix + name + '.png');
-        fs.writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
-        out[name] = { file, clip, rect: r, pad: spec.pad, cropBottom: spec.cropBottom };
+        out.themes[theme] = {
+          items,
+          textContent: m.textContent,
+          chevContent: m.chevContent,
+          textFont: m.text ? { fontSize: m.text.fontSize, lineHeight: m.text.lineHeight } : null,
+          chevFont: m.chev ? { fontSize: m.chev.fontSize, lineHeight: m.chev.lineHeight } : null,
+          row: m.row,
+        };
       }
-      return out;
+      fs.writeFileSync(path.join(OUTDIR, 'rects.json'), JSON.stringify(out, null, 2), 'utf8');
+      console.log(JSON.stringify({ ok: true, out: OUTDIR, target: TARGET, mutate: MUTATE }, null, 2));
+    } else {
+      const meta = await js(MEASURE_META);
+      // 诊断用：整屏一张，确认页面到底长什么样
+      {
+        const full = await send('Page.captureScreenshot', { format: 'png' });
+        if (full && full.result && full.result.data) {
+          fs.writeFileSync(path.join(OUTDIR, 'full.png'), Buffer.from(full.result.data, 'base64'));
+        }
+      }
+      const shots = {
+        label: { rect: meta.label, pad: 2, cropBottom: 0 },
+        input: { rect: meta.input, pad: 2, cropBottom: 0 },
+        input_text: { rect: meta.input, pad: 2, cropBottom: 4 },
+        btn: { rect: meta.btn, pad: 2, cropBottom: 0 },
+      };
+      async function shootAll(prefix) {
+        const out = {};
+        for (const [name, spec] of Object.entries(shots)) {
+          const r = spec.rect;
+          if (!r) { out[name] = null; continue; }
+          const x = Math.max(0, r.left - spec.pad);
+          const y = Math.max(0, r.top - spec.pad);
+          const w = Math.min(meta.vw - x, r.width + spec.pad * 2);
+          const h = Math.min(meta.vh - y, r.height + spec.pad * 2);
+          const clip = { x, y, width: w, height: h - spec.cropBottom, scale: 4 };
+          const shot = await send('Page.captureScreenshot', {
+            format: 'png', clip, captureBeyondViewport: false,
+          });
+          if (!shot || !shot.result || !shot.result.data) {
+            throw new Error('截图失败：' + prefix + name);
+          }
+          const file = path.join(OUTDIR, prefix + name + '.png');
+          fs.writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
+          out[name] = { file, clip, rect: r, pad: spec.pad, cropBottom: spec.cropBottom };
+        }
+        return out;
+      }
+
+      // 第一组：当前实现（padding: 4px 0 5px）
+      const items = await shootAll('');
+
+      // 第二组：把 padding 临时改回改前的 `3px 0 6px`（只改内存内联样式，不落盘），
+      // 这样两组是同一页面、同一视口、同一时刻的 A/B，比跨版本对照硬。
+      await js("(function(){var el=document.querySelector('#view-meta #m-outdir');"
+        + "el.style.padding='3px 0 6px';return 'ok';})()");
+      await sleep(400);
+      const itemsOld = await shootAll('old_');
+      await js("(function(){var el=document.querySelector('#view-meta #m-outdir');"
+        + "el.style.padding='';return 'ok';})()");
+
+      fs.writeFileSync(path.join(OUTDIR, 'rects.json'), JSON.stringify({
+        url: URL_, target: 'meta', mutate: MUTATE, meta, items, itemsOld,
+      }, null, 2), 'utf8');
+      console.log(JSON.stringify({ ok: true, out: OUTDIR, target: 'meta', mutate: MUTATE }, null, 2));
     }
-
-    // 第一组：当前实现（padding: 4px 0 5px）
-    const items = await shootAll('');
-
-    // 第二组：把 padding 临时改回改前的 `3px 0 6px`（只改内存内联样式，不落盘），
-    // 这样两组是同一页面、同一视口、同一时刻的 A/B，比跨版本对照硬。
-    await js("(function(){var el=document.querySelector('#view-meta #m-outdir');"
-      + "el.style.padding='3px 0 6px';return 'ok';})()");
-    await sleep(400);
-    const itemsOld = await shootAll('old_');
-    await js("(function(){var el=document.querySelector('#view-meta #m-outdir');"
-      + "el.style.padding='';return 'ok';})()");
-
-    fs.writeFileSync(path.join(OUTDIR, 'rects.json'), JSON.stringify({
-      url: URL_, meta, items, itemsOld,
-    }, null, 2), 'utf8');
-    console.log(JSON.stringify({ ok: true, out: OUTDIR, meta }, null, 2));
   } finally {
     try { if (ws) ws.close(); } catch (e) { /* 忽略 */ }
     try { child.kill(); } catch (e) { /* 忽略 */ }

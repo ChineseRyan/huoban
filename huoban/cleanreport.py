@@ -129,12 +129,12 @@ def render_clean_markdown(report: dict) -> str:
         parts.append(
             "> **本报告已脱敏。** 样例正文、书名、路径、警告里的引文都换成了"
             "「长N 中N 西N 空N 符N #指纹」的形状描述。行号、命中词、所有计数"
-            "未动。要核对原文，拿行号回本地文件用眼睛看 —— 人看原文，AI 不看。\n"
+            "未动。要核对原文，拿行号回本地文件用眼睛看 —— 人看原文，AI 不看。\n",
         )
     # 输入只读，一个字节都不写回。这句要显眼，放在最前面。
     parts.append(
         "> **原始文件未改动。** 输入文件全程只读，所有结果写进独立的输出目录，"
-        "本报告只是供人逐项核对的账单。\n"
+        "本报告只是供人逐项核对的账单。\n",
     )
 
     parts.append("## 概览\n")
@@ -156,7 +156,7 @@ def render_clean_markdown(report: dict) -> str:
                 ["平均每章字数", f"{_num1(stats.get('avg_chars_per_chapter', 0))} 字"],
                 ["最长章节标题", stats.get("longest_title") or "（无）"],
             ],
-        )
+        ),
     )
 
     parts.append("\n## 行数\n")
@@ -169,14 +169,14 @@ def render_clean_markdown(report: dict) -> str:
                 ["输入空行", ln.get("blank_in", 0)],
                 ["输出空行（章节内保留）", ln.get("blank_out", 0)],
             ],
-        )
+        ),
     )
     # "输出空行"只数章节树里留下来的空行段；book.txt 里每个章节标题前后还会
     # 补空行（排版用，由 render 层决定），所以打开输出文件数空行会更多。
     # 这两个数不是一回事，写清楚，别让人拿文件行数来对账。
     parts.append(
         "\n> 输出空行只统计章节树里保留的空行段；"
-        "book.txt 里每个章节标题前后还会补空行（排版用），文件里的空行会更多。\n"
+        "book.txt 里每个章节标题前后还会补空行（排版用），文件里的空行会更多。\n",
     )
 
     # "被压掉的空行"= 输入空行 - 输出空行。它包含三类：连续空行里多余的那几条，
@@ -202,7 +202,7 @@ def render_clean_markdown(report: dict) -> str:
                 ["压掉的空行（排版用，不计入合计）", dropped.get("extra_blank", 0)],
                 ["合计", dropped_total],
             ],
-        )
+        ),
     )
 
     parts.append("\n## 碎行合并\n")
@@ -213,7 +213,7 @@ def render_clean_markdown(report: dict) -> str:
                 ["合并组数", merged.get("groups", 0)],
                 ["被吸收的碎行", merged.get("absorbed_lines", 0)],
             ],
-        )
+        ),
     )
 
     parts.append("\n## 修复\n")
@@ -271,7 +271,7 @@ def render_clean_markdown(report: dict) -> str:
             "指定断开的合并没有并。**行号指清洗前的原文行号**，"
             "拿它回原文件核对，不要拿输出文件的行号对。\n"
             "> 保护的口径只管**文字不删**，不管排版不变：这一行的缩进、"
-            "是否被标成韵文，仍按正常规则走。\n"
+            "是否被标成韵文，仍按正常规则走。\n",
         )
 
     parts.append("\n## 章节与前后附文\n")
@@ -315,13 +315,13 @@ def render_clean_markdown(report: dict) -> str:
                     ]
                     for x in ads
                 ],
-            )
+            ),
         )
     if ad_kept:
         prot_ad = int(protected.get("ad") or 0)
         parts.append("\n### 整行广告（人工保护未删）\n")
         parts.append(
-            _caption("人工保护未删的整行广告", prot_ad, min(len(ad_kept), _SAMPLE_LIMIT))
+            _caption("人工保护未删的整行广告", prot_ad, min(len(ad_kept), _SAMPLE_LIMIT)),
         )
         parts.append("")
         parts.append(
@@ -336,7 +336,7 @@ def render_clean_markdown(report: dict) -> str:
                     ]
                     for x in ad_kept[:_SAMPLE_LIMIT]
                 ],
-            )
+            ),
         )
 
     toc_gone, toc_kept = _split_samples("toc")
@@ -350,14 +350,14 @@ def render_clean_markdown(report: dict) -> str:
         prot_toc = int(protected.get("toc") or 0)
         parts.append("\n### 目录行（人工保护未删）\n")
         parts.append(
-            _caption("人工保护未删的目录行", prot_toc, min(len(toc_kept), _SAMPLE_LIMIT))
+            _caption("人工保护未删的目录行", prot_toc, min(len(toc_kept), _SAMPLE_LIMIT)),
         )
         parts.append("")
         parts.append(
             _table(
                 ["行号", "内容"],
                 [[x.get("line", ""), x.get("text", "")] for x in toc_kept[:_SAMPLE_LIMIT]],
-            )
+            ),
         )
 
     parts.append("\n### 行内广告（已切掉尾巴）\n")
@@ -379,14 +379,14 @@ def render_clean_markdown(report: dict) -> str:
                     ]
                     for x in inls
                 ],
-            )
+            ),
         )
     if inline_kept:
         parts.append("\n### 行内广告（人工保护未切）\n")
         parts.append(
             _caption(
-                "人工保护未切的行内广告", protected_inline, min(len(inline_kept), _SAMPLE_LIMIT)
-            )
+                "人工保护未切的行内广告", protected_inline, min(len(inline_kept), _SAMPLE_LIMIT),
+            ),
         )
         parts.append("")
         parts.append(
@@ -400,7 +400,7 @@ def render_clean_markdown(report: dict) -> str:
                     ]
                     for x in inline_kept[:_SAMPLE_LIMIT]
                 ],
-            )
+            ),
         )
 
     parts.append("\n### 碎行合并\n")
@@ -415,7 +415,7 @@ def render_clean_markdown(report: dict) -> str:
                     ["、".join(str(n) for n in (x.get("lines") or [])), x.get("result", "")]
                     for x in mges
                 ],
-            )
+            ),
         )
 
     parts.append("\n## 警告\n")
@@ -436,8 +436,8 @@ def render_clean_markdown(report: dict) -> str:
                 "3. 章节树确认无误后，再渲染成干净 TXT 或 EPUB。",
                 "4. 回滚：不需要回滚——**原始文件未被修改**，所有产物都在独立输出目录里；"
                 "不满意就重跑，不要去改输入文件。",
-            ]
-        )
+            ],
+        ),
     )
 
     return "\n".join(parts) + "\n"

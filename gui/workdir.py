@@ -29,11 +29,11 @@ import json
 import os
 from pathlib import Path
 
-from huoban.writes import WriteConflict, atomic_write_text, ensure_safe_directory
+from huoban.writes import atomic_write_text, ensure_safe_directory
 
 
 def work_root() -> Path:
-    """work 区的根：`%LOCALAPPDATA%\\huoban\\work`。
+    """Work 区的根：`%LOCALAPPDATA%\\huoban\\work`。
 
     环境变量 `HUOBAN_WORK_ROOT` 可以整根换掉 —— 给测试隔离用（测试绝不能往用户
     真实的偏好/中间态目录里写东西），也顺带给了将来"便携模式"一个口子。
@@ -157,7 +157,7 @@ def owner_of(outdir: Path | str) -> str:
 
 
 def claimed_outdirs() -> set[str]:
-    """work 区里所有"已被某本书认领"的产物目录（规范化字符串）。"""
+    """Work 区里所有"已被某本书认领"的产物目录（规范化字符串）。"""
     out: set[str] = set()
     root = work_root()
     try:

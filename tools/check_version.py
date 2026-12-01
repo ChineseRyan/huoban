@@ -64,7 +64,7 @@ def main() -> int:
     problems: list[str] = []
     if version != log_version:
         problems.append(
-            f"CHANGELOG 最新条目是 {log_version}，huoban/__init__.py 是 {version}"
+            f"CHANGELOG 最新条目是 {log_version}，huoban/__init__.py 是 {version}",
         )
     ref = os.environ.get("GITHUB_REF_NAME", "")
     ref_type = os.environ.get("GITHUB_REF_TYPE", "")

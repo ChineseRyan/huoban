@@ -90,14 +90,13 @@ from __future__ import annotations
 
 import html.parser
 import io
-import os
 import posixpath
 import re
 import struct
 import time
 import zipfile
 import zlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote
@@ -423,7 +422,6 @@ def _record0(
     thumb_offset: int | None = None,
     extra_flags: int = 0,
     start_reading: int | None = None,
-    stamp: int,
     file_version: int = FILE_VERSION_KF8,
 ) -> bytes:
     """记录 0：PalmDoc 头 + MOBI 头 + EXTH + 书名 + 零填充。
@@ -483,7 +481,7 @@ def _record0(
             [(EXTH_KF8_UNIDENTIFIED_COUNT, struct.pack(">I", 0))]
             if is_kf8
             else []
-        )
+        ),
     )
     full_name_offset = PALMDOC_HEADER_LEN + header_len + len(exth)
     full_name_length = len(title_bytes)
@@ -710,7 +708,7 @@ GUIDE_TAGS = (
 
 
 def _trailing_data(
-    from_off: int, to_off: int, chapters: list[tuple[int, int]], multibyte: int = 0
+    from_off: int, to_off: int, chapters: list[tuple[int, int]], multibyte: int = 0,
 ) -> bytes:
     """一条文本记录的 multibyte 字节 + 章节 strand + 长度 VWI。
 
@@ -823,14 +821,14 @@ def _assemble_records(
         out.append(
             data
             + overlap
-            + _trailing_data(start, end, chapters, len(overlap))
+            + _trailing_data(start, end, chapters, len(overlap)),
         )
         cursor = end
     return out
 
 
 def _add_trailing(
-    records: list[bytes], chapters: list[tuple[int, int]]
+    records: list[bytes], chapters: list[tuple[int, int]],
 ) -> list[bytes]:
     """给每条文本记录追加 TBS；`chapters` 是 [(pos, len)]（与 NCX 同源）。"""
     out: list[bytes] = []
@@ -918,7 +916,7 @@ def _index_header_record(
         raise Kf8Error(f"头记录的 ident 太长：{last_ident[:20]!r}")
     marker_at = len(body)
     body += bytes((len(label),)) + label + struct.pack(
-        ">H", min(entry_count, 0xFFFF)
+        ">H", min(entry_count, 0xFFFF),
     )
     while len(body) % 4:
         body += b"\0"
@@ -1128,7 +1126,8 @@ class _Font:
 @dataclass
 class _CssFile:
     """一份样式表：除了文本还要记住它在包里的路径 —— `@font-face` 的
-    `url("../Fonts/serif.otf")` 是相对这份 CSS 的，路径丢了就对不上字体。"""
+    `url("../Fonts/serif.otf")` 是相对这份 CSS 的，路径丢了就对不上字体。
+    """
 
     path: str
     text: str
@@ -1234,7 +1233,7 @@ def _make_thumb(cover: bytes) -> bytes:
 
 
 _IMG_SRC_RE = re.compile(
-    r'(<img\b[^>]*?\bsrc\s*=\s*)(["\'])([^"\']*)\2', re.IGNORECASE | re.DOTALL
+    r'(<img\b[^>]*?\bsrc\s*=\s*)(["\'])([^"\']*)\2', re.IGNORECASE | re.DOTALL,
 )
 
 
@@ -1257,7 +1256,7 @@ def _is_image_only_page(body: str, image_path: str, base: str) -> bool:
 
 
 def _rewrite_image_srcs(
-    html: str, base: str, image_map: dict[str, tuple[int, str]]
+    html: str, base: str, image_map: dict[str, tuple[int, str]],
 ) -> str:
     """把正文 `<img src="...">` 换成 `kindle:embed:<资源编号>?mime=<mime>`。
 
@@ -1298,7 +1297,7 @@ def _read_epub(path: Path) -> _EpubData:
         raise Kf8Error(str(exc)) from exc
     except (zipfile.BadZipFile, zlib.error) as exc:
         raise Kf8Error(
-            f"这个 EPUB 的压缩数据坏了（{exc.__class__.__name__}）：{path.name}"
+            f"这个 EPUB 的压缩数据坏了（{exc.__class__.__name__}）：{path.name}",
         ) from exc
 
 
@@ -1411,14 +1410,14 @@ def _read_epub_raw(path: Path) -> _EpubData:
         # 记住每份 CSS 的 ZIP 路径：`@font-face` 的 url() 是相对它的，
         # 拆开存放会找不到字体。
         css_files: list[_CssFile] = []
-        for item_id, href in manifest.items():
+        for _item_id, href in manifest.items():
             if not href.lower().endswith(".css"):
                 continue
             inner = _zip_path(base_dir, href)
             if inner in names:
                 try:
                     css_files.append(
-                        _CssFile(path=inner, text=budget.read(inner).decode("utf-8", "replace"))
+                        _CssFile(path=inner, text=budget.read(inner).decode("utf-8", "replace")),
                     )
                 except OSError:
                     continue
@@ -1466,7 +1465,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
                     path=inner,
                     media_type=_font_media_type(payload),
                     data=payload,
-                )
+                ),
             )
 
         # ---- 图片（可选）：**所有**图片都进资源区，不只封面 ----
@@ -1513,7 +1512,7 @@ def _read_epub_raw(path: Path) -> _EpubData:
             images.insert(0, cover_image)
 
         # ---- 目录：从 toc.ncx 取（nav.xhtml 是 EPUB3 的，老阅读器不认） ----
-        toc = _read_toc(budget, names, opf_path, manifest, base_dir, doc_offsets)
+        toc = _read_toc(budget, names, manifest, base_dir, doc_offsets)
         return _EpubData(
             title=title or path.stem,
             author=author,
@@ -1532,7 +1531,6 @@ def _read_epub_raw(path: Path) -> _EpubData:
 def _read_toc(
     budget,
     names: set[str],
-    opf_path: str,
     manifest: dict[str, str],
     base_dir: str,
     doc_offsets: dict[str, int],
@@ -1594,8 +1592,7 @@ def _char_to_byte_offsets(html: str, char_offsets: list[int]) -> list[int]:
     last_char = 0
     last_byte = 0
     for char_pos in char_offsets:
-        if char_pos < last_char:
-            char_pos = last_char
+        char_pos = max(char_pos, last_char)
         last_byte += len(html[last_char:char_pos].encode("utf-8"))
         last_char = char_pos
         out.append(last_byte)
@@ -1668,12 +1665,12 @@ def _embed_code(index: int) -> str:
 
 # 只匹配 url(...)，`local(...)` 与别的声明一律不碰。
 _CSS_URL_RE = re.compile(
-    r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"()\s]+))\s*\)"""
+    r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"()\s]+))\s*\)""",
 )
 
 
 def _rewrite_font_urls(
-    css: str, css_path: str, fonts: list[_Font], image_count: int = 0
+    css: str, css_path: str, fonts: list[_Font], image_count: int = 0,
 ) -> str:
     """把 `@font-face` 里指向包内字体的 url() 换成 `kindle:embed:XXXX?mime=…`。
 
@@ -1758,7 +1755,7 @@ _CSS_FONT_FACE_RE = re.compile(r"@font-face\s*\{[^{}]*\}", re.IGNORECASE | re.DO
 # MOBI7 用：`url(x) format("…")` 整项算一个引用，要连 format 一起删掉。
 _CSS_URL_ITEM_RE = re.compile(
     r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"()\s]+))\s*\)"""
-    r"""(?:\s*format\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\))?"""
+    r"""(?:\s*format\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\))?""",
 )
 
 
@@ -1819,6 +1816,7 @@ def _safe_css(text: str) -> str:
 
 class _SafeHtmlParser(html.parser.HTMLParser):
     """白名单序列化正文：保留文字与安全标签，丢事件属性、脚本与主动容器。"""
+
     _ALLOWED = {
         "p", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "br", "hr",
         "img", "image", "figure", "figcaption", "blockquote", "pre", "code",
@@ -1924,7 +1922,7 @@ def _flatten_html(title: str, language: str, css_parts: list[str], docs: list[st
         "<head><title>"
         + _esc(title)
         + "</title>"
-        + ("<style type=\"text/css\">" + style + "</style>" if style else "")
+        + ('<style type="text/css">' + style + "</style>" if style else "")
         + "</head>\n<body>\n"
     )
     parts: list[str] = [head]
@@ -2030,8 +2028,8 @@ def _kf8_stream(
             f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{_esc_attr(data.language)}">'
             # `aid` 是 Kindle 的「分块插到这里」锚点：分块索引的 CNCX 写
             # `P-//*[@aid='XXXX']`，阅读器据此把正文塞进 body。
-            f"<head><title>{_esc(title)}</title>{style_link}</head><body aid=\"{body_aid}\">"
-        ).encode("utf-8")
+            f'<head><title>{_esc(title)}</title>{style_link}</head><body aid="{body_aid}">'
+        ).encode()
         suffix = b"</body>\n</html>\n"
         skeleton = prefix + suffix
         fragment = (
@@ -2055,7 +2053,7 @@ def _kf8_stream(
                 # 分块索引里那串 `P-//*[@aid='XXXX']` 指向骨架的 body；
                 # 每段唯一的 aid 才让 Kindle 找得到自己那一块。
                 aid=body_aid,
-            )
+            ),
         )
     body_bytes = len(out)
     out += style_bytes
@@ -2132,17 +2130,17 @@ def build(
 
     if file_version == FILE_VERSION_KF8:
         stream, parts, body_bytes = _kf8_stream(
-            data, image_map=image_map, font_base=font_base
+            data, image_map=image_map, font_base=font_base,
         )
         index_records, toc_spans = _kf8_indices(
-            parts, data.toc, use_title, chapter_titles
+            parts, data.toc, use_title, chapter_titles,
         )
         extra_flags = EXTRA_RECORD_DATA_FLAGS_KF8
     elif file_version == FILE_VERSION_MOBI7:
         stream, starts = _mobi7_stream(data)
         body_bytes = len(stream)
         index_records = _mobi7_indices(
-            starts, len(stream), data.toc, use_title, chapter_titles
+            starts, len(stream), data.toc, use_title, chapter_titles,
         )
         toc_spans = []
         extra_flags = EXTRA_RECORD_DATA_FLAGS
@@ -2237,7 +2235,6 @@ def build(
         div_record=offsets_of.get("div", NONE_U32),
         skel_record=offsets_of.get("skel", NONE_U32),
         guide_record=offsets_of.get("guide", NONE_U32),
-        stamp=moment,
         file_version=file_version,
     )
 
@@ -2312,7 +2309,8 @@ def _same_file(a: Path, b: Path) -> bool:
 
 def _unique_id(title: str) -> int:
     """MOBI 头的 unique ID。用书名算一个稳定的 31 位正整数（不用随机数，
-    这样同一本书两次转换的头字段一致，排查时好比对）。"""
+    这样同一本书两次转换的头字段一致，排查时好比对）。
+    """
     import hashlib
 
     digest = hashlib.sha1(title.encode("utf-8")).digest()
@@ -2347,7 +2345,7 @@ def _ncx_items(
     labels = [text for _, _, text, _ in entries]
     cncx_at = _cncx_offsets(labels)
     items: list[tuple[str, list[int]]] = []
-    for index, ((pos, length, _, fid), cncx) in enumerate(zip(entries, cncx_at)):
+    for index, ((pos, length, _, fid), cncx) in enumerate(zip(entries, cncx_at, strict=False)):
         if per_part:
             # KF8 的 ident 是**两位十六进制序号、大写**（Calibre 12 条的样本是
             # `00`..`0B`）。位置由 tag 1 给，ident 不是位置；也不是十进制 ——
@@ -2394,7 +2392,7 @@ def _kf8_indices(
     ncx_items, ncx_labels = _ncx_items(picked, per_part=True)
     # 控制字节显式写 0x8F：TAGX 里声明了 21/22/23，但条目实际不带层级值。
     ncx_block = _index_group(
-        ncx_items, NCX_TAGS_KF8, ncx_labels, control=NCX_CONTROL_KF8
+        ncx_items, NCX_TAGS_KF8, ncx_labels, control=NCX_CONTROL_KF8,
     )
 
     # ---- 分块（div）索引 ----
@@ -2510,7 +2508,7 @@ def parse_header(data: bytes) -> dict:
         raise
     except (struct.error, IndexError) as exc:
         raise Kf8Error(
-            f"文件结构被截断或不完整（{len(data)} 字节）：{exc}"
+            f"文件结构被截断或不完整（{len(data)} 字节）：{exc}",
         ) from exc
 
 
@@ -2530,7 +2528,7 @@ def _parse_header_body(data: bytes) -> dict:
     if table_end > len(data):
         raise Kf8Error(
             f"记录表被截断：声明 {num_records} 条、需要 {table_end} 字节，"
-            f"文件只有 {len(data)} 字节"
+            f"文件只有 {len(data)} 字节",
         )
     recs: list[dict] = []
     for i in range(num_records):
@@ -2541,7 +2539,7 @@ def _parse_header_body(data: bytes) -> dict:
                 "attribute": data[base + 4],
                 "skip": data[base + 5],
                 "uid": u16(base + 6),
-            }
+            },
         )
     if not recs:
         raise Kf8Error("记录表是空的")
@@ -2582,7 +2580,7 @@ def _parse_header_body(data: bytes) -> dict:
                 if length < 8 or pos + length > exth_at + total:
                     break
                 exth_items.append(
-                    {"type": kind, "data": r0[pos + 8:pos + length].rstrip(b"\0")}
+                    {"type": kind, "data": r0[pos + 8:pos + length].rstrip(b"\0")},
                 )
                 pos += length
 
@@ -2634,7 +2632,7 @@ def _parse_header_body(data: bytes) -> dict:
         },
         "exth": exth_items,
         "full_name": r0[full_name_offset:full_name_offset + full_name_length].decode(
-            "utf-8", "replace"
+            "utf-8", "replace",
         ),
         "mobi_header_bytes": header_len,
         "record0_bytes": len(r0),
@@ -2683,7 +2681,7 @@ def parse_fonts(data: bytes) -> list[dict]:
                 "xor_len": xor_len,
                 "xor_start": xor_start,
                 "data": payload,
-            }
+            },
         )
     return out
 
@@ -2693,14 +2691,14 @@ def parse_fonts(data: bytes) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 _INDEX_FIELDS = (
-    "len nul1 type gen start count code lng total ordt ligt nligt ncncx".split()
+    ["len", "nul1", "type", "gen", "start", "count", "code", "lng", "total", "ordt", "ligt", "nligt", "ncncx"]
     + [f"unknown{i}" for i in range(27)]
     + ["ocnt", "oentries", "ordt1", "ordt2", "tagx"]
 )
 
 
 def _entry_values(
-    control: int, tags: list[tuple[int, int, int, int]], payload: bytes
+    control: int, tags: list[tuple[int, int, int, int]], payload: bytes,
 ) -> list[int]:
     """按 TAGX 的标签表从条目载荷里取值（规则同 Calibre 的 `get_tag_map`）。
 
@@ -2709,7 +2707,7 @@ def _entry_values(
     """
     values: list[int] = []
     pos = 0
-    for tag, nvals, mask, eof in tags:
+    for _tag, nvals, mask, eof in tags:
         if eof:
             continue
         picked = control & mask
@@ -2759,7 +2757,7 @@ def parse_indices(data: bytes) -> dict:
         head = record_body(index)
         if head[:4] != b"INDX":
             raise Kf8Error(f"记录 {index} 不是 INDX（{head[:4]!r}）")
-        fields = dict(zip(_INDEX_FIELDS, struct.unpack_from(">45L", head, 4)))
+        fields = dict(zip(_INDEX_FIELDS, struct.unpack_from(">45L", head, 4), strict=False))
         tagx_at = fields["tagx"]
         if not (0 < tagx_at < len(head)) or head[tagx_at:tagx_at + 4] != b"TAGX":
             tagx_at = head.find(b"TAGX", 4)
@@ -2773,7 +2771,7 @@ def parse_indices(data: bytes) -> dict:
         entries: list[dict] = []
         for k in range(fields["count"]):
             erec = record_body(index + 1 + k)
-            efields = dict(zip(_INDEX_FIELDS, struct.unpack_from(">45L", erec, 4)))
+            efields = dict(zip(_INDEX_FIELDS, struct.unpack_from(">45L", erec, 4), strict=False))
             idxt = efields["start"]
             count = efields["count"]
             starts = [
@@ -2792,7 +2790,7 @@ def parse_indices(data: bytes) -> dict:
                         "label": label,
                         "control": control,
                         "values": _entry_values(control, tags, payload),
-                    }
+                    },
                 )
         cncx: dict[int, str] = {}
         for k in range(fields["ncncx"]):

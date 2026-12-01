@@ -143,7 +143,7 @@ def load_name_map(path: object) -> dict[str, str]:
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise ValueError(f"别名表读不出来：{p}（{type(exc).__name__}）")
+        raise ValueError(f"别名表读不出来：{p}（{type(exc).__name__}）") from exc
     if not isinstance(data, dict):
         raise ValueError("别名表要是一个对象（名字→代号）")
     return {str(k): str(v) for k, v in data.items()}
@@ -160,7 +160,7 @@ def redact_diagnose(result: dict, *, name_map: dict[str, str] | None = None) -> 
     out = dict(result)
     name = str(result.get("file") or "")
     alias = _lookup_alias(name, name_map)
-    out["file"] = alias if alias else alias_for(name, "F")
+    out["file"] = alias or alias_for(name, "F")
 
     chapters = out.get("chapters")
     if isinstance(chapters, dict):
@@ -218,7 +218,7 @@ def redact_batch_record(record: dict, *, name_map: dict[str, str] | None = None)
     alias = _lookup_alias(name, name_map) or _lookup_alias(path, name_map)
     if alias is None:
         alias = _lookup_alias(Path(path).name if path else name, name_map)
-    code = alias if alias else alias_for(path or name, "B")
+    code = alias or alias_for(path or name, "B")
 
     if "path" in out:
         out["path"] = code
@@ -264,7 +264,7 @@ def redact_report(report: dict, *, name_map: dict[str, str] | None = None) -> di
     alias = _lookup_alias(str(report.get("file") or ""), name_map)
 
     files = out.get("file")
-    out["file"] = alias if alias else alias_for(files, "F")
+    out["file"] = alias or alias_for(files, "F")
 
     samples = out.get("samples")
     if isinstance(samples, dict):

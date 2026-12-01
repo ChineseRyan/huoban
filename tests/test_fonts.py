@@ -89,7 +89,7 @@ def _css_of(result, name: str = "OEBPS/Styles/main.css") -> str:
 
 def _font_family_in(css: str, selector: str) -> str:
     """取某条规则里的 font-family 值（取第一条匹配）。"""
-    m = re.search(re.escape(selector) + r"\s*\{[^}]*?font-family:\s*([^;]+);", css, re.S)
+    m = re.search(re.escape(selector) + r"\s*\{[^}]*?font-family:\s*([^;]+);", css, re.DOTALL)
     assert m is not None, f"CSS 里找不到 {selector} 的 font-family"
     return m.group(1)
 
@@ -306,12 +306,12 @@ def case_subset_deterministic() -> None:
     b = fonts_mod.plan_fonts(chars)
     assert a is not None and b is not None
     assert [f.filename for f in a.fonts] == [f.filename for f in b.fonts]
-    for fa, fb in zip(a.fonts, b.fonts):
+    for fa, fb in zip(a.fonts, b.fonts, strict=False):
         assert fa.data == fb.data, f"{fa.family} 两次子集化字节不同（确定性被破坏）"
 
 
 def case_fonttools_missing_degrades() -> None:
-    """fontTools 不可用时 plan_fonts 返回 None，绝不抛异常。"""
+    """FontTools 不可用时 plan_fonts 返回 None，绝不抛异常。"""
     saved = (fonts_mod._ft_subset, fonts_mod._TTFont, fonts_mod._instancer)
     try:
         fonts_mod._ft_subset = None
@@ -495,7 +495,7 @@ def case_fonts_true_without_fonts_degrades() -> None:
     """fonts=True 但本机没有 OFL 字体：降级出包 + 一条明确 warning。"""
     saved = fonts_mod.available_fonts
     try:
-        fonts_mod.available_fonts = lambda: {}  # type: ignore[assignment]
+        fonts_mod.available_fonts = dict  # type: ignore[assignment]
         result = _build(_book(_chapter("第一章", ["甲。"])), fonts=True)
         assert result.data.startswith(b"PK"), "拿不到字体也必须产出合法的包"
         assert not any("Fonts/" in n for n in result.files)

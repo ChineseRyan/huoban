@@ -152,7 +152,7 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
     if unknown:
         raise ValueError(
             f"adjust 里有不认识的键：{'、'.join(unknown)}；"
-            f"只接受 {'、'.join(ADJUST_KEYS)}"
+            f"只接受 {'、'.join(ADJUST_KEYS)}",
         )
 
     protect: set[int] = set()
@@ -172,7 +172,7 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
                     "field": key,
                     "line": no,
                     "reason": f"越界（本次输入共 {total_lines} 行）",
-                }
+                },
             )
             return None
         return no
@@ -211,7 +211,7 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
         value = adjust[key]
         if not isinstance(value, (list, tuple)):
             raise ValueError(
-                f"adjust['{key}'] 必须是行号列表，实际是 {type(value).__name__}"
+                f"adjust['{key}'] 必须是行号列表，实际是 {type(value).__name__}",
             )
         return list(value)
 
@@ -229,7 +229,7 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
             # "第几行没生效"，只能让调用方改输入。与 protect_lines 里
             # "元素不是整数"不同 —— 那是结构对、值不对，只忽略并记账。
             raise ValueError(
-                f"adjust['protect_ranges'] 的每一项必须是 [起, 止]，实际是 {rng!r}"
+                f"adjust['protect_ranges'] 的每一项必须是 [起, 止]，实际是 {rng!r}",
             )
         lo_v = _check(rng[0], "protect_ranges")
         hi_v = _check(rng[1], "protect_ranges")
@@ -253,7 +253,7 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
                         "field": "protect_ranges",
                         "line": f"{rng[0]}-{rng[1]}",
                         "reason": "钳制后起点仍大于终点",
-                    }
+                    },
                 )
                 continue
             ignored.append(
@@ -262,7 +262,7 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
                     "line": f"{rng[0]}-{rng[1]}",
                     "reason": f"区间有一端不在本次输入里（共 {total_lines} 行），"
                               f"只保留第 {lo_c}-{hi_c} 行",
-                }
+                },
             )
             requested_protect += hi_c - lo_c + 1
             protect.update(range(lo_c, hi_c + 1))
@@ -273,7 +273,7 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
                     "field": "protect_ranges",
                     "line": f"{lo_v}-{hi_v}",
                     "reason": "起点大于终点",
-                }
+                },
             )
             continue
         # 闭区间：两头都算。计数按"用户勾了多少行"记，重复勾选也算，
@@ -293,7 +293,7 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
                     "field": "merge_breaks",
                     "line": 1,
                     "reason": "第 1 行之前没有可断开的合并",
-                }
+                },
             )
             continue
         breaks.add(v)
@@ -362,7 +362,7 @@ class _Line:
     # #309 331→344）。所以最终裁定权在 _merge_fragments：并成功才算拒，
     # 并不成就把标题还回去，宁可少拒一个假章，也不许破幂等。
     wrap_frag: bool = False
-    wrap_heading: "model.Heading | None" = None
+    wrap_heading: model.Heading | None = None
     # 人工保护（adjust 的 protect_lines / protect_ranges）留下的行。语义是
     # **"这一行的文字不许动，也不许改它的结构"**：不许当章节标题、不许升级成
     # 卷标题、不许被并碎行焊进邻段。凡是"事后还要改这一行"的步骤都得绕开它。
@@ -422,7 +422,7 @@ _SEP_CHARS = frozenset(
     # 都只收"整行都是它"的情形，正文里出现这些符号不会被误伤。
     "﹡×＝﹢﹣"
     "─━│┃┄┅┆┇┈┉┊┋═║╌╍╎╏"
-    "▪▫◊◈◉◎❖❀✿✧✦✳✽✾❋"
+    "▪▫◊◈◉◎❖❀✿✧✦✳✽✾❋",
 )
 
 
@@ -453,7 +453,7 @@ def _is_separator_line(text: str) -> bool:
 # 的巨型章节。这类行是**分部结束的记号**，不是任何一章的开头，按场景分隔线处理。
 _PART_END_MARKER = re.compile(
     r"^第\s*[0-9０-９〇零一二三四五六七八九十百千万两]{1,6}\s*[卷部集篇]\s*"
-    r"[（(]?\s*(?:完|終|终|结束|完本)\s*[）)]?$"
+    r"[（(]?\s*(?:完|終|终|结束|完本)\s*[）)]?$",
 )
 
 
@@ -470,7 +470,7 @@ def _is_part_end_marker(text: str) -> bool:
 # 只认"整行就是这句话"（允许两端带装饰符号与括号）：正文里出现「本章完」
 # 三个字的地方一定还有别的字，整行恰好只有它才说明它是标记。
 _END_MARKER_RE = re.compile(
-    r"^(?:本章完|本章结束|本章终|本章已完|本章未完|未完待续|待续|以下正文|正文开始)$"
+    r"^(?:本章完|本章结束|本章终|本章已完|本章未完|未完待续|待续|以下正文|正文开始)$",
 )
 
 
@@ -552,14 +552,14 @@ _HEADING_PREFIX = re.compile(
     r"第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇章回节幕话話]"
     r"|[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s*[0-9０-９]{1,4}"
     r"|序章|序言|楔子|引子|前言|引言|后记|尾声|终章|大结局|番外|外传|附录"
-    r")"
+    r")",
 )
 
 
 # 不锚定的章节编号。用来数"一行里有几个编号"（双编号守卫）。
 # 不能用 _HEADING_PREFIX：那个带 ^，findall 永远只找得到行首那一个。
 _HEADING_NUM_ANY = re.compile(
-    r"第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇章回节幕话話]"
+    r"第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇章回节幕话話]",
 )
 
 
@@ -586,7 +586,7 @@ def _has_adjacent_heading_numbers(text: str) -> bool:
 # 位置起配；带 `^` 时 `match(string, pos)` 仍会被锚回行首，第二个编号永远配不上。
 _HEADING_NUM_CAPTURE = re.compile(
     r"第\s*([0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8})"
-    r"\s*([卷部集篇章回节幕话話])"
+    r"\s*([卷部集篇章回节幕话話])",
 )
 
 
@@ -693,7 +693,7 @@ _COMMA_TITLE_MAX = 20
 # 词前缀本身。与 _HEADING_PREFIX 里的那一支逐字一致，改一处要改两处 ——
 # 分成两条是因为_heading_of 要单独问"这行是词前缀家族吗"。
 _WORD_PREFIX = re.compile(
-    r"^\s*(?:序章|序言|楔子|引子|前言|引言|后记|尾声|终章|大结局|番外|外传|附录)"
+    r"^\s*(?:序章|序言|楔子|引子|前言|引言|后记|尾声|终章|大结局|番外|外传|附录)",
 )
 
 
@@ -784,7 +784,7 @@ _SITE_PREFIX_STOP = "。！？…;；"
 _SITE_PREFIX_TITLE_TAIL = 12
 _SITE_PREFIX_HEAD = re.compile(
     r"第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇章回节幕话話]"
-    r"|Chapter\s*[0-9０-９]{1,4}"
+    r"|Chapter\s*[0-9０-９]{1,4}",
 )
 # 「正文 一、谁动了我的马子」：数字顿号分节的编号不是「第N章」那种形态，上面
 # 那条锚点整行都找不到，于是这一类书"认得出标题、过不了闸门"（闸门也先调
@@ -793,7 +793,7 @@ _SITE_PREFIX_HEAD = re.compile(
 # 这条**只在上一条整行找不到时才生效**：一行里若同时有「第N章」和正文里的「3、」，
 # 落点必须按「第N章」定，否则原来能认的标题会被剥到编号清单上去。
 _SITE_PREFIX_NUM_HEAD = re.compile(
-    r"(?:[0-9０-９]{1,4}|[一二三四五六七八九十百]{1,4})\s*[、.．]"
+    r"(?:[0-9０-９]{1,4}|[一二三四五六七八九十百]{1,4})\s*[、.．]",
 )
 # 整块被一对括号包住的装饰前缀（书名号、方头括号、圆括号）。
 # 《书J》第二部每章标题写成「【书J】第二部 第一章」——
@@ -861,7 +861,7 @@ def _title_tail_is_titleish(rest: str) -> bool:
 #   ③ 切完剩下的必须还是个非空标题。
 # 所以「第一章 网站收集员」「第二章 收集回忆的人」这类正常标题一个字都不会动 ——
 # 它们既没有网址，第 ② 条也过不去（引导语后面跟着的是标题正文）。
-_TITLE_AD_URL = re.compile(r"(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)\S*", re.I)
+_TITLE_AD_URL = re.compile(r"(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)\S*", re.IGNORECASE)
 # 编号之后、网址之前的整段。必须**命中一个广告引导词**才算广告段；
 # 只有"一截短词"不算 —— "第5章 雪夜 http://…" 里「雪夜」是真标题正文，
 # 没有引导词就一定不切（这条是被真实用例逼出来的，别放宽）。
@@ -871,7 +871,7 @@ _TITLE_AD_LEAD = re.compile(
     r"[\s\u3000]*[：:]?[\s\u3000]*"
     r"[\u4e00-\u9fffA-Za-z0-9]{0,12}"
     r"[\s\u3000]*[（(]?"
-    r"[\s\u3000]*$"
+    r"[\s\u3000]*$",
 )
 
 
@@ -913,7 +913,7 @@ def _strip_title_ad_tail(title: str) -> str:
 _VOLUME_THEN_CHAPTER = re.compile(
     r"^\s*第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇]"
     r"[^。！？；\n]{0,20}?"
-    r"(?P<chap>第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[章回节幕话話])"
+    r"(?P<chap>第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[章回节幕话話])",
 )
 
 
@@ -993,7 +993,7 @@ def _strip_site_prefix(raw: str) -> str:
 # "这是分节标题还是正文里的行内枚举"要看全书，逐行看不出来。
 _BRACKET_FAMILY = "括号分节"
 _BRACKET_SECTION_LINE = re.compile(
-    r"^[（(]\s*([0-9０-９〇零一二三四五六七八九十百]{1,4})\s*[）)]$"
+    r"^[（(]\s*([0-9０-９〇零一二三四五六七八九十百]{1,4})\s*[）)]$",
 )
 # 至少这么多节、且最大编号至少这么大，才认这本书是"按节分章"。
 _BRACKET_MIN_SECTIONS = 8
@@ -1020,7 +1020,7 @@ def _bracket_section_is_structure(lines: list[str]) -> bool:
             nums.append(n)
     if len(nums) < _BRACKET_MIN_SECTIONS or max(nums) < _BRACKET_MIN_SECTIONS:
         return False
-    return all(b >= a for a, b in zip(nums, nums[1:]))
+    return all(b >= a for a, b in zip(nums, nums[1:], strict=False))
 
 
 # 「1、掳君（1）」式的阿拉伯数字 + 顿号分节。与括号分节同理，单行判据
@@ -1053,7 +1053,7 @@ _SECTION_TITLE_TAIL_STOP = "。！？；;…，,"
 # 编号 + 分隔符 + 标题正文，尾巴单独取出来判（_NUM_SECTION_LINE 的 end 落在
 # 标题首字之后，拿它切片会漏掉一个字）。
 _SECTION_TITLE_SPLIT = re.compile(
-    r"^\s*(?:[0-9０-９]{1,4}|[一二三四五六七八九十百]{1,4})\s*[、.．]\s*(?P<tail>.*)$"
+    r"^\s*(?:[0-9０-９]{1,4}|[一二三四五六七八九十百]{1,4})\s*[、.．]\s*(?P<tail>.*)$",
 )
 
 
@@ -1076,7 +1076,7 @@ def _section_line_is_title(core: str) -> bool:
 
 
 def _numbered_section_is_structure(
-    lines: list[str], *, min_sections: int = _NUM_SECTION_MIN_SECTIONS
+    lines: list[str], *, min_sections: int = _NUM_SECTION_MIN_SECTIONS,
 ) -> bool:
     """全书判断：「1、标题」这类行是章节分节，还是正文里的一串编号清单。
 
@@ -1117,7 +1117,7 @@ def _numbered_section_is_structure(
     if len(nums) < min_sections or max(nums) < min_sections:
         return False
     run = 1
-    for prev, cur in zip(nums, nums[1:]):
+    for prev, cur in zip(nums, nums[1:], strict=False):
         if cur < prev:
             if run < min_sections:
                 return False
@@ -1169,7 +1169,7 @@ def _bare_number_is_structure(lines: list[str]) -> bool:
     if len(nums) < _BARE_NUMBER_MIN_LINES:
         return False
     run = best = 1
-    for prev, cur in zip(nums, nums[1:]):
+    for prev, cur in zip(nums, nums[1:], strict=False):
         run = run + 1 if cur > prev else 1
         best = max(best, run)
     if best < _BARE_NUMBER_MIN_LINES:
@@ -1191,7 +1191,7 @@ _STORY_TITLE_MIN_GAP = 10      # 候选之间平均至少隔这么多非空行
 # 整行被括号包住、内文是这些词的，是"完结标记"不是标题（「【全文完】」）。
 # 「（上）」「（下）」不在此列：它们标的是同一篇的上下部，算分篇。
 _STORY_TITLE_END_WORDS = frozenset(
-    {"全文完", "完", "全书完", "未完待续", "待续", "结束", "终", "完结"}
+    {"全文完", "完", "全书完", "未完待续", "待续", "结束", "终", "完结"},
 )
 
 
@@ -1346,7 +1346,7 @@ def _heading_of(
     # 宁可漏认一个怪标题，也不能把正文切成空章节：前者只是少一层标题，
     # 后者是丢正文结构，而且丢得无声无息。
     if _looks_like_sentence(
-        raw, section_core=core if h.family == _NUM_SECTION_FAMILY else None
+        raw, section_core=core if h.family == _NUM_SECTION_FAMILY else None,
     ):
         return None
     # 一行里出现**两个并列**的章节编号 → 这不是标题，是插图说明/正文引用。
@@ -1395,7 +1395,7 @@ _TOC_PAGE_TAIL = re.compile(
     r"|第\s*[0-9０-９]{1,5}\s*页"                   # 第 10 页
     r"|[Pp]\s*\.?\s*[0-9０-９]{1,5}"                # P10 / p.10
     r"|[（(【\[]\s*[0-9０-９]{1,5}\s*[)）】\]]"       # （10）/ [10]
-    r")\s*$"
+    r")\s*$",
 )
 
 # 装饰括号：目录里常见的【第一章 起始】、《》、"" 等。只在两端剥。
@@ -1415,7 +1415,7 @@ _TOC_BRACKETS = str.maketrans(
         "」": "”",
         "『": "‘",
         "』": "’",
-    }
+    },
 )
 
 # 编号与标题之间的分隔符：目录写空格、正文写冒号，是最常见的不一致。
@@ -1494,7 +1494,7 @@ _TOC_NUMBER = re.compile(r"第([0-9０-９〇零一二三四五六七八九十�
 
 
 def _normalize_numbers(s: str) -> str:
-    def repl(m: "re.Match[str]") -> str:
+    def repl(m: re.Match[str]) -> str:
         v = cn_to_int(m.group(1))
         return f"第{v}" if v is not None else m.group(0)
 
@@ -1523,7 +1523,7 @@ _PAGE_NOISE = re.compile(
     r"|[Pp]\s*\.?\s*[0-9０-９]{1,5}"
     r"|[（(【\[]\s*[0-9０-９]{1,5}\s*[)）】\]]"
     r"|[.．·…\-—_]{2,}"
-    r")$"
+    r")$",
 )
 
 
@@ -1542,7 +1542,7 @@ _VOLUME_CONTAINER = re.compile(
     r"[上中下]\s*[卷部篇集]"                                  # 上卷 / 中篇
     r"|卷\s*[0-9０-９〇零一二三四五六七八九十百壹贰貳叁參肆伍陆陸柒捌玖拾]{1,3}"   # 卷一 / 卷1
     r"|卷\s*之\s*[0-9０-９〇零一二三四五六七八九十百壹贰貳叁參肆伍陆陸柒捌玖拾]{1,3}"  # 卷之一
-    r")"
+    r")",
 )
 
 
@@ -1562,7 +1562,7 @@ def _is_volume_container(text: str) -> bool:
 # 从卷容器行里抽卷序号的捕获组。只认阿拉伯与中文数字（含大写），
 # 「上卷/中篇」抽不出序号，返回 None —— 抽不到不影响切章，只影响序号校验。
 _VOLUME_NUM = re.compile(
-    r"^(?:\u5377\s*\u4e4b?\s*([0-9\uff10-\uff19\u3007\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\u58f1\u8d30\u8cb3\u53c1\u53c3\u8086\u4f0d\u9646\u9678\u67d2\u634c\u7396\u62fe]{1,3}))"
+    r"^(?:\u5377\s*\u4e4b?\s*([0-9\uff10-\uff19\u3007\u96f6\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\u58f1\u8d30\u8cb3\u53c1\u53c3\u8086\u4f0d\u9646\u9678\u67d2\u634c\u7396\u62fe]{1,3}))",
 )
 
 
@@ -1574,7 +1574,7 @@ def _vol_title_number(text: str) -> int | None:
     return cn_to_int(m.group(1))
 
 
-def _title_follows(items: list["_Line"], i: int) -> bool:
+def _title_follows(items: list[_Line], i: int) -> bool:
     """第 i 行之后第一个有效行是不是章节标题。
 
     这是把无编号卷容器行升级成卷标题的唯一依据，别省。
@@ -1596,7 +1596,7 @@ def _title_follows(items: list["_Line"], i: int) -> bool:
 _VOLUME_FAMILY = "卷容器"
 
 
-def _promote_volume_lines(items: list["_Line"]) -> list[_Line]:
+def _promote_volume_lines(items: list[_Line]) -> list[_Line]:
     """把「卷一 风起」这类无编号卷容器行升级成 level=2 的卷标题。
 
     为什么要升级：这些行既不满足「第N卷」的标题形态，也不是正文，
@@ -1633,7 +1633,7 @@ def _promote_volume_lines(items: list["_Line"]) -> list[_Line]:
         if not _title_follows(items, i):
             continue
         it.heading = model.Heading(
-            number=_vol_title_number(it.raw), level=2, family=_VOLUME_FAMILY
+            number=_vol_title_number(it.raw), level=2, family=_VOLUME_FAMILY,
         )
         # 升级成标题之后，也要按"标题"的口径重算一次文本：_scan 那时还认不出
         # 它是标题，走的是正文口径，行内空白已经被删掉了（"卷之一 觉后禅" →
@@ -1664,7 +1664,7 @@ def _has_body_after(items: list[_Line], i: int) -> bool:
 # 《书H》的目录里每条卷标题都带书名（「书H·第三集 大围剿」），
 # 所以用 search 而不是 match，前面允许有书名。
 _TOC_VOLUME_TITLE = re.compile(
-    r"第\s*[0-9０-９〇零一二三四五六七八九十百]{1,4}\s*[卷部集篇]"
+    r"第\s*[0-9０-９〇零一二三四五六七八九十百]{1,4}\s*[卷部集篇]",
 )
 # 卷名续行（「书H· 第二集」的次行「都中风云」）的最大长度。
 _TOC_SUBTITLE_MAX = 12
@@ -1700,7 +1700,7 @@ def _toc_keys_of(text: str) -> set[str]:
     return keys
 
 
-def _prev_is_toc_volume(items: list["_Line"], i: int) -> bool:
+def _prev_is_toc_volume(items: list[_Line], i: int) -> bool:
     """第 i 行之前第一个有效行是不是卷标题。
 
     卷名续行（「书H· 第二集」下一行的「都中风云」）是卷标题的一部分，
@@ -1716,7 +1716,7 @@ def _prev_is_toc_volume(items: list["_Line"], i: int) -> bool:
     return False
 
 
-def _title_key_pos(items: list["_Line"]) -> dict[str, list[int]]:
+def _title_key_pos(items: list[_Line]) -> dict[str, list[int]]:
     """标题键 → 行下标列表。延伸与补洞都要按「后面还有没有同名」判，共用一份。"""
     pos: dict[str, list[int]] = {}
     for k, it in enumerate(items):
@@ -1727,7 +1727,7 @@ def _title_key_pos(items: list["_Line"]) -> dict[str, list[int]]:
 
 
 def _expand_toc_region(
-    items: list["_Line"],
+    items: list[_Line],
     region: list[int],
     key_pos: dict[str, list[int]],
     *,
@@ -1805,7 +1805,7 @@ def _expand_toc_region(
 
 
 def _fill_toc_region_gaps(
-    items: list["_Line"], region: list[int], key_pos: dict[str, list[int]]
+    items: list[_Line], region: list[int], key_pos: dict[str, list[int]],
 ) -> None:
     """把目录区**内部**漏掉的行也收进来（卷标题、卷名续行）。
 
@@ -1861,7 +1861,7 @@ def _cluster_ends_at_separator(items: list[_Line], cluster: list[int]) -> bool:
 
 
 def _plan_toc_drop(
-    items: list[_Line], toc: dict, *, has_toc_marker: bool = False
+    items: list[_Line], toc: dict, *, has_toc_marker: bool = False,
 ) -> tuple[set[int], int | None, bool]:
     """算出目录块里该删哪些行、保留的最后一行在哪、是否「疑似目录却没敢删」。
 
@@ -2694,7 +2694,7 @@ def _scan(
         前者是实删，后者是保护未删。少记一边，用户就会发现"数字对不上"。
         """
         dropped_lines.append(
-            {"line": no, "kind": kind, "protected": protected, "text": text[:60]}
+            {"line": no, "kind": kind, "protected": protected, "text": text[:60]},
         )
         if protected:
             # 记下"这一行确实被保护住了"。adjust 里给了行号却没命中的，
@@ -2882,7 +2882,7 @@ def _scan(
                             "keywords": entry["keywords"],
                             "has_url": entry["has_url"],
                             "protected": True,
-                        }
+                        },
                     )
                 # 防御性：整行广告（whole_line=True）按定义没有"前面完整句子 +
                 # 后面广告尾巴"的形态，_inline_cut_point 对它返回 None，所以
@@ -2901,7 +2901,7 @@ def _scan(
                             "keywords": entry["keywords"],
                             "has_url": entry["has_url"],
                             "protected": False,
-                        }
+                        },
                     )
                 continue
         # 行内夹广告：正文后面缀了广告尾巴。按"最后一句句末标点"处切掉，
@@ -2956,7 +2956,7 @@ def _scan(
                                     "cut": piece[1].strip()[:40],
                                     "kept": cl.text.strip()[:60],
                                     "protected": True,
-                                }
+                                },
                             )
                     else:
                         # 保留部分就是 cl.text 的前缀，缩进（INDENT_STR）自然跟着
@@ -2973,7 +2973,7 @@ def _scan(
                                     # 留下什么也要单独存：原行与切除部分都截断过，
                                     # 报告里拿"原行减切除"去算会算出半截广告残渣。
                                     "kept": line_text.strip()[:60],
-                                }
+                                },
                             )
                 elif _only_punct_before_cut(cl.text):
                     # 切点之前一个字都没有（只剩标点）：这行本来就是整行广告，
@@ -2993,7 +2993,7 @@ def _scan(
                                     "keywords": entry["keywords"],
                                     "has_url": entry["has_url"],
                                     "protected": True,
-                                }
+                                },
                             )
                     else:
                         ad_whole += 1
@@ -3006,7 +3006,7 @@ def _scan(
                                     "keywords": entry["keywords"],
                                     "has_url": entry["has_url"],
                                     "protected": False,
-                                }
+                                },
                             )
                         continue
                 elif _ad_tail_uncut(cl.text):
@@ -3074,7 +3074,7 @@ def _scan(
                 ad_kept=ad_kept,
                 title_text=title_text,
                 title_body=title_body,
-            )
+            ),
         )
     return items, {
         "ad_whole": ad_whole,
@@ -3420,7 +3420,7 @@ def _mark_verse(items: list[_Line]) -> int:
         if marks[i - 1] and marks[i + 1] and _verse_like(body[i].content):
             marks[i] = True
 
-    for it, mark in zip(body, marks):
+    for it, mark in zip(body, marks, strict=False):
         it.verse = mark
     return sum(1 for m in marks if m)
 
@@ -3674,7 +3674,7 @@ METADATA_SCAN = 8
 
 # 书名号包裹、且整段只有书名。必须整段独占：正文里提到别的书名不算。
 _TITLE_BOOK_MARKS = re.compile(
-    r"^[\s\u3000]*[\u300a<]([^\u300a\u300b<>]{1,40})[\u300b>][\s\u3000]*$"
+    r"^[\s\u3000]*[\u300a<]([^\u300a\u300b<>]{1,40})[\u300b>][\s\u3000]*$",
 )
 
 # 前缀式：「书名：书D」。论坛搬运的 TXT 几乎都这么写，
@@ -3682,7 +3682,7 @@ _TITLE_BOOK_MARKS = re.compile(
 # 只认「书名」「作品名」「小说名」三种 —— 「标题」「名字」在正文里太常见。
 _TITLE_PREFIX = re.compile(
     r"^[\s\u3000]*(?:书\s*名|作\s*品\s*名|小\s*说\s*名)"
-    r"\s*[:：]\s*([^\s，。；：]{1,40})[\s\u3000]*$"
+    r"\s*[:：]\s*([^\s，。；：]{1,40})[\s\u3000]*$",
 )
 
 # 作者行的几种常见写法。全部要求**整段匹配**，不做行内搜索 ——
@@ -3690,8 +3690,14 @@ _TITLE_PREFIX = re.compile(
 #   明·某某        → 朝代 + 间隔号 + 名字（古籍整理本的常见写法）
 #   作者：某某 / 著者:某某
 #   兰陵笑笑生 著
-_AUTHOR_DYNASTY = re.compile(r"^[\s\u3000]*([\u4e00-\u9fff]{1,4})[\u00b7\u30fb]\s*([^\s\uff0c\u3002\uff1b\uff1a]{1,20})[\s\u3000]*$")
-_AUTHOR_PREFIX = re.compile(r"^[\s\u3000]*(?:\u4f5c\s*\u8005|\u8457\s*\u8005)\s*[:\uff1a]?\s*([^\s\uff0c\u3002\uff1b\uff1a]{1,20})[\s\u3000]*$")
+_AUTHOR_DYNASTY = re.compile(
+    r"^[\s\u3000]*([\u4e00-\u9fff]{1,4})[\u00b7\u30fb]\s*"
+    r"([^\s\uff0c\u3002\uff1b\uff1a]{1,20})[\s\u3000]*$"
+)
+_AUTHOR_PREFIX = re.compile(
+    r"^[\s\u3000]*(?:\u4f5c\s*\u8005|\u8457\s*\u8005)\s*[:\uff1a]?\s*"
+    r"([^\s\uff0c\u3002\uff1b\uff1a]{1,20})[\s\u3000]*$"
+)
 _AUTHOR_SUFFIX = re.compile(r"^[\s\u3000]*([^\s\uff0c\u3002\uff1b\uff1a]{1,20})\s*\u8457[\s\u3000]*$")
 
 # 「作者简介」「作者的话」「作者：暂无」这类不是作者名。判据是整段匹配、又允许
@@ -3703,7 +3709,7 @@ _AUTHOR_BLACKLIST = frozenset(
         "简介", "介绍", "说明", "声明", "内容", "目录", "序", "前言", "后记",
         "编辑", "推荐", "责编", "校对", "排版", "整理", "录入", "手打",
         "未知", "佚名", "不详", "暂无", "无", "网络", "转载", "原创",
-    }
+    },
 )
 
 
@@ -3719,7 +3725,7 @@ _FILENAME_AUTHOR = re.compile(r"[\s\-_—·]*作\s*者\s*(?:[:\uff1a]\s*|\s+)(.+
 # 搬运站把作者塞进文件名末尾括号里、且不带「作者：」二字，是常见写法；
 # 没有这条会被下面的装饰括号规则整个剥掉，作者永远为空。
 _FILENAME_TAIL_AUTHOR = re.compile(
-    r"[\s\-_—·]*[（(]\s*([^（()）【\[\]】《》\s]{1,20})\s*[)）]\s*$"
+    r"[\s\-_—·]*[（(]\s*([^（()）【\[\]】《》\s]{1,20})\s*[)）]\s*$",
 )
 
 # 文件名两端的装饰括号与收尾标注：「【书F】（全）」「（1-44完）」「[精校版]」。
@@ -3727,13 +3733,13 @@ _FILENAME_TAIL_AUTHOR = re.compile(
 _FILENAME_DECOR_BODY = r"[^（()）【\[\]】《》]{0,12}"
 # 整串被一对括号包住：「【书F】」——括号只是装饰，书名在里面。
 _FILENAME_WRAPPED = re.compile(
-    r"^\s*([（(【\[《])\s*(" + _FILENAME_DECOR_BODY + r")\s*([)）】\]》])\s*$"
+    r"^\s*([（(【\[《])\s*(" + _FILENAME_DECOR_BODY + r")\s*([)）】\]》])\s*$",
 )
 _FILENAME_HEAD = re.compile(
-    r"^\s*[（(【\[《]\s*" + _FILENAME_DECOR_BODY + r"\s*[)）】\]》]\s*"
+    r"^\s*[（(【\[《]\s*" + _FILENAME_DECOR_BODY + r"\s*[)）】\]》]\s*",
 )
 _FILENAME_TAIL = re.compile(
-    r"\s*[（(【\[《]\s*" + _FILENAME_DECOR_BODY + r"\s*[)）】\]》]\s*$"
+    r"\s*[（(【\[《]\s*" + _FILENAME_DECOR_BODY + r"\s*[)）】\]》]\s*$",
 )
 _FILENAME_PAIRS = {"（": "）", "(": ")", "【": "】", "[": "]", "《": "》"}
 # 文件名尾巴上的网址：「(www.example-novel.com)」「[m.abc.com]」。搬运站习惯把自己的
@@ -3759,10 +3765,10 @@ _FILENAME_MARKER_ONLY = re.compile(r"^[全完本完结精校版上中下册卷�
 _FILENAME_AUTHOR_NOISE = re.compile(
     r"^(?:[A-Za-z0-9]+|[\u4e00-\u9fff]{0,8}"
     r"[版集册本节减体完结校订修藏简精全合排整未无卷部篇传]"
-    r"|(?:TXT|txt)[\u4e00-\u9fff]{0,3})$"
+    r"|(?:TXT|txt)[\u4e00-\u9fff]{0,3})$",
 )
 _FILENAME_AUTHOR_NOISE_WORDS = frozenset(
-    {"外传", "番外", "前传", "后传", "正文", "补遗", "番外篇"}
+    {"外传", "番外", "前传", "后传", "正文", "补遗", "番外篇"},
 )
 
 
@@ -3936,7 +3942,7 @@ def _guess_metadata(paragraphs: list[Paragraph]) -> tuple[str, str]:
 # 且与后一章同名时，判为同一个标题写了两遍（见 _build_book 的空壳合并）。
 _STUB_MAX_PARAGRAPHS = 6
 _STUB_META = re.compile(
-    r"^(?:作者|日期|时间|字数|总字数|更新|状态)\s*[:：].+$|^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}$"
+    r"^(?:作者|日期|时间|字数|总字数|更新|状态)\s*[:：].+$|^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}$",
 )
 
 
@@ -4154,7 +4160,7 @@ def _strip_note_marks(chapters: list) -> tuple[int, int]:
         note_idx: set[int] = set()
         merged_idx: set[int] = set()
         mark_of: dict[int, str] = {}
-        for rule, members, _host in found:
+        for _rule, members, _host in found:
             last_note: int | None = None
             for k in members:
                 para = paras[k]
@@ -4168,7 +4174,7 @@ def _strip_note_marks(chapters: list) -> tuple[int, int]:
                         continue
                     host_para = paras[last_note]
                     host_para.text = f"{host_para.text}{tail}" if _join_note_without_gap(
-                        host_para.text, tail
+                        host_para.text, tail,
                     ) else f"{host_para.text}\n{tail}"
                     merged_idx.add(k)
                     continue
@@ -4183,7 +4189,7 @@ def _strip_note_marks(chapters: list) -> tuple[int, int]:
                 note_idx.add(k)
                 last_note = k
         # 第三步：正文侧删掉原圈码、补 refs
-        for rule, members, host in found:
+        for _rule, members, host in found:
             src = paras[host]
             for k in members:
                 mark = mark_of.get(k)
@@ -4229,7 +4235,7 @@ def _strip_note_marks(chapters: list) -> tuple[int, int]:
     return blocks, refs_made
 
 
-def _drop_note_rules(chapters: list) -> int:
+def _drop_note_rules(chapters: list) -> int:  # noqa: ARG001 - 参数保留：仅为兼容旧调用点，恒返回 0
     """已并入 `_strip_note_marks`，**保留函数只为兼容旧调用点**，恒返回 0。
 
     历史：这个函数原先是"删紧挨 note 段之前的那条纯短横线"。2026-11-22 把
@@ -4324,7 +4330,7 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
             # 只改这一份字符串，不动 `_Line.text` —— 这一行若被降级成正文，
             # 原文必须一字不少。条二拆出的正文用 `title_body`，也动不到 text。
             title = _collapse_duplicate_heading_number(
-                (it.title_text or it.content).strip()
+                (it.title_text or it.content).strip(),
             )
             # 「星号 Chapter」（`　　☆、CH.1`）：章名只留 `CH.1`，不带星号与前导空白。
             # 判据与取序号都在 model 里各有一份正则（那边判是不是章行、取第几章），
@@ -4366,7 +4372,9 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
                         # 「【书J】第二章」+ 作者/日期/字数，紧接着才是真正的
                         # 「第二章」。前一条标题下面必须整段都是元数据；正常短章
                         # 哪怕只有一段，也不能仅凭段数少而被合并（A10a）。
-                        assert it.heading is not None
+                        # 显式检查而非 assert：python -O 下 assert 会被去掉。
+                        if it.heading is None:
+                            raise AssertionError("章节树条目缺少 heading")
                         ch = model.Chapter(
                             title=title,
                             number=it.heading.number,
@@ -4386,7 +4394,9 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
             # 「卷之一 觉后禅——春」这种行 parse_heading 认不出来（它要求「第N卷」），
             # 重解析会把清洗层费力升级出来的 level=2 又拍回 level=1，
             # 于是整本书的卷结构在章节树里再次消失。
-            assert it.heading is not None
+            # 显式检查而非 assert：python -O 下 assert 会被去掉。
+            if it.heading is None:
+                raise AssertionError("章节树条目缺少 heading")
             ch = model.Chapter(
                 title=title,
                 number=it.heading.number,
@@ -4550,7 +4560,7 @@ def _toc_like_empty_prefix(book: Book) -> dict | None:
     if len(nums) < _TOC_EMPTY_MIN:
         return None
     # 空章自己就在回落 / 重复：目录条目倒着列，或者压根没有编号递增的意思。
-    fell = any(b <= a for a, b in zip(nums, nums[1:]))
+    fell = any(b <= a for a, b in zip(nums, nums[1:], strict=False))
     if not fell:
         # 空章一路递增（1、2、3…N），那就看正文从哪儿接上：又从 1 开始才算目录。
         rest = [ch.number for ch in chapters[len(head):] if ch.number is not None]
@@ -4681,7 +4691,7 @@ def _build_report(
         near = ""
         if toc_prefix["first_line"] > 0:
             near = "（原文约 " + _short_lines(
-                list(range(toc_prefix["first_line"], toc_prefix["last_line"] + 1))
+                list(range(toc_prefix["first_line"], toc_prefix["last_line"] + 1)),
             ) + "）"
         warning_items.append({
             "code": "toc_empty_prefix",
@@ -4750,7 +4760,7 @@ def _build_report(
         miss_total = len(miss_protect) + len(miss_breaks)
         requested_info = adjust_info.get("requested") or {}
         requested_total = requested_info.get("protect", 0) + requested_info.get(
-            "merge_breaks", 0
+            "merge_breaks", 0,
         )
         if miss_total:
             parts = []
@@ -4918,7 +4928,7 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
         )
         if not any(it.is_title for it in probe_items):
             numbered_sections = _numbered_section_is_structure(
-                lines, min_sections=_NUM_SECTION_MIN_SECTIONS_FALLBACK
+                lines, min_sections=_NUM_SECTION_MIN_SECTIONS_FALLBACK,
             )
     items, ad_info = _scan(
         lines, bracket_sections=bracket_sections, numbered_sections=numbered_sections,
@@ -4950,7 +4960,7 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
     # （唯一那份正文标题自己也被吸进了簇）。所以单独把这个事实传下去。
     has_toc_marker = ad_info["toc_marker"] > 0
     toc_drop, kept_last_toc_line, toc_unsure = _plan_toc_drop(
-        items, toc, has_toc_marker=has_toc_marker
+        items, toc, has_toc_marker=has_toc_marker,
     )
 
     # 目录块里要删的行按"原始行号"定位，避免前面的删除让下标错位
@@ -4985,19 +4995,19 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
             protected_toc += 1
             protect_hit_lines.add(it.no)
             dropped_lines.append(
-                {"line": it.no, "kind": "toc", "protected": True, "text": it.content[:60]}
+                {"line": it.no, "kind": "toc", "protected": True, "text": it.content[:60]},
             )
             if len(toc_samples) < SAMPLE_LIMIT:
                 toc_samples.append(
-                    {"line": it.no, "text": it.content[:60], "protected": True}
+                    {"line": it.no, "text": it.content[:60], "protected": True},
                 )
             return False
         dropped_lines.append(
-            {"line": it.no, "kind": "toc", "protected": False, "text": it.content[:60]}
+            {"line": it.no, "kind": "toc", "protected": False, "text": it.content[:60]},
         )
         if len(toc_samples) < SAMPLE_LIMIT:
             toc_samples.append(
-                {"line": it.no, "text": it.content[:60], "protected": False}
+                {"line": it.no, "text": it.content[:60], "protected": False},
             )
         return True
 
@@ -5122,7 +5132,7 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
         wrap_reject=wrap_rejected + ad_info["wrap_head_dropped"],
         wrap_suspect=max(0, ad_info["wrap_gate_hit"] - wrap_rejected),
         dropped_lines=sorted(
-            dropped_lines, key=lambda d: (d["line"], d["kind"])
+            dropped_lines, key=lambda d: (d["line"], d["kind"]),
         ),
         adjust_info={
             # applied 回显"实际生效的行号"，不是用户原始输入 —— 界面据此

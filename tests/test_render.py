@@ -265,7 +265,7 @@ def case_idempotent_no_mutation() -> None:
 
 
 def case_custom_indent() -> None:
-    """indent 参数可控：换成半角四空格时正文跟着变。"""
+    """Indent 参数可控：换成半角四空格时正文跟着变。"""
     book = _book(Chapter(title="第一章 开始", paragraphs=[Paragraph(text="正文。")]))
     text = render_txt(book, indent="    ")
     lines = _lines(text)

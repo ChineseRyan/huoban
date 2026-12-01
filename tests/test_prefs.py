@@ -357,7 +357,7 @@ def case_module_does_not_print_or_write_program_dir():
     """库代码只返回数据、不 print；也不许往程序目录写东西。"""
     src = (ROOT / "gui" / "prefs.py").read_text(encoding="utf-8")
     import re as _re
-    printed = _re.findall(r"^\s*print\s*\(", src, _re.M)
+    printed = _re.findall(r"^\s*print\s*\(", src, _re.MULTILINE)
     assert not printed, f"prefs.py 里有 print：{printed}"
 
 

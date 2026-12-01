@@ -117,7 +117,7 @@ def main() -> int:
             try:
                 ncx = kf8.parse_indices(data)["ncx"]
                 entries = len(ncx["entries"])
-                declared = int((payload.get("chapters") or 0))
+                declared = int(payload.get("chapters") or 0)
                 check(entries == declared,
                       "AZW3 NCX 条目数 == 报告章节数",
                       f"NCX {entries} 条，报告 {declared} 章")

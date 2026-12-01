@@ -22,8 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from huoban import azw3  # noqa: E402
-from huoban import kf8  # noqa: E402
+from huoban import (
+    azw3,  # noqa: E402
+    kf8,  # noqa: E402
+)
 from huoban.clean import clean_bytes  # noqa: E402
 from huoban.epub import write_epub  # noqa: E402
 
@@ -147,7 +149,7 @@ def case_convert_wraps_corrupt_member_data():
             '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
             "<dc:title>坏 CRC</dc:title></metadata><manifest>"
             '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>'
-            "</manifest><spine><itemref idref=\"c1\"/></spine></package>",
+            '</manifest><spine><itemref idref="c1"/></spine></package>',
         )
         zf.writestr("OEBPS/c1.xhtml", chapter)
 
@@ -171,7 +173,7 @@ def case_convert_wraps_corrupt_member_data():
         assert str(exc).strip(), "Azw3Error 没带人话"
     except Exception as exc:  # noqa: BLE001
         raise AssertionError(
-            f"漏出了别的异常：{type(exc).__name__}: {exc}"
+            f"漏出了别的异常：{type(exc).__name__}: {exc}",
         ) from exc
     else:
         raise AssertionError("坏 CRC 的包却转换成功了")

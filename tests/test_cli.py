@@ -28,7 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 # 起别名：本文件自己也有一个 main()（跑用例的），不别名会被盖掉。
-from huoban.cli import _load_adjust, main as cli_main  # noqa: E402
+from huoban.cli import _load_adjust  # noqa: E402
+from huoban.cli import main as cli_main
 
 # 一份能正常清洗的小样本：第一章 + 三段正文 + 一条整行广告（第 5 行）
 _SAMPLE = (
@@ -149,7 +150,7 @@ def case_clean_adjust_protects_line() -> None:
     src = _tmp_text()
     out = src.parent / "out"
     code, stdout, _ = _run(
-        ["clean", str(src), "--adjust", '{"protect_lines": [5]}', "-o", str(out), "--json"]
+        ["clean", str(src), "--adjust", '{"protect_lines": [5]}', "-o", str(out), "--json"],
     )
     assert code == 0, (code, stdout)
     report = json.loads(stdout)
@@ -169,7 +170,7 @@ def case_clean_out_of_range_adjust_warns_but_succeeds() -> None:
     src = _tmp_text()
     out = src.parent / "out"
     code, stdout, _ = _run(
-        ["clean", str(src), "--adjust", '{"protect_lines": [99999]}', "-o", str(out), "--json"]
+        ["clean", str(src), "--adjust", '{"protect_lines": [99999]}', "-o", str(out), "--json"],
     )
     assert code == 0, (code, stdout)
     report = json.loads(stdout)
@@ -200,7 +201,7 @@ def case_epub_book_json_ignores_adjust_with_hint() -> None:
             '{"protect_lines": [5]}',
             "-o",
             str(epub_out),
-        ]
+        ],
     )
     assert code == 0, (code, stdout)
     assert "只在清洗那一步生效" in stdout, stdout
@@ -218,10 +219,10 @@ def case_epub_back_cover_enters_package() -> None:
     # 只带文件头与 IHDR 的最小 PNG：打包层只验文件头魔数，够用。
     back.write_bytes(
         b"\x89PNG\r\n\x1a\n"
-        + b"\x00\x00\x00\x0dIHDR"
+         b"\x00\x00\x00\x0dIHDR"
         + (600).to_bytes(4, "big")
         + (800).to_bytes(4, "big")
-        + b"\x08\x06\x00\x00\x00"
+        + b"\x08\x06\x00\x00\x00",
     )
     out = src.parent / "out-back"
     code, stdout, stderr = _run(["epub", str(src), "--back-cover", str(back), "-o", str(out)])
@@ -254,7 +255,7 @@ def case_bad_adjust_exits_2_on_both_subcommands() -> None:
         for cmd in ("clean", "epub"):
             out = src.parent / f"out-{cmd}-{n}"
             code, stdout, stderr = _run(
-                [cmd, str(src), "--adjust", raw, "-o", str(out)]
+                [cmd, str(src), "--adjust", raw, "-o", str(out)],
             )
             both = stdout + stderr
             assert code == 2, (cmd, raw, code, both)
@@ -263,7 +264,7 @@ def case_bad_adjust_exits_2_on_both_subcommands() -> None:
 
 
 def case_epub_clean_time_adjust_error_exits_2() -> None:
-    """epub 走清洗那条路时，adjust 的**结构错**也必须是 2、不带 traceback。
+    """Epub 走清洗那条路时，adjust 的**结构错**也必须是 2、不带 traceback。
 
     和上一条的区别：上面三类错在"读文件 / 解析 JSON"就被拦住了；这条要走到
     `clean_file(...)` 里面才由清洗层抛出来。两处 except 是两个不同的落点，
@@ -273,7 +274,7 @@ def case_epub_clean_time_adjust_error_exits_2() -> None:
     src = _tmp_text()
     out = src.parent / "out-epub-struct"
     code, stdout, stderr = _run(
-        ["epub", str(src), "--adjust", '{"bogus": 1}', "-o", str(out)]
+        ["epub", str(src), "--adjust", '{"bogus": 1}', "-o", str(out)],
     )
     both = stdout + stderr
     assert code == 2, (code, both)

@@ -26,8 +26,8 @@ import hashlib
 import html.parser
 import posixpath
 import re
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 import zlib
 from collections import Counter
 from dataclasses import dataclass, field
@@ -83,7 +83,7 @@ _TOC_WORDS = ("目录", "目次", "contents", "tableofcontents")
 # 分片合并时允许剥掉的尾部标记（docs/gui-design.md 的「章节切分」一节）：「第二章 xxx（上）」与「（中）」
 # 属于同一章。只认括号里是这些字/数字的，正文里合法的括号（如"（笑）"）不剥。
 _PIECE_SUFFIX = re.compile(
-    r"[（(]\s*(?:[一二三四五六七八九十百零〇0-9]{1,3}|上|中|下|全|续|完|终)\s*[）)]\s*$"
+    r"[（(]\s*(?:[一二三四五六七八九十百零〇0-9]{1,3}|上|中|下|全|续|完|终)\s*[）)]\s*$",
 )
 
 # 章节树里 title 可能带零宽字符（网上下载的 txt 常见），比标题前一律清掉。
@@ -132,7 +132,7 @@ class _NavNode:
     title: str
     doc: str = ""       # 已解析成 zip 条目名的目标文档（找不到就是空串）
     fragment: str = ""  # #anchor 部分（文档内切分用）
-    children: list["_NavNode"] = field(default_factory=list)
+    children: list[_NavNode] = field(default_factory=list)
     order: int = 0      # 先序遍历序号（位置回退时保持目录顺序）
 
 
@@ -306,7 +306,7 @@ def _find_opf(zf: zipfile.ZipFile, names: list[str], warnings: list[str]) -> str
                         if hit:
                             return hit
                         warnings.append(
-                            f"container.xml 指向的 {path} 在包里不存在，改为扫描 *.opf"
+                            f"container.xml 指向的 {path} 在包里不存在，改为扫描 *.opf",
                         )
     cands = [n for n in names if n.lower().endswith(".opf")]
     if not cands:
@@ -316,14 +316,14 @@ def _find_opf(zf: zipfile.ZipFile, names: list[str], warnings: list[str]) -> str
     return cands[0]
 
 
-def _parse_opf(zf: zipfile.ZipFile, opf_path: str, warnings: list[str]) -> _Opf:
+def _parse_opf(zf: zipfile.ZipFile, opf_path: str) -> _Opf:
     try:
         root = ET.fromstring(zf.read(opf_path))
     except ET.ParseError as exc:
         raise EpubReadError(f"OPF 不是合法的 XML（{opf_path}）：{exc}") from exc
 
     def local(tag: str) -> str:
-        return tag.split("}")[-1].lower()
+        return tag.rsplit("}", maxsplit=1)[-1].lower()
 
     items: dict[str, _ManifestItem] = {}
     spine: list[str] = []
@@ -423,7 +423,7 @@ def _check_fixed_layout(opf: _Opf, warnings: list[str] | None = None) -> None:
     if warnings is not None:
         warnings.append(
             f"spine 里有 {len(fixed_items)}/{len(spine_items)} 个文档声明了固定版式"
-            "（pre-paginated），这几篇重排后会变形"
+            "（pre-paginated），这几篇重排后会变形",
         )
 
 
@@ -481,18 +481,18 @@ def _check_drm(
     if blocking:
         raise EpubReadError(
             f"这本 EPUB 的正文有 DRM 加密（{len(blocking)} 个文档被加密，例如 "
-            f"{posixpath.basename(blocking[0])}），无法导入"
+            f"{posixpath.basename(blocking[0])}），无法导入",
         )
     imgs = [u for u in encrypted if u in img_paths or u.lower().endswith(IMAGE_EXTS)]
     others = [u for u in encrypted if u not in imgs]
     if imgs:
         warnings.append(
-            f"包里有 {len(imgs)} 张图片被加密（DRM），无法解密：导入后这些图会缺失或变成乱码"
+            f"包里有 {len(imgs)} 张图片被加密（DRM），无法解密：导入后这些图会缺失或变成乱码",
         )
     if others:
         warnings.append(
             f"包里有 {len(others)} 个非正文资源被加密（样式/字体），一律忽略：正文文字不受影响，"
-            "但排版样式与内嵌字体会丢失"
+            "但排版样式与内嵌字体会丢失",
         )
     return encrypted
 
@@ -501,7 +501,7 @@ def _check_drm(
 
 
 def _local(tag: str) -> str:
-    return tag.split("}")[-1]
+    return tag.rsplit("}", maxsplit=1)[-1]
 
 
 def _parse_ncx(zf: zipfile.ZipFile, name: str, base: str, resolve, warnings: list[str]) -> list[_NavNode]:
@@ -541,7 +541,7 @@ def _parse_ncx(zf: zipfile.ZipFile, name: str, base: str, resolve, warnings: lis
                     fragment=frag,
                     children=build(child),
                     order=counter[0],
-                )
+                ),
             )
         return out
 
@@ -733,7 +733,7 @@ def _type_words(attrs: dict) -> str:
 _NOTE_MARKER = re.compile(
     r"^[〚\[【〔（(]\s*[0-9０-９一二三四五六七八九十百千零〇]+\s*[〛\]】〕）)]$"
     r"|^[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]+$"
-    r"|^注\s*[0-9０-９一二三四五六七八九十百]+$"
+    r"|^注\s*[0-9０-９一二三四五六七八九十百]+$",
 )
 
 
@@ -742,7 +742,7 @@ _NOTE_MARKER = re.compile(
 _NOTE_LEAD = re.compile(
     r"^\s*(?:[〚\[【〔（(]\s*[0-9０-９一二三四五六七八九十百千零〇]+\s*[〛\]】〕）)]"
     r"|[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]"
-    r"|注\s*[0-9０-９一二三四五六七八九十百]+)\s*"
+    r"|注\s*[0-9０-９一二三四五六七八九十百]+)\s*",
 )
 
 
@@ -1084,7 +1084,7 @@ class _DocParser(html.parser.HTMLParser):
                 # 时丢掉 —— 注释块恰好全是这种形态。
                 self._pending_anchor = anchor_id
             self._frames.append(
-                [tag, a, [], False, False, [], _is_note_box(a), []]
+                [tag, a, [], False, False, [], _is_note_box(a), []],
             )
 
     def handle_endtag(self, tag):
@@ -1176,7 +1176,6 @@ def _resolve_refs(items: list[list]) -> None:
     反向链接除外 —— 那是注释自己的编号，正文那边已经有指过来的链接了）。
     跨文件的落点要靠全书锚点表才能判，见 _finalize_refs。
     """
-    anchors = {item[1] for item in items if item[0] == "anchor"}
     for item in items:
         if item[0] != "text" or len(item) < 4:
             continue
@@ -1480,7 +1479,7 @@ class _ZipBudget:
         if len(infos) > MAX_ZIP_ENTRIES:
             raise EpubReadError(
                 f"这本 EPUB 里有 {len(infos)} 个文件条目，超过 {MAX_ZIP_ENTRIES} 的上限："
-                "包结构不正常，已拒绝导入。"
+                "包结构不正常，已拒绝导入。",
             )
         self._zf = zf
         self._infos = {info.filename: info for info in infos}
@@ -1492,7 +1491,7 @@ class _ZipBudget:
         if declared > MAX_TOTAL_BYTES:
             raise EpubReadError(
                 f"这本 EPUB 解压后约 {declared / 1024 / 1024:.0f} MB，"
-                f"超过 {MAX_TOTAL_BYTES // 1024 // 1024} MB 上限，已拒绝导入。"
+                f"超过 {MAX_TOTAL_BYTES // 1024 // 1024} MB 上限，已拒绝导入。",
             )
         if (
             declared > _RATIO_MIN_TOTAL
@@ -1502,7 +1501,7 @@ class _ZipBudget:
             raise EpubReadError(
                 f"这本 EPUB 的解压膨胀比异常（约 {declared / compressed:.0f} 倍，"
                 f"上限 {MAX_EXPANSION_RATIO} 倍）：包里高度压缩的内容展开会吃掉"
-                "大量内存，已拒绝导入。"
+                "大量内存，已拒绝导入。",
             )
         self._read = 0
 
@@ -1516,7 +1515,7 @@ class _ZipBudget:
         if info.file_size > MAX_ENTRY_BYTES:
             raise EpubReadError(
                 f"包里的 {name} 解压后约 {info.file_size / 1024 / 1024:.1f} MB，"
-                f"超过单条目 {MAX_ENTRY_BYTES // 1024 // 1024} MB 上限，已拒绝导入。"
+                f"超过单条目 {MAX_ENTRY_BYTES // 1024 // 1024} MB 上限，已拒绝导入。",
             )
         chunks: list[bytes] = []
         size = 0
@@ -1529,12 +1528,12 @@ class _ZipBudget:
                 if size > MAX_ENTRY_BYTES:
                     raise EpubReadError(
                         f"包里的 {name} 实际解压超过单条目 "
-                        f"{MAX_ENTRY_BYTES // 1024 // 1024} MB 上限，已拒绝导入。"
+                        f"{MAX_ENTRY_BYTES // 1024 // 1024} MB 上限，已拒绝导入。",
                     )
                 if self._read + size > MAX_TOTAL_BYTES:
                     raise EpubReadError(
                         f"这本 EPUB 累计解压超过 "
-                        f"{MAX_TOTAL_BYTES // 1024 // 1024} MB 上限，已拒绝导入。"
+                        f"{MAX_TOTAL_BYTES // 1024 // 1024} MB 上限，已拒绝导入。",
                     )
                 chunks.append(chunk)
         self._read += size
@@ -1564,7 +1563,7 @@ def read_epub_with_report(path, image_dir=None) -> EpubImport:
         zf = zipfile.ZipFile(src)
     except (zipfile.BadZipFile, OSError) as exc:
         raise EpubReadError(
-            f"打不开 {src.name}：它不是一个合法的 ZIP/EPUB（{exc.__class__.__name__}）"
+            f"打不开 {src.name}：它不是一个合法的 ZIP/EPUB（{exc.__class__.__name__}）",
         ) from exc
     with zf:
         try:
@@ -1575,7 +1574,7 @@ def read_epub_with_report(path, image_dir=None) -> EpubImport:
             # 包内条目查找失败（B09）：这是"包里没有这个文件"，不是我们的 bug。
             raise EpubReadError(
                 f"读不下去 {src.name}：包里缺一个它自己声明过的文件（{exc}）"
-                "——文件可能没下完整，或者被别的工具改过"
+                "——文件可能没下完整，或者被别的工具改过",
             ) from exc
         except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as exc:
             # 这些不是"文件不够规范"而是"文件已损坏/不支持"：章节条目 CRC 坏、
@@ -1587,7 +1586,7 @@ def read_epub_with_report(path, image_dir=None) -> EpubImport:
             # 抛的正是 zlib.error）。所以要给这几类补一句人话。
             raise EpubReadError(
                 f"读不下去 {src.name}：包里有损坏或不支持的内容（{_digest_exc(exc)}）"
-                "——文件可能没下完整，或者带了 DRM"
+                "——文件可能没下完整，或者带了 DRM",
             ) from exc
 
 
@@ -1628,7 +1627,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
 
     resolve = _make_resolver(names)
     opf_path = _find_opf(zf, names, warnings)
-    opf = _parse_opf(zf, opf_path, warnings)
+    opf = _parse_opf(zf, opf_path)
     _check_fixed_layout(opf, warnings)
     _check_drm(zf, names, resolve, warnings, opf)
 
@@ -1651,9 +1650,12 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
             resolved = resolve(item.href, opf.base)
             if resolved and item.media.startswith("image/"):
                 cover_name = resolved
-            elif resolved and (item.media.endswith("xhtml+xml") or resolved.lower().endswith((".xhtml", ".html", ".htm"))):
-                # 封面指向一个页面：从页面里剥出第一张位图（docs/gui-design.md 的「三类图片判定」一节里的 SVG 包位图写法）。
-                cover_name = _first_image_in_doc(zf, resolved, opf.base, resolve) or ""
+            elif resolved and (
+                item.media.endswith("xhtml+xml") or resolved.lower().endswith((".xhtml", ".html", ".htm"))
+            ):
+                # 封面指向一个页面：从页面里剥出第一张位图
+                # （docs/gui-design.md 的「三类图片判定」一节里的 SVG 包位图写法）。
+                cover_name = _first_image_in_doc(zf, resolved, resolve) or ""
     if not cover_name:
         # 兜底：manifest 里 properties="cover-image" 的那张
         for item in opf.items.values():
@@ -1691,7 +1693,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
         )
         warnings.append(
             f"spine 里有 {_skipped_total} 个非 XHTML 文档（{_skipped_kinds}），"
-            "不能重排，已整批跳过——正文可能缺章"
+            "不能重排，已整批跳过——正文可能缺章",
         )
     if not spine_docs:
         # 没有 spine 的包（不规范）：按 manifest 里 xhtml 的声明顺序排。
@@ -1723,13 +1725,13 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
     # --- 目录 ---
     nav_nodes: list[_NavNode] = []
     ncx_item = next(
-        (i for i in opf.items.values() if i.media == "application/x-dtbncx+xml"), None
+        (i for i in opf.items.values() if i.media == "application/x-dtbncx+xml"), None,
     )
     if ncx_item is not None:
         ncx_name = resolve(ncx_item.href, opf.base)
         if ncx_name:
             nav_nodes = _parse_ncx(
-                zf, ncx_name, posixpath.dirname(ncx_name), resolve, warnings
+                zf, ncx_name, posixpath.dirname(ncx_name), resolve, warnings,
             )
     if not nav_nodes:
         nav_item = next((i for i in opf.items.values() if "nav" in i.properties), None)
@@ -1737,7 +1739,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
             nav_name = resolve(nav_item.href, opf.base)
             if nav_name:
                 nav_nodes = _parse_nav(
-                    zf, nav_name, posixpath.dirname(nav_name), resolve, warnings
+                    zf, nav_name, posixpath.dirname(nav_name), resolve, warnings,
                 )
     if not nav_nodes:
         warnings.append("这本书没有可用的 NCX/nav 目录：按 spine 顺序一章一文件切分")
@@ -1752,7 +1754,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
     img_refs: Counter[str] = Counter()
     css_refs: Counter[str] = Counter()
     img_re = re.compile(
-        r"""(?:src|data-src|xlink:href|href)\s*=\s*["']([^"']+)["']""", re.I
+        r"""(?:src|data-src|xlink:href|href)\s*=\s*["']([^"']+)["']""", re.IGNORECASE,
     )
     for name in spine_docs:
         if name in skip_docs:
@@ -1776,7 +1778,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
             css_text = zf.read(css_name).decode("utf-8", "replace")
         except (KeyError, UnicodeDecodeError):
             continue
-        for m in re.finditer(r"url\(\s*['\"]?([^'\")]+)['\"]?\s*\)", css_text, re.I):
+        for m in re.finditer(r"url\(\s*['\"]?([^'\")]+)['\"]?\s*\)", css_text, re.IGNORECASE):
             target = _resolve_ref(m.group(1), posixpath.dirname(css_name), resolve)
             if target and target.lower().endswith(IMAGE_EXTS):
                 css_refs[target] += 1
@@ -1829,7 +1831,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
                         kind=item[2],
                         anchor=pending_anchor,
                         refs=refs,
-                    )
+                    ),
                 )
                 pending_anchor = ""
             elif item[0] == "image":
@@ -1869,7 +1871,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
                 raise EpubReadError(
                     f"插图 {out_name} 的落点就是你要导入的这本 EPUB 本身"
                     f"（{src.name} 的硬链接）：拒绝覆盖原稿。"
-                    "请换一个图片目录，或先删掉那个硬链接。"
+                    "请换一个图片目录，或先删掉那个硬链接。",
                 )
             atomic_write(dest, data, inputs=(src,))
             name_map[target] = out_name
@@ -1882,7 +1884,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
                 caption=caption or "",
                 width=width,
                 height=height,
-            )
+            ),
         )
 
     def _store_back_image(target: str) -> None:
@@ -1919,7 +1921,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
         """从封底页里抠出第一张位图落盘（页里没有图就什么也不做）。"""
         if back_file or out_dir is None:
             return
-        target = _first_image_in_doc(zf, doc, opf.base, resolve)
+        target = _first_image_in_doc(zf, doc, resolve)
         if target:
             _store_back_image(target)
 
@@ -2140,17 +2142,17 @@ def _resolve_ref(ref: str, base: str, resolve) -> str | None:
     return resolve(raw, base)
 
 
-def _first_image_in_doc(zf: zipfile.ZipFile, doc: str, opf_base: str, resolve) -> str | None:
+def _first_image_in_doc(zf: zipfile.ZipFile, doc: str, resolve) -> str | None:
     """从封面页里剥出第一张位图（含 <svg><image xlink:href=...> 的包壳写法）。"""
     try:
         data = zf.read(doc).decode("utf-8", "replace")
     except KeyError:
         return None
-    data = re.sub(r"<!--.*?-->", "", data, flags=re.S)
+    data = re.sub(r"<!--.*?-->", "", data, flags=re.DOTALL)
     for m in re.finditer(
         r"""<(?:img|image)\b[^>]*?(?:src|xlink:href|href)\s*=\s*["']([^"']+)["']""",
         data,
-        re.I,
+        re.IGNORECASE,
     ):
         target = _resolve_ref(m.group(1), posixpath.dirname(doc), resolve)
         if target and target.lower().endswith(IMAGE_EXTS):

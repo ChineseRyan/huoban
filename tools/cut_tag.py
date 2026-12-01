@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+r"""建 tag 的唯一入口：远端 CI 绿 + 版本对得上，两道都过才建 annotated tag。
+
+用法：
+    python -B tools/cut_tag.py --dry-run      # 只检查，不建
+    python -B tools/cut_tag.py                # 两道都过才建
+
+两道门（顺序执行，任一道没过就退出，什么都不建）：
+
+  1. **远端 CI**：跑 `tools/check_remote_ci.py --branch <branch>`（默认 main）。
+     红、还在跑、查不到都算没过 —— 别拿本地绿当远端绿（台账里「CI 红了 48
+     小时没人看」那一条就是靠这一步从文档档抬到检查档）。
+  2. **版本**：跑 `tools/check_version.py`（`__version__` 必须与 CHANGELOG
+     最新条目一致），再核对 tag 名 == `v<__version__>`、且这个 tag 还没建过。
+
+  为什么不直接跑 `check_version.py --require-tag`：它要求
+  `refs/tags/<tag>` **已经存在且指向 HEAD** —— 那是建完 tag 之后 CI 才跑得
+  通的门禁；建 tag 之前跑它必红（鸡生蛋）。所以这里用等价检查：版本一致 +
+  tag 名对得上 + tag 还不存在。
+
+建完打印 tag 名与它指向的提交短哈希。
+
+退出码：
+    0  建好了（`--dry-run`：两道都过，只打印会建什么）
+    1  某道检查没过（CI 非绿 / 版本不一致 / tag 已存在），什么都没建
+    2  环境或用法错误（找不到 git、检查脚本缺失、`git tag` 本身失败），什么都没建
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = ROOT / "tools"
+
+
+def _tool(name: str) -> dict:
+    """按 PATH → host-env.md 的顺序找一个可执行文件（复用 check_env 的解析）。"""
+    sys.path.insert(0, str(TOOLS))
+    import check_env  # noqa: PLC0415 - 同目录脚本，按需导入
+
+    return check_env.resolve_tool(name, check_env.load_tool_table())
+
+
+def _run(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        cmd,
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def _echo(proc: subprocess.CompletedProcess) -> None:
+    """把被调脚本说过的话原样转出来（别让用户猜是哪一道没过）。"""
+    for stream in (proc.stdout, proc.stderr):
+        text = (stream or "").strip()
+        if text:
+            print(text)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="建 tag 的唯一入口：远端 CI 绿 + 版本一致，两道都过才建",
+    )
+    parser.add_argument("--branch", default="main", help="查远端 CI 用的分支（默认 main）")
+    parser.add_argument("--dry-run", action="store_true", help="只检查，不建 tag")
+    parser.add_argument(
+        "--message",
+        default="",
+        help="annotated tag 的说明（默认「活板 <版本>」）",
+    )
+    args = parser.parse_args(argv)
+
+    git = _tool("git")
+    if git["status"] != "found":
+        print(f"找不到 git 命令（{git.get('reason', '未知原因')}）", file=sys.stderr)
+        return 2
+    for script in ("check_remote_ci.py", "check_version.py"):
+        if not (TOOLS / script).is_file():
+            print(f"缺少检查脚本：{TOOLS / script}", file=sys.stderr)
+            return 2
+
+    # ---- 第一道：远端 CI ----
+    ci = _run(
+        [sys.executable, "-B", str(TOOLS / "check_remote_ci.py"), "--branch", args.branch],
+    )
+    _echo(ci)
+    if ci.returncode != 0:
+        print(
+            f"拒绝建 tag：远端 CI 没绿（check_remote_ci.py 退出码 {ci.returncode}）",
+            file=sys.stderr,
+        )
+        return 1
+
+    # ---- 第二道：版本（--require-tag 的建 tag 前等价检查）----
+    # 先确认本地 HEAD 就是远端那个提交：check_remote_ci 只保证「最近一次运行
+    # = origin 当前提交」，本地若还有没推的提交，tag 会指向 CI 从没测过的东西。
+    head_full = _run([git["path"], "rev-parse", "HEAD"]).stdout.strip()
+    remote = _run([git["path"], "ls-remote", "origin", f"refs/heads/{args.branch}"])
+    remote_sha = (remote.stdout.split() or [""])[0] if remote.returncode == 0 else ""
+    if remote_sha and head_full and head_full != remote_sha:
+        print(
+            f"拒绝建 tag：本地 HEAD {head_full[:7]} 与 origin/{args.branch} "
+            f"{remote_sha[:7]} 不一致 —— tag 会指向没跑过 CI 的提交，先把提交推上去",
+            file=sys.stderr,
+        )
+        return 1
+
+    ver = _run([sys.executable, "-B", str(TOOLS / "check_version.py")])
+    _echo(ver)
+    if ver.returncode != 0:
+        print("拒绝建 tag：版本检查没过（__version__ 与 CHANGELOG 不一致）", file=sys.stderr)
+        return 1
+    match = re.search(r"版本一致：([0-9]+\.[0-9]+\.[0-9]+)", ver.stdout)
+    if match is None:
+        print(f"拒绝建 tag：读不出版本号（check_version.py 输出变了）：{ver.stdout!r}", file=sys.stderr)
+        return 2
+    version = match.group(1)
+    tag = f"v{version}"
+
+    existing = _run([git["path"], "rev-parse", "-q", "--verify", f"refs/tags/{tag}"])
+    if existing.returncode == 0:
+        short = (existing.stdout or "").strip()[:7]
+        print(
+            f"拒绝建 tag：{tag} 已经存在（指向 {short}）。"
+            "要重打就先删旧 tag 或升版本号 —— 这一个入口不会覆盖已有 tag。",
+            file=sys.stderr,
+        )
+        return 1
+
+    head = _run([git["path"], "rev-parse", "--short", "HEAD"])
+    if head.returncode != 0:
+        print("拒绝建 tag：拿不到 HEAD 的提交哈希", file=sys.stderr)
+        return 2
+    short_hash = (head.stdout or "").strip()
+
+    if args.dry_run:
+        print(f"两道门都过了（--dry-run，没有建）：会建 {tag} → {short_hash}")
+        return 0
+
+    message = args.message.strip() or f"活板 {version}"
+    made = _run([git["path"], "tag", "-a", tag, "-m", message])
+    if made.returncode != 0:
+        print("git tag 失败：" + (made.stderr.strip() or made.stdout.strip()), file=sys.stderr)
+        return 2
+    print(f"已建 tag {tag} → {short_hash}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

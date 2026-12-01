@@ -59,7 +59,8 @@ def main() -> int:
 
 def _read_ui() -> str:
     """读界面 HTML。编码固定写死 utf-8：界面里有中文，用默认编码在
-    Windows 上会按 cp936 解，直接乱码。"""
+    Windows 上会按 cp936 解，直接乱码。
+    """
     ui = _resource("ui.html")
     try:
         return ui.read_text(encoding="utf-8")
@@ -69,7 +70,7 @@ def _read_ui() -> str:
 
 
 def _drop_listener_count() -> int | None:
-    """pywebview 当前认到的 drop 监听数；读不到返回 None。
+    """Pywebview 当前认到的 drop 监听数；读不到返回 None。
 
     **为什么直接读第三方私有状态**（2026-12-01，0.4.4）：pywebview 6.2.1 的
     `Element.on()` 被 `@_exists` 装饰，`JavascriptException`（含
@@ -141,7 +142,7 @@ def _register_drop(window, api) -> None:
             # 本期只接一个文件（docs/gui-design.md 的「三个实现陷阱」一节陷阱 3）：多个同名 basename 时 pywebview 按
             # unquote 后的文件名匹配并 remove，中途会配错。接第一个是"确定的"。
             window.evaluate_js(
-                "window.__onDropPath && window.__onDropPath(%s)" % _js_str(paths[0])
+                "window.__onDropPath && window.__onDropPath(%s)" % _js_str(paths[0]),
             )
         except Exception as exc:  # noqa: BLE001 - 事件线程会吞异常，必须自己留痕
             _log_drop_callback_failure(exc, paths=paths)
@@ -234,7 +235,7 @@ def _log_drop_paths_missing(event: dict) -> None:
             "文件：" + ("、".join(names) if names else "<无>"),
             f"dnd_state.paths 条数：{paths_count}；num_listeners：{listeners}",
             "",
-        ]
+        ],
     )
 
 
@@ -269,7 +270,7 @@ def _log_drop_callback_failure(exc: Exception, *, paths: list[str]) -> None:
             f"状态：{state}",
             "文件：" + ("、".join(names) if names else "<无>"),
             "",
-        ]
+        ],
     )
 
 
@@ -294,7 +295,7 @@ def _hide_known_paths(text: str, paths: list[str]) -> str:
     """
     import json
 
-    for raw, name in zip(paths, _drop_file_names(paths)):
+    for raw, name in zip(paths, _drop_file_names(paths), strict=False):
         raw = str(raw)
         forms = {raw, json.dumps(raw, ensure_ascii=False)[1:-1]}
         for form in list(forms):
@@ -307,7 +308,7 @@ def _hide_known_paths(text: str, paths: list[str]) -> str:
 
 
 def _log_drop_register_failure(
-    exc: Exception | None, *, attempts: int = 0, detail: str = ""
+    exc: Exception | None, *, attempts: int = 0, detail: str = "",
 ) -> None:
     """拖放注册失败时写一行可定位的日志。
 

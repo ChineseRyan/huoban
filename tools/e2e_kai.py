@@ -132,7 +132,7 @@ def main() -> int:
     check(len(fonts) == 3, "包内字体 3 份", json.dumps(font_sizes, ensure_ascii=False))
 
     faces = dict(re.findall(r"@font-face\s*\{[^}]*?font-family\s*:\s*[\"']([^\"']+)[\"']"
-                            r"[^}]*?url\(\s*[\"']?([^\"')]+)", css, re.S))
+                            r"[^}]*?url\(\s*[\"']?([^\"')]+)", css, re.DOTALL))
     check(
         {"huoban-serif", "huoban-sans", "huoban-kai"} <= set(faces),
         "三条 @font-face 齐全（serif / sans / kai）",

@@ -26,7 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import gui.api as api  # noqa: E402
+from gui import api  # noqa: E402
 
 
 def _bin_roots() -> list[Path]:
@@ -101,7 +101,7 @@ def case_the_assertion_can_turn_red() -> None:
             pass
         else:
             raise AssertionError(
-                "把 _recycle 换成空操作，断言居然还绿——这条断言是废的"
+                "把 _recycle 换成空操作，断言居然还绿——这条断言是废的",
             )
     finally:
         api._recycle = real

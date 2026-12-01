@@ -1,21 +1,25 @@
-"""4 倍截图逐像素量墨迹中线（#W39 第 2、3 条）。
+"""4 倍截图逐像素量墨迹中线（#W39 第 2、3 条；#W135 扩到偏好页那一行）。
 
 为什么不用 DOM 的 rect：薄盒子的 top+height/2 只是「盒子中心」，不等于「字的墨迹中心」——
 `line-height`、上下 padding、字形 ascent/descent 都会让墨迹偏离盒中心。管家明确说过
 「薄盒子量会得出假绿」，所以这里走像素：
 
   1. Python 起一个 HTTP 桥（复用 tools/e2e_ui.py 的 Bridge/Handler），把 gui/api.py 挂成 /api；
-  2. Node（tools/e2e_ink_capture.js）起 headless Chrome、驱动页面到 ④ 页、
+  2. Node（tools/e2e_ink_capture.js）起 headless Chrome、驱动页面到目标屏、
      对每个元素 `Page.captureScreenshot{scale:4}` 截图；
   3. Python 用 Pillow 逐行数「与背景不同的像素」，取第一个/最后一个有墨迹的行当上下缘，
      中线 = 上下缘像素中心的中点；
-  4. 三个元素的中线两两比，差 > 0.5px 报红。
+  4. 两两比中线，差超阈值报红。
 
-同一批图里还顺带量输入框那条下划线的 y（找「接近满宽」的连续行），用来验它有没有被
-padding 改动带歪。
+两种 target：
+  meta  —— ④ 页「输出到」那一行三段字（输出到 / 跟随偏好 / 选目录），阈值 0.5px；
+           另附下划线与 padding A/B。
+  prefs —— 偏好页「输出到」那一行：路径文字 + 右侧箭头，深浅两版各量一次，阈值 1px。
 
 用法：
-    python tools/e2e_ink.py            # 需要 CHROME 环境变量（或默认 CentBrowser 路径）
+    python tools/e2e_ink.py --target meta
+    python tools/e2e_ink.py --target prefs --chrome <chrome> --sample <txt> [--mutate]
+    python tools/e2e_ink.py --target prefs --json-out <path>   # 机器可读结果
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ SCALE = 4
 INK_THRESHOLD = 40        # RGB 单通道差超过它算墨迹
 INK_MIN_PIXELS = 6        # 一行至少这么多墨迹像素才当"有字"（滤掉抗锯齿噪声）
 LINE_MIN_RATIO = 0.55     # 一行墨迹像素占到图宽这个比例 → 当它是下划线
+PREFS_TOLERANCE = 1.0     # 偏好页「文字 vs 箭头」的判据：1px 以内（开发者定）
 
 
 # ---------------------------------------------------------------------------
@@ -49,11 +54,14 @@ LINE_MIN_RATIO = 0.55     # 一行墨迹像素占到图宽这个比例 → 当�
 # ---------------------------------------------------------------------------
 
 
-def start_bridge(tmp: Path):
+def start_bridge(tmp: Path, sample_src: Path | None = None):
     sample_dir = tmp / "samples"
     sample_dir.mkdir(parents=True, exist_ok=True)
-    sample = sample_dir / SAMPLE_SRC.name
-    shutil.copyfile(SAMPLE_SRC, sample)
+    src = Path(sample_src) if sample_src else SAMPLE_SRC
+    if not src.is_file():
+        raise SystemExit(f"样本不存在：{src}")
+    sample = sample_dir / src.name
+    shutil.copyfile(src, sample)
 
     os.environ["HUOBAN_PREFS_PATH"] = str(tmp / "prefs.json")
     os.environ["HUOBAN_WORK_ROOT"] = str(tmp / "work")
@@ -72,13 +80,16 @@ def start_bridge(tmp: Path):
     return httpd, port, sample
 
 
-def capture(tmp: Path, port: int, sample: Path, shot_dir: Path) -> dict:
+def capture(tmp: Path, port: int, sample: Path, shot_dir: Path, *,
+            target: str = "meta", mutate: bool = False) -> dict:
     url = f"http://127.0.0.1:{port}/ui.html"
     cmd = [
         "node", str(ROOT / "tools" / "e2e_ink_capture.js"),
-        url, str(shot_dir), str(sample),
+        url, str(shot_dir), str(sample), f"--target={target}",
     ]
-    print("→ 起浏览器截图（4 倍）…")
+    if mutate:
+        cmd.append("--mutate")
+    print(f"→ 起浏览器截图（4 倍，target={target}{'，反证变异' if mutate else ''}）…")
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=420)
     if r.returncode != 0:
         raise SystemExit("✗ 截图失败：\n" + (r.stderr or r.stdout)[-1500:])
@@ -124,11 +135,17 @@ def row_ink_counts(im: Image.Image, bg: tuple[int, int, int], step: int = 2,
     return out
 
 
-def text_band(im: Image.Image) -> dict:
-    """文字墨迹的上下缘与中线（全部换算成 CSS 坐标，图是 4 倍）。"""
+def text_band(im: Image.Image, *, min_pixels: int = INK_MIN_PIXELS,
+              step: int = 2) -> dict:
+    """文字墨迹的上下缘与中线（全部换算成 CSS 坐标，图是 4 倍）。
+
+    `min_pixels`/`step` 是给「又小又细的字形」用的：13px 的箭头 `›` 在 4 倍图里
+    只有 48px 宽、笔画 3–4 px，按 step=2 采样后每行最多 3 个点，会被默认阈值 6
+    当成噪声丢掉。箭头这类元素传 step=1、min_pixels=2。
+    """
     bg = _background(im)
-    counts = row_ink_counts(im, bg)
-    ys = [y for y, c in enumerate(counts) if c >= INK_MIN_PIXELS]
+    counts = row_ink_counts(im, bg, step=step)
+    ys = [y for y, c in enumerate(counts) if c >= min_pixels]
     if not ys:
         return {"ok": False, "bg": bg, "rows": counts}
     y_top, y_bottom = ys[0], ys[-1]
@@ -184,12 +201,13 @@ def underline_rows(im: Image.Image) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def main() -> int:
+def _measure_meta(*, sample_src: Path | None = None, mutate: bool = False,
+                  json_out: Path | None = None) -> int:
     tmp = Path(tempfile.mkdtemp(prefix="huoban-e2e-ink-"))
     shot_dir = tmp / "shots"
-    httpd, port, sample = start_bridge(tmp)
+    httpd, port, sample = start_bridge(tmp, sample_src)
     try:
-        data = capture(tmp, port, sample, shot_dir)
+        data = capture(tmp, port, sample, shot_dir, target="meta", mutate=mutate)
     finally:
         httpd.shutdown()
 
@@ -271,11 +289,13 @@ def main() -> int:
         ("label", "btn", "「输出到」↔「选目录」"),
         ("input_text", "btn", "「跟随偏好」↔「选目录」"),
     ]
+    pair_result: dict = {}
     for a, b, name in pairs:
         d = now[b]["mid"] - now[a]["mid"]
         ok = abs(d) <= 0.5
         if not ok:
             bad += 1
+        pair_result[name] = {"diff": round(d, 4), "ok": ok, "tolerance": 0.5}
         print(f"  {'ok  ' if ok else 'FAIL'} {name}：{d:+.4f}px")
 
     if old:
@@ -283,7 +303,7 @@ def main() -> int:
         d_old = old["input_text"]["mid"] - old["label"]["mid"]
         print(f"  「输出到」↔「跟随偏好」改前 = {d_old:+.4f}px "
               f"（本次 {now['input_text']['mid'] - now['label']['mid']:+.4f}px）")
-        print(f"  这就是「同一页面、同一视口、只换 padding」的 A/B，不掺版本差异。")
+        print("  这就是「同一页面、同一视口、只换 padding」的 A/B，不掺版本差异。")
 
     print("\n=== 下划线（两组的 y 必须相同）===")
     if ul_now and ul_now.get("ok"):
@@ -305,7 +325,100 @@ def main() -> int:
 
     print("\n" + ("✓ 现状三项两两差都在 0.5px 内" if not bad else f"✗ {bad} 项不过"))
     print(f"（临时目录：{tmp}）")
+    if json_out:
+        Path(json_out).write_text(json.dumps({
+            "target": "meta", "mutate": bool(mutate), "ok": bad == 0,
+            "pairs": pair_result,
+            "mids": {k: round(v["mid"], 3) for k, v in now.items()},
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 0 if not bad else 1
+
+
+def _measure_prefs(*, sample_src: Path | None = None, mutate: bool = False,
+                   json_out: Path | None = None) -> int:
+    """偏好页「输出到」那一行：路径文字 vs 右侧箭头，深浅各量一次。"""
+    tmp = Path(tempfile.mkdtemp(prefix="huoban-e2e-ink-prefs-"))
+    shot_dir = tmp / "shots"
+    httpd, port, sample = start_bridge(tmp, sample_src)
+    try:
+        data = capture(tmp, port, sample, shot_dir, target="prefs", mutate=mutate)
+    finally:
+        httpd.shutdown()
+
+    themes = data.get("themes") or {}
+    result: dict = {"target": "prefs", "mutate": bool(data.get("mutate")),
+                    "tolerance_px": PREFS_TOLERANCE, "themes": {}}
+    bad = 0
+    print("\n=== 偏好页「输出到」墨迹中线（4 倍截图逐像素）===")
+    for theme, cn in (("light", "浅色"), ("dark", "深色")):
+        info = themes.get(theme) or {}
+        items = info.get("items") or {}
+        t_info = items.get("text")
+        c_info = items.get("chev")
+        if not t_info or not c_info:
+            print(f"  ✗ {cn}版：没截到 {'文字' if not t_info else '箭头'}")
+            result["themes"][theme] = {"ok": False, "error": "截图缺失"}
+            bad += 1
+            continue
+        t_im = Image.open(t_info["file"]).convert("RGB")
+        c_im = Image.open(c_info["file"]).convert("RGB")
+        t_band = text_band(t_im)
+        # 箭头是又小又细的字形：逐像素采样、阈值降到 2，否则会被当成噪声丢光。
+        c_band = text_band(c_im, min_pixels=2, step=1)
+        if not t_band.get("ok") or not c_band.get("ok"):
+            print(f"  ✗ {cn}版：有一张图里一个墨迹像素都没找到")
+            result["themes"][theme] = {"ok": False, "error": "无墨迹像素"}
+            bad += 1
+            continue
+        t_mid = t_info["clip"]["y"] + t_band["mid_css"]
+        c_mid = c_info["clip"]["y"] + c_band["mid_css"]
+        diff = c_mid - t_mid
+        diff_px = diff * SCALE
+        ok = abs(diff) <= PREFS_TOLERANCE
+        if not ok:
+            bad += 1
+        print(f"  {'ok  ' if ok else 'FAIL'} {cn}版：文字中线 {t_mid:.2f}，箭头中线 {c_mid:.2f}，"
+              f"差 {diff:+.3f}px（4 倍图 {diff_px:+.1f} 像素）")
+        print(f"        文字像素行 {t_band['y_top_px']}–{t_band['y_bottom_px']}，"
+              f"箭头像素行 {c_band['y_top_px']}–{c_band['y_bottom_px']}；"
+              f"文字 {info.get('textFont')}，箭头 {info.get('chevFont')}")
+        result["themes"][theme] = {
+            "ok": ok, "text_mid": round(t_mid, 3), "chev_mid": round(c_mid, 3),
+            "diff": round(diff, 3), "diff_px": round(diff_px, 2),
+            "text_rows": [t_band["y_top_px"], t_band["y_bottom_px"]],
+            "chev_rows": [c_band["y_top_px"], c_band["y_bottom_px"]],
+            "text_content": info.get("textContent"), "chev_content": info.get("chevContent"),
+        }
+    light = result["themes"].get("light") or {}
+    dark = result["themes"].get("dark") or {}
+    print(f"\n  浅色版中线差 = {light.get('diff')} px；深色版 = {dark.get('diff')} px"
+          f"（判据 {PREFS_TOLERANCE:g}px 以内）")
+    result["ok"] = bad == 0
+    print("\n" + ("✓ 深浅两版都在 1px 内" if not bad else f"✗ {bad} 版超过 1px"))
+    print(f"（临时目录：{tmp}）")
+    if json_out:
+        Path(json_out).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                                  encoding="utf-8")
+    return 0 if not bad else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="4 倍截图逐像素量墨迹中线")
+    ap.add_argument("--target", choices=("meta", "prefs"), default="meta")
+    ap.add_argument("--sample", default="")
+    ap.add_argument("--chrome", default="")
+    ap.add_argument("--mutate", action="store_true", help="反证：内存里把排版弄坏")
+    ap.add_argument("--json-out", default="")
+    ns = ap.parse_args(argv)
+    if ns.chrome:
+        os.environ["CHROME"] = ns.chrome
+    sample = Path(ns.sample) if ns.sample else None
+    json_out = Path(ns.json_out) if ns.json_out else None
+    if ns.target == "prefs":
+        return _measure_prefs(sample_src=sample, mutate=ns.mutate, json_out=json_out)
+    return _measure_meta(sample_src=sample, mutate=ns.mutate, json_out=json_out)
 
 
 if __name__ == "__main__":

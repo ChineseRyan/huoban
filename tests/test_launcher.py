@@ -74,7 +74,7 @@ def _selftest(root: Path):
     """跑一次自检，把 json 报告读回来拆成 {step_name: step}。"""
     code = launcher._selftest()
     report = json.loads(
-        (root / "huoban-selftest.json").read_text(encoding="utf-8")
+        (root / "huoban-selftest.json").read_text(encoding="utf-8"),
     )
     steps = {item["step"]: item for item in report["steps"]}
     return code, report, steps
@@ -206,10 +206,10 @@ def case_frozen_selftest_requires_bundled_fonts() -> None:
     sys.frozen = True
     try:
         assert not launcher._step_is_ok(
-            "fonts", {"release": {"missing": ["HanaMinB.otf"]}}
+            "fonts", {"release": {"missing": ["HanaMinB.otf"]}},
         ), "发行自检缺包内字体仍判通过"
         assert launcher._step_is_ok(
-            "fonts", {"release": {"missing": []}}
+            "fonts", {"release": {"missing": []}},
         ), "三字体齐全时发行自检应通过"
     finally:
         if had:
@@ -304,7 +304,7 @@ def case_startup_system_exit_writes_error_log() -> None:
     launcher._log_dir = lambda: root
     sys.modules["webview"] = dummy
     app_mod._read_ui = lambda: (_ for _ in ()).throw(
-        SystemExit("界面文件读取失败：ui.html（找不到）")
+        SystemExit("界面文件读取失败：ui.html（找不到）"),
     )
     sys.argv = [sys.argv[0]]
     try:

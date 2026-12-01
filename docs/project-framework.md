@@ -37,7 +37,13 @@ GUI 是第五条入口，设计权威是 `docs/gui-design.md`（视图数、js_a
 
 ### 测试怎么跑
 **逐个脚本直跑**，看末行 `N/M passed`；端到端冒烟：`python -B tools/smoke_test.py`。
+静态检查（阻断档，CI 第一步跑的是同一条）：`python -m ruff check --select F,E9,B .`。
 基线条数以实跑为准，不要抄进文档。
+
+### 发版前与查环境的三个工具
+- 远端 CI 绿不绿：`python -B tools/check_remote_ci.py`（可加 `--branch` / `--json`）。
+- 建 tag 的唯一入口：先 `python -B tools/cut_tag.py --dry-run` 看两道门，都过再去掉 `--dry-run`。
+- 查工具装没装：`python -B tools/check_env.py ruff`（PATH + `host-env.md` 登记的绝对路径）。
 
 ## 环境
 - Windows 10 / Python 3.12.1（**开发机**；最低支持 3.10，以 `pyproject.toml` 的 `requires-python` 为准；项目本身跨平台，项目根就是仓库根）

@@ -116,7 +116,7 @@ def case_cli() -> None:
 
 
 def case_clean_cli() -> None:
-    """clean 子命令端到端：三个产物都落盘、输入不动、--json 可解析。"""
+    """Clean 子命令端到端：三个产物都落盘、输入不动、--json 可解析。"""
     titles = [f"第{i}章 标题{i}" for i in range(1, 6)]
     lines = ["更多精彩小说，尽在某某小说网 www.example-novel.com", "目录"]
     lines.extend(titles)                    # 目录 5 条：少于 5 条体检不会认成目录
@@ -157,7 +157,7 @@ def case_clean_cli() -> None:
 
 
 def case_epub_cli() -> None:
-    """epub 子命令端到端：一条命令从脏 TXT 出书，包能回读、输入不动。"""
+    """Epub 子命令端到端：一条命令从脏 TXT 出书，包能回读、输入不动。"""
     titles = [f"第{i}章 标题{i}" for i in range(1, 6)]
     lines = ["更多精彩小说，尽在某某小说网 www.example-novel.com", "目录"]
     lines.extend(titles)
@@ -179,8 +179,8 @@ def case_epub_cli() -> None:
     assert epub.is_file(), "缺少 book.epub"
     assert src.read_bytes() == before, "输入文件被改了"
 
-    import zipfile
     import xml.etree.ElementTree as ET
+    import zipfile
 
     with zipfile.ZipFile(epub) as z:
         names = z.namelist()

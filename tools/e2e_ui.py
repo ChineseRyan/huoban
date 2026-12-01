@@ -31,7 +31,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -66,7 +65,7 @@ def find_sample(explicit: str | os.PathLike | None = None) -> Path:
     raw = explicit or os.environ.get("HUOBAN_E2E_SAMPLE")
     if not raw:
         raise SystemExit(
-            "找不到样本：请用 --sample 指定，或设置 HUOBAN_E2E_SAMPLE 环境变量"
+            "找不到样本：请用 --sample 指定，或设置 HUOBAN_E2E_SAMPLE 环境变量",
         )
     path = Path(raw).expanduser()
     if not path.is_file():
@@ -90,6 +89,15 @@ class Bridge:
         self.result = None
         self.event = threading.Event()
         self.calls: list[str] = []
+        # 记「带参数的调用」，供场景判「界面到底送了什么」。
+        # 只记这几个：build_epub 的 meta 是字体勾那条用例的核心证据，
+        # prefs_save 用来确认偏好确实被改过。别的调用参数太大（封面 base64），不记。
+        self.records: list[dict] = []
+        # 时间控制：场景可以把 job_poll 压住，让「处理中」那一屏多停一会儿，
+        # 以便采到字模。**只影响轮询节奏，不伪造任何数据**：放行后仍走真 pipeline。
+        self.hold_polls = False
+        # 最近一次带 glyphs 的 job_poll 载荷（界面真的收到的那一份）。
+        self.glyph_payload: dict | None = None
         self.lock = threading.Lock()
 
     def page(self) -> str:
@@ -105,10 +113,20 @@ class Bridge:
             return {"__error__": f"没有这个方法：{method}"}
         with self.lock:
             self.calls.append(method)
+            if method in ("build_epub", "prefs_save", "import_file"):
+                self.records.append({"method": method, "args": args})
+        if method == "job_poll" and self.hold_polls:
+            # 压住轮询：界面停在处理中那一屏，字模才有时间长出来。
+            return {"done": False, "error": "", "error_detail": "",
+                    "error_title": "", "payload": None, "can_continue": False}
         try:
             out = fn(*args)
         except Exception:  # noqa: BLE001 —— 桥要把异常送回页面，不能打断服务
             return {"__error__": traceback.format_exc(limit=3)}
+        if method == "job_poll" and isinstance(out, dict):
+            payload = out.get("payload")
+            if isinstance(payload, dict) and payload.get("glyphs"):
+                self.glyph_payload = payload
         if out is None:
             return {}
         return out
@@ -150,6 +168,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.bridge.result = json.loads(raw.decode("utf-8"))
                 self.bridge.event.set()
                 self._json(200, {"ok": True})
+                return
+            if self.path == "/control":
+                req = json.loads(raw.decode("utf-8") or "{}")
+                if "hold" in req:
+                    self.bridge.hold_polls = bool(req["hold"])
+                self._json(200, {"ok": True, "hold": self.bridge.hold_polls})
                 return
             self._json(404, {"__error__": "not found"})
         except Exception:  # noqa: BLE001
@@ -895,6 +919,192 @@ SCENARIOS["outdiralign"] = SCENARIO_OUTDIRALIGN
 
 
 # ---------------------------------------------------------------------------
+# 场景九：付梓屏的字模来自 payload.glyphs（真构建、真取样）
+# ---------------------------------------------------------------------------
+#
+# 旧用例读 ui.html 源码断言「有 currentPayload.glyphs 这个字符串」。那是
+# 死抠细节：把取值改成写死古文、字符串还在别处，它照样绿。
+# 这里改成真行为：真拖一本书、真点付梓、真采 `.bg-glyph` 里印出来的字，
+# 再和后端真的下发的 payload.glyphs 逐字比。
+#
+# 时间控制：小书打包太快（几百毫秒），而字模第一枚在 900ms 才落。为了能
+# 观测，场景在点付梓前把 job_poll 压住（/control hold=true），采到字模后
+# 再放行 —— **只压节奏，不伪造数据**，放行后仍走真 pipeline 直到完成页。
+
+
+SCENARIO_INKGLYPHS = _COMMON + r"""
+  async function hold(on){
+    await fetch('/control', {method:'POST', body: JSON.stringify({hold: !!on})});
+  }
+  async function waitForInk(minCount, ms){
+    var t0 = Date.now(), texts = [];
+    while (Date.now() - t0 < ms){
+      var nodes = document.querySelectorAll('#busy-stage .bg-glyph');
+      texts = [];
+      for (var i = 0; i < nodes.length; i++){
+        var t = (nodes[i].textContent || '').trim();
+        if (t) { texts.push(t); }
+      }
+      if (texts.length >= minCount) { return texts; }
+      await sleep(120);
+    }
+    return texts;
+  }
+  (async function(){
+    try {
+      await api('prefs_save', [{format: 'epub', fonts: false, outdir: ''}]);
+      await importBook(E.sample);
+      await gotoMeta();
+      await hold(true);
+      $('btn-build').click();
+      await until(function(){ return view() === 'busy'; }, 20000, '付梓处理中页');
+      var glyphs = await waitForInk(4, 15000);
+      var slots = document.querySelectorAll('#busy-stage .bg-slot').length;
+      await hold(false);
+      await until(function(){
+        return view() === 'done' || view() === 'error';
+      }, 180000, '打包完成');
+      var err = '';
+      if (view() === 'error') { err = ($('err-body') || {}).textContent || ''; }
+      await post({__ok: true, data: {
+        glyphs: glyphs, slots: slots, view: view(), error: String(err).slice(0, 400)
+      }});
+    } catch (e) {
+      await hold(false);
+      await post({__ok: false, error: String((e && e.stack) || e)});
+    }
+  })();
+})();
+</script>
+"""
+
+SCENARIOS["inkglyphs"] = SCENARIO_INKGLYPHS
+
+
+# ---------------------------------------------------------------------------
+# 场景十：④ 页字体勾「用户碰过就保持、换书才回初值」
+# ---------------------------------------------------------------------------
+
+
+SCENARIO_FONTSTICK = _COMMON + r"""
+  function fontBox(){ return $('m-fonts'); }
+  (async function(){
+    try {
+      // 偏好关掉字体：没碰过的书应当显示为不勾（初值跟偏好）。
+      await api('prefs_save', [{format: 'epub', fonts: false, outdir: ''}]);
+      await importBook(E.sample);
+      await gotoMeta();
+      var initial = fontBox().checked;
+
+      fontBox().click();
+      await sleep(250);
+      var touched = fontBox().checked;
+
+      // 触发一次重画：④ 页回箭头会重画 ② 结果页，再「复核 → 校定」回到 ④ 页，
+      // renderMeta 会再跑一遍（这条路径就是用户真实的重进方式）。
+      $('btn-meta-back').click();
+      await until(function(){ return view() === 'result'; }, 20000, '回结果页');
+      await sleep(400);
+      $('btn-review').click();
+      await until(function(){ return view() === 'review'; }, 20000, '复核页');
+      await sleep(400);
+      $('btn-accept').click();
+      await until(function(){ return view() === 'meta'; }, 60000, '再次进 ④ 页');
+      await sleep(600);
+      var afterRedraw = fontBox().checked;
+
+      // 换一本书：fontsTouched 清回未动状态，初值重新跟偏好（应回到不勾）。
+      await importBook(E.sample);
+      await gotoMeta();
+      var afterNewBook = fontBox().checked;
+
+      await post({__ok: true, data: {
+        initial: initial, touched: touched,
+        afterRedraw: afterRedraw, afterNewBook: afterNewBook
+      }});
+    } catch (e) {
+      await post({__ok: false, error: String((e && e.stack) || e)});
+    }
+  })();
+})();
+</script>
+"""
+
+SCENARIOS["fontstick"] = SCENARIO_FONTSTICK
+
+
+# ---------------------------------------------------------------------------
+# 场景十一：build_epub 实际收到的 meta.fonts（没碰过必须是 null）
+# ---------------------------------------------------------------------------
+
+
+SCENARIO_BUILDARGS = _COMMON + r"""
+  async function buildAndWait(title, label){
+    // 两趟用不同书名：同名会撞上「成品同名」确认弹窗，界面停在 ④ 页不动，
+    // 那是另一条契约，不该混进本场景。
+    $('m-title').value = title;
+    $('m-title').dispatchEvent(new Event('input', {bubbles: true}));
+    await sleep(150);
+    $('btn-build').click();
+    await until(function(){
+      return view() === 'done' || view() === 'error';
+    }, 180000, label);
+    var err = '';
+    if (view() === 'error') { err = ($('err-body') || {}).textContent || ''; }
+    await sleep(250);   // 等桥把这一次 build_epub 的参数记全
+    return {view: view(), error: String(err).slice(0, 300)};
+  }
+  (async function(){
+    try {
+      // 偏好开着字体：这样「送 null」与「送当前勾」在结果上能区分开。
+      await api('prefs_save', [{format: 'epub', fonts: true, outdir: ''}]);
+
+      // 第一趟：完全不碰字体勾。
+      await importBook(E.sample);
+      await gotoMeta();
+      var untouchedBox = $('m-fonts').checked;
+      var run1 = await buildAndWait('构建入参甲', '第一次打包（没碰字体）');
+
+      // 第二趟：碰一下字体勾，再打包。
+      await importBook(E.sample);
+      await gotoMeta();
+      var beforeClick = $('m-fonts').checked;
+      $('m-fonts').click();
+      await sleep(250);
+      var afterClick = $('m-fonts').checked;
+      var run2 = await buildAndWait('构建入参乙', '第二次打包（碰过字体）');
+
+      await post({__ok: true, data: {
+        untouchedBox: untouchedBox, beforeClick: beforeClick,
+        afterClick: afterClick, run1: run1, run2: run2
+      }});
+    } catch (e) {
+      await post({__ok: false, error: String((e && e.stack) || e)});
+    }
+  })();
+})();
+</script>
+"""
+
+SCENARIOS["buildargs"] = SCENARIO_BUILDARGS
+
+
+# 反证用的内存变异：**只改内存里的 ui.html 字符串，绝不写盘**。
+# 每条都是「把对应功能弄坏」，场景必须因此报失败。
+MUTATIONS = {
+    "inkglyphs": (
+        "var g = currentPayload && currentPayload.glyphs;",
+        'var g = "永和九年岁在癸丑，暮春之初，会于会稽山阴之兰亭";',
+    ),
+    "fontstick": ("if (!fontsTouched) {", "if (true) {"),
+    "buildargs": (
+        'fonts: fontsTouched ? el("m-fonts").checked : null',
+        'fonts: el("m-fonts").checked',
+    ),
+}
+
+
+# ---------------------------------------------------------------------------
 # 跑一个场景
 # ---------------------------------------------------------------------------
 
@@ -905,6 +1115,7 @@ def run_scenario(
     *,
     sample_src: str | os.PathLike | None = None,
     chrome: str | os.PathLike | None = None,
+    mutate: bool = False,
 ) -> dict:
     chrome = find_chrome(chrome)
     sample_src = find_sample(sample_src)
@@ -933,6 +1144,16 @@ def run_scenario(
 
     bridge = Bridge()
     bridge.ui_html = (ROOT / "gui" / "ui.html").read_text(encoding="utf-8")
+    mutation_note = ""
+    if mutate:
+        pair = MUTATIONS.get(name)
+        if pair is None:
+            raise SystemExit(f"场景 {name} 没有定义反证变异")
+        old, new = pair
+        if old not in bridge.ui_html:
+            raise SystemExit(f"反证变异没命中（源码里找不到）：{old!r}")
+        bridge.ui_html = bridge.ui_html.replace(old, new, 1)
+        mutation_note = f"{old!r} -> {new!r}"
     bridge.scenario = SCENARIOS[name]
     # 场景脚本必须闭合：漏一个 </script> 时页面整段不执行，桥会静默等满
     # timeout（实测白等 5 分钟、看不出任何错误）。开跑前先自检。
@@ -940,7 +1161,7 @@ def run_scenario(
     if script.count("<script") != script.count("</script>"):
         raise SystemExit(
             f"场景 {name} 的脚本没闭合：<script {script.count('<script')} 个，"
-            f"</script> {script.count('</script>')} 个"
+            f"</script> {script.count('</script>')} 个",
         )
     bridge.env = env
 
@@ -990,6 +1211,9 @@ def run_scenario(
         raise SystemExit(f"[{name}] 场景没有回报结果（超时 {timeout:.0f}s）")
     result["_calls"] = len(bridge.calls)
     result["_tmp"] = str(tmp)
+    result["_records"] = list(bridge.records)
+    result["_glyph_payload"] = bridge.glyph_payload
+    result["_mutated"] = mutation_note
     result["_dirs"] = {
         "prefdir": str(prefdir),
         "bookdir": str(bookdir),
@@ -1370,6 +1594,105 @@ def _files_with_suffix(d: Path, suffix: str) -> list[Path]:
     return sorted(p for p in d.iterdir() if p.is_file() and p.suffix.lower() == suffix)
 
 
+# ---------------------------------------------------------------------------
+# 三个新场景的判定
+# ---------------------------------------------------------------------------
+
+# 《兰亭集序》是旧版写死的兜底文案。真书里当然可能出现其中某个字，
+# 所以只用来做「提示性证据」：真要判的是「每枚字都在 payload.glyphs 里」。
+_HARDCODED_POEM = "永和九年岁在癸丑暮春之初会于会稽山阴之兰亭"
+
+
+def judge_inkglyphs(res: dict) -> list[dict]:
+    d = res.get("data") or {}
+    captured = [str(x) for x in (d.get("glyphs") or [])]
+    payload = res.get("_glyph_payload") or {}
+    expected = str(payload.get("glyphs") or "")
+    checks: list[dict] = []
+
+    checks.append(_pass(
+        d.get("view") == "done",
+        "付梓真的跑完（到完成页）",
+        f"view={d.get('view')!r}，error={d.get('error')!r}",
+    ))
+    checks.append(_pass(
+        len(expected) >= 8,
+        "后端确实下发了 payload.glyphs",
+        f"payload.glyphs={expected[:24]!r}（{len(expected)} 字）",
+    ))
+    checks.append(_pass(
+        len(captured) >= 3,
+        "付梓屏采到字模（≥3 枚）",
+        f"采到 {len(captured)} 枚：{captured[:12]}；屏上槽位 {d.get('slots')} 个",
+    ))
+    missing = [ch for ch in captured if expected and ch not in expected]
+    checks.append(_pass(
+        bool(captured) and not missing,
+        "每枚字模都来自 payload.glyphs",
+        f"不在 payload 里的：{missing[:12]}" if missing
+        else f"全部命中（payload {len(expected)} 字，示例 {expected[:16]!r}）",
+    ))
+    # 写死古文时，采到的字通常一个都不在 payload 里；这里再单列一条，
+    # 让失败原因一眼能看出是「印了别人的书」。
+    poem_hits = [ch for ch in captured if ch in _HARDCODED_POEM and ch not in expected]
+    checks.append(_pass(
+        not poem_hits,
+        "没有印写死的《兰亭集序》",
+        f"命中的写死字：{poem_hits[:12]}" if poem_hits else "未出现",
+    ))
+    return checks
+
+
+def judge_fontstick(res: dict) -> list[dict]:
+    d = res.get("data") or {}
+    checks = [
+        _pass(d.get("initial") is False,
+              "④ 页字体初值跟偏好（偏好关 → 不勾）",
+              f"initial checked={d.get('initial')}"),
+        _pass(d.get("touched") is True,
+              "用户点一下字体勾就生效",
+              f"点后 checked={d.get('touched')}"),
+        _pass(d.get("afterRedraw") is True,
+              "④ 页重画后保住用户的勾（不冲回偏好）",
+              f"重画后 checked={d.get('afterRedraw')}"),
+        _pass(d.get("afterNewBook") is False,
+              "换一本书后初值重新跟偏好",
+              f"换书后 checked={d.get('afterNewBook')}"),
+    ]
+    return checks
+
+
+def judge_buildargs(res: dict) -> list[dict]:
+    d = res.get("data") or {}
+    records = res.get("_records") or []
+    metas = []
+    for rec in records:
+        if rec.get("method") != "build_epub":
+            continue
+        args = rec.get("args") or []
+        metas.append(args[1] if len(args) >= 2 else None)
+    font_values = [m.get("fonts") if isinstance(m, dict) else "<无 meta>" for m in metas]
+    v0 = font_values[0] if len(font_values) > 0 else "<没记到>"
+    v1 = font_values[1] if len(font_values) > 1 else "<没记到>"
+    checks = [
+        _pass((d.get("run1") or {}).get("view") == "done"
+              and (d.get("run2") or {}).get("view") == "done",
+              "两趟都真的打包完成",
+              f"run1={(d.get('run1') or {}).get('view')}，run2={(d.get('run2') or {}).get('view')}"),
+        _pass(len(font_values) >= 2,
+              "桥记到了两趟 build_epub 的入参",
+              f"记录 {len(font_values)} 趟：{font_values}"),
+        _pass(bool(font_values) and font_values[0] is None,
+              "没碰过字体时 build 收到的是 null",
+              f"第一趟 meta.fonts={v0!r}（④ 页勾={d.get('untouchedBox')}）"),
+        _pass(len(font_values) >= 2 and isinstance(font_values[1], bool)
+              and font_values[1] == d.get("afterClick"),
+              "碰过字体时 build 收到的是布尔且等于界面状态",
+              f"第二趟 meta.fonts={v1!r}，界面={d.get('afterClick')}（点前 {d.get('beforeClick')}）"),
+    ]
+    return checks
+
+
 def judge_outdiralign(res: dict) -> list[dict]:
     d = res.get("data") or {}
     empty = d.get("empty") or {}
@@ -1514,7 +1837,6 @@ def judge_chev(res: dict) -> list[dict]:
     def one(label: str, bundle: dict, theme: str = "") -> None:
         states = (bundle or {}).get("states") or {}
         css = states.get("css") or {}
-        zero = states.get("zero") or {}
         tag = f"（{theme}）" if theme else ""
         if not css:
             checks.append(_pass(False, label + tag, "没量到"))
@@ -1553,7 +1875,7 @@ def judge_chev(res: dict) -> list[dict]:
         states = (bundle or {}).get("states") or {}
         zero = states.get("zero") or {}
         checks.append(_pass(
-            abs((zero.get("inkDiff", 99))) < 0.5,
+            abs(zero.get("inkDiff", 99)) < 0.5,
             f"去掉 top:-2px 后是否就对齐了（长路径·{label}）",
             fmt(bundle, "zero") if zero else "没量到",
         ))
@@ -1579,6 +1901,103 @@ def print_report(name: str, res: dict, checks: list[dict]) -> bool:
     return ok_n == len(checks)
 
 
+# ---------------------------------------------------------------------------
+# 截图量测场景（走 tools/e2e_ink.py 的 4 倍截图管线）
+# ---------------------------------------------------------------------------
+#
+# 这两条不是「浏览器点一遍」，而是「截图 + 逐像素量墨迹中线」：DOM 盒子的
+# top+height/2 不等于字的墨迹中心，薄盒子会得出假绿。所以单独走一支，
+# 但仍然从 `--only <名字>` 进、按同样的 ok/FAIL 行报，tests/ 的解析不用改。
+
+
+INK_SCENARIOS = {
+    "inkchev": {
+        "target": "prefs",
+        "label": "输出目录文字与箭头墨迹居中对齐（1px 以内）",
+    },
+    "inkmeta": {
+        "target": "meta",
+        "label": "④ 页输出到三段文字墨迹居中对齐（0.5px 以内）",
+    },
+}
+
+
+def run_ink_measure(
+    name: str,
+    *,
+    sample_src: str | os.PathLike,
+    chrome: str | os.PathLike,
+    mutate: bool = False,
+    timeout: float = 420.0,
+) -> tuple[dict, list[dict]]:
+    """调 tools/e2e_ink.py 做截图量测，把 JSON 结果翻成检查项。"""
+    spec = INK_SCENARIOS[name]
+    target = spec["target"]
+    tmp = Path(tempfile.mkdtemp(prefix=f"huoban-ink-{target}-"))
+    json_path = tmp / "ink.json"
+    cmd = [
+        sys.executable, "-B", str(ROOT / "tools" / "e2e_ink.py"),
+        "--target", target,
+        "--sample", str(sample_src),
+        "--chrome", str(chrome),
+        "--json-out", str(json_path),
+    ]
+    if mutate:
+        cmd.append("--mutate")
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout)
+    data: dict = {}
+    if json_path.is_file():
+        try:
+            data = json.loads(json_path.read_text(encoding="utf-8"))
+        except ValueError:
+            data = {}
+    res = {
+        "__ok": True,
+        "_calls": 0,
+        "_tmp": str(tmp),
+        "_mutated": (f"内存变异（target={target}）" if mutate else ""),
+        "exit": proc.returncode,
+        "stdout_tail": (proc.stdout or "")[-1200:],
+        "stderr_tail": (proc.stderr or "")[-800:],
+    }
+    checks: list[dict] = []
+    if not data:
+        checks.append(_pass(
+            False, spec["label"],
+            "量测脚本没产出 JSON（退出码 "
+            f"{proc.returncode}）：\n{(proc.stdout or '')[-600:]}\n{(proc.stderr or '')[-400:]}",
+        ))
+        return res, checks
+
+    if name == "inkchev":
+        themes = data.get("themes") or {}
+        light = themes.get("light") or {}
+        dark = themes.get("dark") or {}
+        ok = bool(data.get("ok")) and bool(light.get("ok")) and bool(dark.get("ok"))
+        detail = (
+            f"浅色版中线差 = {light.get('diff', '未量到')} px；"
+            f"深色版 = {dark.get('diff', '未量到')} px"
+            f"（判据 1px 以内；4 倍图 {light.get('diff_px', '—')} / {dark.get('diff_px', '—')} 像素）"
+        )
+        checks.append(_pass(ok, spec["label"], detail))
+        # 再单列一条「两版都真的量到了」，免得 0/缺失被当成通过。
+        checks.append(_pass(
+            bool(light) and bool(dark),
+            "深浅两版都量到了墨迹",
+            f"light={bool(light)}，dark={bool(dark)}；临时目录 {tmp}",
+        ))
+    else:
+        pairs = data.get("pairs") or {}
+        ok = bool(data.get("ok")) and bool(pairs)
+        detail = (
+            "三对中线差：" + "；".join(f"{k}={v.get('diff')}" for k, v in pairs.items())
+            if pairs else "没量到三对中线差"
+        )
+        checks.append(_pass(ok, spec["label"], detail))
+    return res, checks
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="活板端到端界面验收")
     ap.add_argument("--only", default="", help="只跑一个场景")
@@ -1591,11 +2010,30 @@ def main() -> int:
         "--chrome", default="",
         help="Chrome/CentBrowser 可执行文件路径（也可设 CHROME）",
     )
+    ap.add_argument(
+        "--mutate", action="store_true",
+        help="反证用：在内存里把对应功能弄坏（绝不写盘），场景必须因此报失败",
+    )
     ns = ap.parse_args()
+
+    # 截图量测场景：单独走 4 倍截图管线，但仍按 --only <名字> 报 ok/FAIL 行。
+    if ns.only in INK_SCENARIOS:
+        res, checks = run_ink_measure(
+            ns.only,
+            sample_src=find_sample(ns.sample or None),
+            chrome=find_chrome(ns.chrome or None),
+            mutate=ns.mutate,
+            timeout=ns.timeout,
+        )
+        if res.get("_mutated"):
+            print(f"\n[反证模式] {ns.only}：{res['_mutated']}")
+        ok = print_report(ns.only, res, checks)
+        print("\n" + ("✓ 全部通过" if ok else "✗ 1 个场景不通过"))
+        return 0 if ok else 1
 
     names = [ns.only] if ns.only else [
         "tick", "outdir", "chev", "prefclear", "metaoutdir", "metachrome",
-        "outdiralign", "buttons", "atoms",
+        "outdiralign", "buttons", "atoms", "inkglyphs", "fontstick", "buildargs",
     ]
     judges = {
         "tick": lambda r: judge_tick(r),
@@ -1607,6 +2045,9 @@ def main() -> int:
         "outdiralign": lambda r: judge_outdiralign(r),
         "buttons": lambda r: judge_buttons(r),
         "atoms": lambda r: judge_atoms(r),
+        "inkglyphs": lambda r: judge_inkglyphs(r),
+        "fontstick": lambda r: judge_fontstick(r),
+        "buildargs": lambda r: judge_buildargs(r),
     }
     bad = 0
     for name in names:
@@ -1617,7 +2058,10 @@ def main() -> int:
             timeout=ns.timeout,
             sample_src=ns.sample or None,
             chrome=ns.chrome or None,
+            mutate=ns.mutate,
         )
+        if res.get("_mutated"):
+            print(f"\n[反证模式] {name}：{res['_mutated']}")
         checks = judges[name](res)
         if not print_report(name, res, checks):
             bad += 1

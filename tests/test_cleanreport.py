@@ -42,7 +42,7 @@ def _base_report() -> dict:
                     "text": "更多精彩小说请访问 www.example.com",
                     "keywords": ["更多精彩", "www"],
                     "has_url": True,
-                }
+                },
             ],
             "toc": [{"line": 5, "text": "目录"}, {"line": 6, "text": "第一章 起始"}],
             "merged": [{"lines": [17, 18], "result": "他站在城门口，望着远处的灯火。"}],
@@ -105,7 +105,7 @@ def case_samples_empty() -> None:
 
 
 def case_samples_missing_keys() -> None:
-    """samples 连键都没有（防御性）：照样不炸，按"没留样例"如实说明。"""
+    """Samples 连键都没有（防御性）：照样不炸，按"没留样例"如实说明。"""
     r = _base_report()
     r["samples"] = {}
     r["dropped"] = {"ad": 0, "toc": 0, "extra_blank": 5}
@@ -116,7 +116,7 @@ def case_samples_missing_keys() -> None:
 
 
 def case_warnings_empty() -> None:
-    """warnings 为空：小节必须还在，写"无"。"""
+    """Warnings 为空：小节必须还在，写"无"。"""
     r = _base_report()
     r["warnings"] = []
     out = render_clean_markdown(r)
@@ -145,7 +145,7 @@ def case_pipe_in_cell() -> None:
     """单元格含竖线：必须转义成 「反斜杠 + 竖线」，否则表格会被撑破。"""
     r = _base_report()
     r["samples"]["ad"] = [
-        {"line": 3, "text": "a|b|c 广告", "keywords": ["a|b"], "has_url": False}
+        {"line": 3, "text": "a|b|c 广告", "keywords": ["a|b"], "has_url": False},
     ]
     out = render_clean_markdown(r)
     assert r"a\|b\|c" in out, out
@@ -381,7 +381,7 @@ def case_long_text_clipped() -> None:
     long_text = "广" * 120
     r = _base_report()
     r["samples"]["ad"] = [
-        {"line": 8, "text": long_text, "keywords": ["广"], "has_url": True}
+        {"line": 8, "text": long_text, "keywords": ["广"], "has_url": True},
     ]
     r["samples"]["toc"] = [{"line": 9, "text": long_text}]
     r["samples"]["merged"] = [{"lines": [10, 11, 12], "result": long_text}]

@@ -445,7 +445,6 @@ def case_every_template_actually_textured():
 
     # 「对」还要单独验下半块：「对」的上下两块底色不同，各自上色。
     # 只验整张不同是不够的 —— 上半块铺了纹理、下半块忘掉，整张照样不同。
-    from PIL import Image
     cv = cover._Canvas(1200, 1600, cover.THEME_TABLE["zheshi"])
     cv.cur = "对"
     spec = {"title": "书E", "author": "某人", "subtitle": "", "source": ""}
@@ -619,8 +618,6 @@ def case_back_cover_paper_follows_cover():
     封底与封面同源（都走 _Canvas 的 cv.cur + cv.new()），所以这里钉两件事：
     主色贴近该配色的 bg，且像素不止一种（纸纹真的铺上了）。
     """
-    from PIL import Image
-
     for tpl in ("章", "夜"):
         theme = cover.ALLOWED[tpl][0]
         look = _back_look("tpl", template=tpl, theme=theme)
@@ -631,7 +628,7 @@ def case_back_cover_paper_follows_cover():
         assert len(colors) > 1, f"{tpl}：纸面是一块纯色（纸纹没铺上）"
         common = max(colors, key=lambda c: c[0])[1]
         want = cover._rgb(cover.THEME_TABLE[theme]["bg"])
-        assert all(abs(a - b) <= 24 for a, b in zip(common, want)), (
+        assert all(abs(a - b) <= 24 for a, b in zip(common, want, strict=False)), (
             f"{tpl}：纸面主色 {common} 离配色底色 {want} 太远")
 
 
@@ -648,7 +645,7 @@ def case_back_cover_dark_theme_lifts_the_seal():
         got = cover._seal_color(cover.THEME_TABLE[theme]["ac"], True)
         assert got != ac and cover._lum(got) > cover._lum(ac), f"{theme}：深底印没提亮"
         assert sorted(range(3), key=lambda i: ac[i]) == sorted(
-            range(3), key=lambda i: got[i]
+            range(3), key=lambda i: got[i],
         ), f"{theme}：提亮后色相被改掉了（通道大小顺序变了）"
 
 
@@ -863,10 +860,10 @@ def case_make_look_draws_both_kinds():
     assert a != b, "整幅画与版式画出了同一张图"
     # 与直接调 make_cover 等价（make_look 只是分派，不该多做什么）
     assert cover.make_look(tpl, "书E") == cover.make_cover(
-        "书E", template=tpl["template"], theme=tpl["theme"]
+        "书E", template=tpl["template"], theme=tpl["theme"],
     )
     assert cover.make_look(bg, "书E") == cover.make_cover(
-        "书E", background=bg["background"]
+        "书E", background=bg["background"],
     )
 
 
@@ -904,7 +901,7 @@ def case_design_scale_same_layout_at_any_size():
         assert len(big) == len(small), (
             f"{tpl}：小画布上少画/多画了文字块（{big} vs {small}）"
         )
-        for b, s in zip(big, small):
+        for b, s in zip(big, small, strict=False):
             if b <= 0:
                 continue
             ratio = s / b
@@ -1040,7 +1037,7 @@ def case_font_missing_raises_cover_error():
     try:
         cover._FONT_PATHS.clear()
         cover._FONT_PATHS["serif"] = None  # 直接钉死"没有"
-        cover._font_dirs = lambda: []  # type: ignore[assignment]
+        cover._font_dirs = list  # type: ignore[assignment]
         try:
             cover.F("serif", 40)
         except cover.CoverError as exc:
