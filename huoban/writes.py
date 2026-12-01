@@ -51,14 +51,47 @@ def conflicts(targets: Iterable[Path], *inputs: Path) -> list[Path]:
     return hits
 
 
+# Windows 的文件属性位与重解析点 tag。数值取自 Win32 头文件，本机实测：
+# junction 属性 0x410 / tag 0xA0000003，文件符号链接 0x420 / tag 0xA000000C。
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+_IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
+_IO_REPARSE_TAG_SYMLINK = 0xA000000C
+
+
 def _is_link(path: Path) -> bool:
+    """符号链接与 junction（目录联接）都算链接，一律不跟随。
+
+    **为什么不再用 `Path.is_junction()`**：它是 Python 3.12 才加的方法，
+    而本项目 `requires-python = ">=3.10"`、CI 也跑 3.10。旧实现写的是
+    `getattr(path, "is_junction", None)` —— 3.10 上拿到 None，junction
+    被当成普通目录直接放行，这条护栏在最低版本上等于没有。
+
+    改用 3.10 就有的 `os.stat_result` 字段：
+      · `st_file_attributes`（3.5+）里的 `FILE_ATTRIBUTE_REPARSE_POINT`
+        表示这是个重解析点；
+      · `st_reparse_tag`（3.8+）用 `IO_REPARSE_TAG_MOUNT_POINT` /
+        `IO_REPARSE_TAG_SYMLINK` 区分 junction 与符号链接。
+    只看 `is_symlink()` 不够：`os.path.islink` 对目录 junction 返回 False
+    （Python 3.8 的 what's new 里写明了「S_IFLNK 只给符号链接」）。
+
+    非 Windows 没有这两个字段，退回 `is_symlink()`（POSIX 只有符号链接）。
+    其它重解析点（云盘占位符等）不当作链接 —— 这与 `Path.is_junction()`
+    的语义一致，免得正常目录被误拒。
+    """
     try:
         if path.is_symlink():
             return True
-        checker = getattr(path, "is_junction", None)
-        return bool(checker and checker())
     except OSError:
         return False
+    try:
+        st = os.stat(path, follow_symlinks=False)
+    except OSError:
+        return False
+    attrs = getattr(st, "st_file_attributes", 0) or 0
+    if not attrs & _FILE_ATTRIBUTE_REPARSE_POINT:
+        return False
+    tag = getattr(st, "st_reparse_tag", 0) or 0
+    return tag in (_IO_REPARSE_TAG_MOUNT_POINT, _IO_REPARSE_TAG_SYMLINK)
 
 
 def _reject_links(path: Path) -> None:

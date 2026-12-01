@@ -2564,6 +2564,148 @@ def case_drop_event_with_path_does_not_log():
     assert "C:/书/甲书.epub" in scripts[0], scripts
 
 
+class _RecordingDropWindow(_FakeDropWindow):
+    """把 `evaluate_js` 收到的派发脚本当桩读，记下 `__onDropPath` 会拿到什么。
+
+    产品代码不在 Python 侧调 JS，只把一句话交给 WebView2 去跑，所以只能从
+    这句话里解析出「真跑起来会传给 `__onDropPath` 的参数」。解析不了直接
+    断言失败 —— 派发脚本的形态一变，这条用例就失去判断力，不能静默放过。
+    """
+
+    def __init__(self, element):
+        super().__init__(element)
+        self.drop_calls: list[str] = []
+
+    def evaluate_js(self, script):
+        super().evaluate_js(script)
+        m = re.search(r"window\.__onDropPath && window\.__onDropPath\((.*)\)\s*$", script)
+        assert m, f"派发脚本形态变了，用例要跟着改：{script!r}"
+        self.drop_calls.append(json.loads(m.group(1)))
+
+
+def _call_drop(handler, event):
+    """真的调一次 drop 回调；它把异常抛出去就判失败（事件线程会静默吞掉）。"""
+    try:
+        handler.fn(event)
+    except Exception as exc:  # noqa: BLE001 - 抛出去就等于这次拖放彻底无声
+        raise AssertionError(
+            "拖放回调把异常抛出去了（pywebview 的事件线程会静默吞掉）："
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def case_drop_callback_dispatches_the_path_to_the_page():
+    """0.4.5 用例 A（行为级）：真调一次注册进去的回调，`__onDropPath` 必须被调用。
+
+    钉的是「回调依赖的参数必须显式传入」：0.4.4 之前 `on_drop` 在闭包里引用
+    `main()` 的局部变量 `api`，真拖放时抛 `NameError`（被事件线程静默吞掉），
+    授权没做、`__onDropPath` 也发不出去 —— 界面只表现成「松手后什么也没发生」。
+    和已有的 `case_drop_event_with_path_does_not_log` 不重复：那条只比「不写
+    日志」，这条钉「派发真的发生、参数就是拖进来的那个路径」。
+
+    **反证实跑过一次**：把 `api` 从 `_register_drop` 的签名里去掉、调用点只传
+    `window`，这条会红在「回调把异常抛出去了：NameError」（红证据留在 0.4.5
+    的修复报告里）。改回后转绿 —— 这就是它拦得住 0.4.4 那个 bug 的证据。
+    """
+    import gui.app as app_mod
+
+    fake = _FakeDropWebview(silent_fail=False)
+    window = _RecordingDropWindow(fake.element())
+    api = _FakeDropApi()
+    with _DropEnv(fake) as root:
+        app_mod._register_drop(window, api)
+        assert fake.handlers, "注册成功但没拿到 drop 回调，用例失去判断力"
+        _call_drop(fake.handlers[0], {
+            "dataTransfer": {"files": [
+                {"name": "甲书.epub", "pywebviewFullPath": "C:/书/甲书.epub"}
+            ]}
+        })
+        log_path = root / "huoban-error.log"
+
+    assert api.authorized == ["C:/书/甲书.epub"], f"拖入路径没被授权：{api.authorized}"
+    assert window.drop_calls == ["C:/书/甲书.epub"], (
+        f"__onDropPath 没被调用或参数不对：{window.drop_calls}"
+    )
+    assert not log_path.is_file(), f"正常拖放写了错误日志：{log_path}"
+
+
+def case_drop_callback_failure_is_logged_and_swallowed():
+    """0.4.5 用例 B：回调抛异常必须留痕、不许抛出去，日志不许带完整路径。
+
+    背景：0.4.3 那次 `NameError` 被 pywebview 的事件线程静默吞掉，日志里一个
+    字节都没有，排查只能靠录屏和猜。所以回调外层必须自己 try/except。
+
+    这里的异常发生在**已取到路径之后**（授权那一步），日志要写明「已取到路径
+    但没能交给界面」；异常消息里故意带完整路径，验证日志里只剩文件名。
+    """
+    import gui.app as app_mod
+
+    class _BoomApi(_FakeDropApi):
+        def _authorize_input(self, path):
+            super()._authorize_input(path)
+            raise RuntimeError(f"授权失败：{path}")
+
+    fake = _FakeDropWebview(silent_fail=False)
+    window = _FakeDropWindow(fake.element())
+    api = _BoomApi()
+    with _DropEnv(fake) as root:
+        app_mod._register_drop(window, api)
+        assert fake.handlers, "注册成功但没拿到 drop 回调，用例失去判断力"
+        _call_drop(fake.handlers[0], {
+            "dataTransfer": {"files": [
+                {"name": "甲书.epub", "pywebviewFullPath": "C:/私密目录/甲书.epub"}
+            ]}
+        })
+        log_path = root / "huoban-error.log"
+        text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
+
+    assert text, "回调抛了异常却没写 huoban-error.log（又回到静默吞掉）"
+    assert "拖放回调出错" in text, text
+    assert "RuntimeError" in text, f"日志没写异常类型：{text}"
+    assert "授权失败" in text, f"日志没写异常消息：{text}"
+    assert "已取到路径但没能交给界面" in text, f"状态写错（异常在取到路径之后）：{text}"
+    assert "还没取到路径" not in text, f"两种状态写反了：{text}"
+    assert "甲书.epub" in text, text
+    assert "私密目录" not in text, f"日志写了用户完整路径：{text}"
+    assert not window.scripts, f"异常之后还派发了 __onDropPath：{window.scripts}"
+
+
+def case_drop_callback_failure_before_paths_says_so():
+    """0.4.5：断在「取路径」那一步时，日志必须写「还没取到路径」。
+
+    这是「别写反」的另一半：异常发生在拿到路径之前，日志若写成「已取到路径
+    但没能交给界面」，排查方向会整个错掉（会去查授权与派发，实际断在取路径）。
+    """
+    import gui.app as app_mod
+
+    fake = _FakeDropWebview(silent_fail=False)
+    window = _FakeDropWindow(fake.element())
+    api = _FakeDropApi()
+    original = app_mod._dropped_paths
+
+    def _boom(_event):
+        raise OSError("取路径时炸了")
+
+    try:
+        with _DropEnv(fake) as root:
+            app_mod._register_drop(window, api)
+            assert fake.handlers, "注册成功但没拿到 drop 回调，用例失去判断力"
+            app_mod._dropped_paths = _boom
+            _call_drop(fake.handlers[0], {"dataTransfer": {"files": [{"name": "甲书.epub"}]}})
+            log_path = root / "huoban-error.log"
+            text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
+    finally:
+        app_mod._dropped_paths = original
+
+    assert text, "取路径抛异常却没写日志"
+    assert "拖放回调出错" in text, text
+    assert "OSError" in text, f"日志没写异常类型：{text}"
+    assert "还没取到路径" in text, f"状态写错（异常在取路径之前）：{text}"
+    assert "已取到路径" not in text, f"两种状态写反了：{text}"
+    assert not window.scripts, f"没取到路径却派发了 __onDropPath：{window.scripts}"
+    assert not api.authorized, f"没取到路径却做了授权：{api.authorized}"
+
+
 def case_ui_resize_check_refuses_to_run_without_a_url():
     """`tools/ui_resize_check.js` 不带页面地址时必须报错退出，不许打印「全过」。
 
@@ -5677,6 +5819,10 @@ _CASES = [
     case_drop_event_with_files_but_no_path_writes_diagnostic,
     case_drop_event_without_files_does_not_log,
     case_drop_event_with_path_does_not_log,
+    # 0.4.5：回调里抛异常必须留痕（事件线程会静默吞掉）+ 行为级派发回归
+    case_drop_callback_dispatches_the_path_to_the_page,
+    case_drop_callback_failure_is_logged_and_swallowed,
+    case_drop_callback_failure_before_paths_says_so,
     case_product_dir_holds_only_the_product,
     case_build_clears_legacy_intermediates_from_the_product_dir,
     case_every_intermediate_name_is_declared,

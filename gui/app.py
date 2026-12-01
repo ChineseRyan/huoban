@@ -122,21 +122,29 @@ def _register_drop(window, api) -> None:
     import webview
 
     def on_drop(event) -> None:
-        paths = _dropped_paths(event)
-        if not paths:
-            # 0.4.4 诊断：事件真的带了文件、却一个绝对路径都没取到 —— 这是
-            # 「注册成功但 pywebview 没注 pywebviewFullPath」那一段的现场。
-            # 拖进来的只是网页文字时 files 为空，不算故障，不写日志。
-            transfer = (event or {}).get("dataTransfer") or {}
-            if transfer.get("files"):
-                _log_drop_paths_missing(event)
-            return
-        api._authorize_input(paths[0])
-        # 本期只接一个文件（docs/gui-design.md 的「三个实现陷阱」一节陷阱 3）：多个同名 basename 时 pywebview 按
-        # unquote 后的文件名匹配并 remove，中途会配错。接第一个是"确定的"。
-        window.evaluate_js(
-            "window.__onDropPath && window.__onDropPath(%s)" % _js_str(paths[0])
-        )
+        # 0.4.5：整个回调包一层 —— 这里抛出去的任何异常都会被 pywebview 的
+        # 事件线程静默吞掉（0.4.3 那个 `NameError` 就是这样：界面只表现成
+        # 「拖了没反应」，日志里一个字节都没有）。所以自己留痕后再吞掉，
+        # **不重抛**：拖放失败只是少了一次操作，不该把程序带崩。
+        paths: list[str] = []
+        try:
+            paths = _dropped_paths(event)
+            if not paths:
+                # 0.4.4 诊断：事件真的带了文件、却一个绝对路径都没取到 —— 这是
+                # 「注册成功但 pywebview 没注 pywebviewFullPath」那一段的现场。
+                # 拖进来的只是网页文字时 files 为空，不算故障，不写日志。
+                transfer = (event or {}).get("dataTransfer") or {}
+                if transfer.get("files"):
+                    _log_drop_paths_missing(event)
+                return
+            api._authorize_input(paths[0])
+            # 本期只接一个文件（docs/gui-design.md 的「三个实现陷阱」一节陷阱 3）：多个同名 basename 时 pywebview 按
+            # unquote 后的文件名匹配并 remove，中途会配错。接第一个是"确定的"。
+            window.evaluate_js(
+                "window.__onDropPath && window.__onDropPath(%s)" % _js_str(paths[0])
+            )
+        except Exception as exc:  # noqa: BLE001 - 事件线程会吞异常，必须自己留痕
+            _log_drop_callback_failure(exc, paths=paths)
 
     handler = webview.dom.DOMEventHandler(on_drop, prevent_default=True)
     # body 理论上一定存在，但 evaluate_js 有往返延迟、loaded 也可能早于解析完，
@@ -228,6 +236,74 @@ def _log_drop_paths_missing(event: dict) -> None:
             "",
         ]
     )
+
+
+def _log_drop_callback_failure(exc: Exception, *, paths: list[str]) -> None:
+    """拖放回调里抛出的异常必须留痕（0.4.5）。
+
+    为什么必须自己 try：pywebview 的事件线程把回调异常吞掉、什么都不留 ——
+    0.4.3 那个 `NameError` 就是这样，界面上只有「拖了没反应」，日志里一个
+    字节都没有，排查只能靠录屏和猜。
+
+    **两种状态必须分清**（按异常发生时路径取到没有，别写反）：
+      · 还没取到路径：断在取路径那一步，授权与派发都没走到；
+      · 已取到路径但没能交给界面：断在授权或派发，界面永远等不到
+        `__onDropPath` —— 这一种从界面上看跟「注册失败」一模一样。
+    写反了排查方向会整个错掉，所以这一行是这条日志的重点。
+
+    **不许写完整路径**：文件只写 `Path(...).name` 这一级；异常消息里若带着
+    回调自己取到的那几个完整路径（例如 `evaluate_js` 会把整段脚本写进
+    JavascriptException），就地换成文件名。日志会被贴出来排查，而路径通常
+    带用户名与目录名。
+    """
+    names = _drop_file_names(paths)
+    if paths:
+        state = "已取到路径但没能交给界面（界面等不到 __onDropPath）。"
+    else:
+        state = "还没取到路径（异常发生在取路径之前）。"
+    message = _hide_known_paths(f"{type(exc).__name__}: {exc}", paths)
+    _append_error_log(
+        [
+            "拖放回调出错（异常被事件线程吞掉，界面只会表现成「拖了没反应」）。",
+            f"异常：{message}",
+            f"状态：{state}",
+            "文件：" + ("、".join(names) if names else "<无>"),
+            "",
+        ]
+    )
+
+
+def _drop_file_names(paths: list[str]) -> list[str]:
+    """路径们只留文件名（日志会被贴出来，不能带目录）。"""
+    names: list[str] = []
+    for raw in paths:
+        try:
+            name = Path(str(raw)).name
+        except (TypeError, ValueError, OSError):
+            name = ""
+        names.append(name or "<无>")
+    return names
+
+
+def _hide_known_paths(text: str, paths: list[str]) -> str:
+    """把文本里出现的**已知**完整路径换成文件名。
+
+    只处理回调自己取到的那几个路径 —— 别的路径没法凭空认出来。最常见的一种
+    泄露是 `evaluate_js` 失败时把整段脚本写进异常，而脚本里的路径是
+    `json.dumps` 转义过的，所以转义形态也一起换。
+    """
+    import json
+
+    for raw, name in zip(paths, _drop_file_names(paths)):
+        raw = str(raw)
+        forms = {raw, json.dumps(raw, ensure_ascii=False)[1:-1]}
+        for form in list(forms):
+            forms.add(form.replace("/", "\\"))
+            forms.add(form.replace("\\", "/"))
+        for form in sorted(forms, key=len, reverse=True):
+            if form:
+                text = text.replace(form, name)
+    return text
 
 
 def _log_drop_register_failure(

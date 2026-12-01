@@ -54,6 +54,34 @@ def case_pyproject_declares_dependency_groups() -> None:
             assert "==" not in item, f"依赖不许锁死版本：{item}"
 
 
+def _fake_release_tree(module, *, fonts: bool) -> Path:
+    """造一棵发行输入齐全的假源码树；`fonts=False` 就是 CI 上的源码树。
+
+    字库本体不入 git（发行构建时才由 `tools/fetch_fonts.py` 取），所以 CI
+    的 checkout 里只有「除字库本体之外」的那些输入。
+    """
+    root = Path(tempfile.mkdtemp(prefix="t2e-release-source-"))
+    (root / "LICENSE").write_text("MIT", encoding="utf-8")
+    for name in ("Pillow-LICENSE.txt", "fontTools-LICENSE.txt", "webview-LICENSE.txt"):
+        path = root / "build" / "licenses" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("license", encoding="utf-8")
+    if fonts:
+        for name in module.REQUIRED_FONTS:
+            path = root / "fonts" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"font")
+    for name in module.FONT_LICENSES:
+        path = root / "docs" / "licenses" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("license", encoding="utf-8")
+    for name in module.GUI_RESOURCES:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"gui")
+    return root
+
+
 def case_release_licenses_and_fonts_are_mandatory() -> None:
     """B01/B03：发行构建必须显式收齐项目许可、第三方许可与三字体。"""
     licenses = ROOT / "build" / "licenses"
@@ -67,29 +95,22 @@ def case_release_licenses_and_fonts_are_mandatory() -> None:
     spec_obj = importlib.util.spec_from_file_location("release_assets", module_path)
     module = importlib.util.module_from_spec(spec_obj)
     spec_obj.loader.exec_module(module)
+    # `missing_assets()` 返回的是相对路径，字库那一项带 `fonts/` 前缀 ——
+    # 期望值必须同格式。以前这里写的是裸文件名：本机字体齐全时两边都是空列表，
+    # 蒙混过关；CI 上没有字库（不入 git），当场红。
     assert module.missing_assets(ROOT) == sorted(
-        name for name in module.REQUIRED_FONTS if not (ROOT / "fonts" / name).is_file()
+        f"fonts/{name}"
+        for name in module.REQUIRED_FONTS
+        if not (ROOT / "fonts" / name).is_file()
     ), "源码树只应缺未入库的字库本体"
-    complete = Path(tempfile.mkdtemp(prefix="t2e-release-source-"))
-    for name in ("LICENSE",):
-        (complete / name).write_text("MIT", encoding="utf-8")
-    for name in ("Pillow-LICENSE.txt", "fontTools-LICENSE.txt", "webview-LICENSE.txt"):
-        path = complete / "build" / "licenses" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("license", encoding="utf-8")
-    for name in module.REQUIRED_FONTS:
-        path = complete / "fonts" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"font")
-    for name in module.FONT_LICENSES:
-        path = complete / "docs" / "licenses" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("license", encoding="utf-8")
-    for name in module.GUI_RESOURCES:
-        path = complete / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"gui")
+    complete = _fake_release_tree(module, fonts=True)
     assert module.missing_assets(complete) == [], module.missing_assets(complete)
+    # 「无字库」现场（= CI 的源码树）只许缺字库本体，别的发行输入一个都不许缺。
+    # 这条把返回格式一并钉死：少了 `fonts/` 前缀就红，不必等 CI 才发现。
+    ci_like = _fake_release_tree(module, fonts=False)
+    assert module.missing_assets(ci_like) == sorted(
+        f"fonts/{name}" for name in module.REQUIRED_FONTS
+    ), module.missing_assets(ci_like)
 
 
 def case_pyproject_package_data_covers_gui() -> None:
@@ -212,10 +233,20 @@ def case_package_asset_checker_accepts_wheel_dir() -> None:
 
 
 def case_ci_is_matrixed_locked_and_browser_tested() -> None:
-    """B06/B07：OS/Python 矩阵、锁依赖、真浏览器与 tag 发布都要在 workflow 里。"""
+    """B06/B07：版本矩阵、锁依赖、真浏览器与 tag 发布都要在 workflow 里。
+
+    2026-12-01 开发者定：CI **只保留 Windows 两档**（Python 3.10 / 3.12），
+    Mac / Linux 不再跑 —— 那两个平台不做适配，矩阵里也就不该再有它们。
+
+    同一轮定：**CI 不自动建 Release**。发版必须由开发者说过「发版」之后手动做，
+    上传的包必须是本地已经验过的那一份；CI 只负责「从干净环境能构建、自检能过」。
+    """
     text = _read(ROOT / ".github" / "workflows" / "windows.yml")
-    assert "matrix:" in text, "没有平台/版本矩阵"
-    assert "ubuntu-latest" in text and "macos-latest" in text, "不是跨平台矩阵"
+    assert "matrix:" in text, "没有 Python 版本矩阵"
+    assert "windows-latest" in text, "没有 Windows runner"
+    for gone in ("ubuntu-latest", "macos-latest"):
+        assert gone not in text, f"CI 里还有非 Windows runner：{gone}"
+    assert '"3.10"' in text and '"3.12"' in text, "Python 矩阵不是 3.10 + 3.12"
     assert "requirements-ci.lock" in text, "CI 没按锁文件安装"
     lock = ROOT / "requirements-ci.lock"
     assert lock.is_file(), "没有 requirements-ci.lock"
@@ -225,7 +256,9 @@ def case_ci_is_matrixed_locked_and_browser_tested() -> None:
     assert "e2e_ui.py" in text, "没有真实浏览器回归"
     assert "tags:" in text and "v*" in text, "没有 tag 发布触发"
     assert "upload-artifact" in text, "没有上传构建资产"
-    assert "action-gh-release" in text or "gh release upload" in text, "没自动上传 Release"
+    assert "action-gh-release" not in text and "gh release upload" not in text, (
+        "CI 会自动建 Release：发版必须由人用本地验过的包手动做"
+    )
     actions = re.findall(r"uses:\s*([^\s]+)", text)
     assert actions, "没有 Actions 引用"
     for ref in actions:

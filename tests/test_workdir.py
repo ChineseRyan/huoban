@@ -227,6 +227,52 @@ def case_ensure_rejects_junction_work_root() -> None:
     assert not (real / W.book_key(src)).exists(), "写入穿过 junction 到了外部"
 
 
+def case_ensure_rejects_junction_without_the_python312_helper() -> None:
+    """3.10 没有 `Path.is_junction()`：junction 照样必须被拒（A15 的版本回归）。
+
+    为什么必须有这条：`Path.is_junction()` 是 Python 3.12 才加的方法，而
+    `pyproject.toml` 声明 `requires-python = ">=3.10"`、CI 也跑 3.10。
+    旧实现写的是 `getattr(path, "is_junction", None)` —— 在 3.10 上拿到
+    None，junction 被当成普通目录直接放行，这条护栏在最低版本上等于没有
+    （CI 上就是这么红的）。
+
+    两种解释器各走一条路，别看混：
+      · **3.12 上（`had=True`）**：环境里有这个方法，先 `del Path.is_junction`
+        把属性摘掉，**模拟** 3.10 的现场，跑完在 `finally` 里还原；
+      · **真 3.10 上（`had=False`）**：本来就没有这个属性，什么都不用删，
+        直接跑真实环境 —— 所以这里不能用 `Path.is_junction` 直接取值，
+        那行在 3.10 上本身就是 `AttributeError`，专门防 3.10 的用例反而会崩。
+    """
+    root = _tmp()
+    real = root / "real"
+    real.mkdir()
+    link = root / "link"
+    cp = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(real)],
+                        capture_output=True, text=True)
+    assert cp.returncode == 0, cp.stderr
+    src = root / "书.txt"
+    src.write_text("样本", encoding="utf-8")
+
+    had = hasattr(Path, "is_junction")          # 3.12：True；3.10：False
+    saved = getattr(Path, "is_junction", None)
+    if had:
+        del Path.is_junction                    # 只在 3.12 上需要「模拟 3.10」
+    try:
+        with _Env(str(link)):
+            try:
+                W.ensure(src)
+            except (OSError, WriteConflict):
+                pass
+            else:
+                raise AssertionError(
+                    "没有 Path.is_junction 时 junction 没有被拒绝"
+                )
+        assert not (real / W.book_key(src)).exists(), "写入穿过 junction 到了外部"
+    finally:
+        if had:
+            Path.is_junction = saved            # 3.12 上还原；3.10 上本来就无此属性
+
+
 def case_write_claim_refuses_symlink_and_keeps_external() -> None:
     """A15：claim.json 符号链接不得把 JSON 写到外部文件。"""
     root = _tmp()
@@ -262,6 +308,8 @@ _CASES = [
     case_owner_of_ignores_broken_claim_files,
     case_two_books_get_different_work_dirs_and_claims,
     case_ensure_rejects_junction_work_root,
+    # 0.4.5 CI：3.10 没有 Path.is_junction()，junction 也必须照样被拒
+    case_ensure_rejects_junction_without_the_python312_helper,
     case_write_claim_refuses_symlink_and_keeps_external,
 ]
 
