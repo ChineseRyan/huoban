@@ -1,5 +1,10 @@
 # 活板（huoban）
+<div align="center">
 
+<a href="https://space.bilibili.com/18225451"><img src="https://img.shields.io/badge/Bilibili-@超级小耄-FB7299?style=flat-square&logo=bilibili&logoColor=white" alt="Bilibili" /></a>
+<a href="https://www.xiaohongshu.com/user/profile/63c200200000000027028222"><img src="https://img.shields.io/badge/小红书-@黑嘴小耄-FF2442?style=flat-square" alt="Xiaohongshu" /></a>
+
+</div>
 优雅的一键式精排电子书工具。
 
 把脏乱的中文 TXT 小说排成能读的 EPUB：广告行、重复水印、乱掉的编码、断成一句一行的段落，甚至整本糊成一行的文本——先按规则拣干净，再把每一处改动摆给你看，**删了哪一行、合并了哪一段、为什么这么判**，都能逐条复核，勾一下就是「这行别删」。
