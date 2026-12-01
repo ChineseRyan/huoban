@@ -4484,7 +4484,7 @@ def _suspicious_chars(book: Book) -> tuple[int, list[str]]:
 
     为什么要在清洗报告里报这个：这类字符会原样进 EPUB，正文里突然冒出一个
     莫名其妙的符号，读者只会以为是清洗洗坏了。其实是原文件就带着它
-    （常见于多年前被反复"转换过编码"的盗版 TXT）。说清楚比闷着强。
+    （常见于多年前被反复"转换过编码"的 TXT）。说清楚比闷着强。
     """
     counts: dict[str, int] = {}
     for p in [*book.front_matter, *(q for c in book.chapters for q in c.paragraphs)]:

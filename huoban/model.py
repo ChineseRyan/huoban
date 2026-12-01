@@ -523,7 +523,7 @@ def _iter_groups(book: Book) -> list[tuple[str, list[tuple[int, Chapter]]]]:
 
     返回 [(组名, [(章节下标, 章节), ...]), ...]，组名只用于给人看的提示。
     """
-    # 组 key 用 (层级, 卷序号) 而不是卷号：两卷都写成"第1卷"（常见于盗版合并本）
+    # 组 key 用 (层级, 卷序号) 而不是卷号：两卷都写成"第1卷"（常见于合并本）
     # 时，按卷号做 key 会把两卷的章混成一组，然后互相误报序号重复。
     groups: dict[tuple[int, int], list[tuple[int, Chapter]]] = {}
     group_names: dict[tuple[int, int], str] = {}

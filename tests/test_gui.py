@@ -2351,6 +2351,219 @@ def case_ui_drop_listener_blocks_the_default_action():
     )
 
 
+class _FakeDropWebview:
+    """假的 `webview` 模块：只提供 `_register_drop` 要用的那几个东西。
+
+    `silent_fail=True` 模拟 pywebview 6.2.1 的静默失败：
+    `Element.on()` 不抛异常，但 `_dnd_state['num_listeners']` 不涨。
+    """
+
+    class dom:  # noqa: N801 - 要按模块属性名访问 webview.dom
+        _dnd_state: dict = {"num_listeners": 0}
+
+        class DOMEventHandler:  # noqa: N801 - 名字必须与 pywebview 一致
+            def __init__(self, fn, prevent_default=False):
+                self.fn = fn
+                self.prevent_default = prevent_default
+
+    def __init__(self, *, silent_fail: bool, start_count: int = 0):
+        self.silent_fail = silent_fail
+        self.dom = _FakeDropWebview.dom
+        self.dom._dnd_state = {"num_listeners": start_count}
+        self.on_calls = 0
+        # 注册时传进来的回调，用例拿它直接模拟一次 drop 事件。
+        self.handlers: list = []
+
+    def element(self):
+        outer = self
+
+        class Element:
+            def on(self, event, handler):
+                outer.on_calls += 1
+                if outer.silent_fail:
+                    return None  # 静默失败：不抛异常、计数不涨
+                outer.dom._dnd_state["num_listeners"] += 1
+                outer.handlers.append(handler)
+                return None
+
+        return Element()
+
+
+class _FakeDropApi:
+    """只提供 `on_drop` 用得到的授权入口。"""
+
+    def __init__(self):
+        self.authorized: list[str] = []
+
+    def _authorize_input(self, path):
+        self.authorized.append(str(path))
+
+
+class _FakeDropWindow:
+    def __init__(self, element):
+        self.dom = type("Dom", (), {"get_element": lambda _self, _name: element})()
+        self.scripts: list[str] = []
+
+    def evaluate_js(self, script):
+        self.scripts.append(script)
+
+
+class _DropEnv:
+    """装一个假 webview、一个临时日志目录；退出时全部还原。"""
+
+    def __init__(self, fake):
+        self.fake = fake
+        self.root = Path(tempfile.mkdtemp(prefix="t2e-drop-"))
+
+    def __enter__(self):
+        import gui.app as app_mod
+        import gui.launcher as launcher_mod
+
+        self._saved_webview = sys.modules.get("webview", _MISSING_SENTINEL)
+        self._saved_sleep = app_mod.time.sleep
+        self._saved_log_dir = launcher_mod._log_dir
+        sys.modules["webview"] = self.fake
+        app_mod.time.sleep = lambda _s: None
+        launcher_mod._log_dir = lambda: self.root
+        return self.root
+
+    def __exit__(self, *exc_info):
+        import gui.app as app_mod
+        import gui.launcher as launcher_mod
+
+        if self._saved_webview is _MISSING_SENTINEL:
+            sys.modules.pop("webview", None)
+        else:
+            sys.modules["webview"] = self._saved_webview
+        app_mod.time.sleep = self._saved_sleep
+        launcher_mod._log_dir = self._saved_log_dir
+
+
+_MISSING_SENTINEL = object()
+
+
+def case_register_drop_retries_when_listener_count_stays_zero():
+    """0.4.4：`on()` 不抛异常但计数仍为 0 = 注册没生效，必须继续重试。
+
+    这是 0.4.3 拖放失效的根因形态：pywebview 的 `Element.on()` 被
+    `@_exists` 吞掉 `JavascriptException`，调用方看不到异常；计数保持 0 时
+    平台层直接丢弃拖入的文件。旧实现只看「没抛异常」就 return，把失败当成功。
+    """
+    import gui.app as app_mod
+
+    fake = _FakeDropWebview(silent_fail=True)
+    window = _FakeDropWindow(fake.element())
+    with _DropEnv(fake) as root:
+        app_mod._register_drop(window, _FakeDropApi())
+        log_path = root / "huoban-error.log"
+        log_text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
+
+    assert fake.on_calls == 4, f"计数一直为 0 却没重试满四轮：on() 调了 {fake.on_calls} 次"
+    assert log_text, "重试全失败却没写 huoban-error.log（无声退出）"
+    assert "计数仍为 0" in log_text or "注册未生效" in log_text, log_text
+    assert "4" in log_text, f"日志没写尝试次数：{log_text}"
+
+
+def case_register_drop_succeeds_when_count_becomes_one():
+    """0.4.4：计数涨到 1 才算成功，而且只注册一次。"""
+    import gui.app as app_mod
+
+    fake = _FakeDropWebview(silent_fail=False)
+    window = _FakeDropWindow(fake.element())
+    with _DropEnv(fake) as root:
+        app_mod._register_drop(window, _FakeDropApi())
+        log_path = root / "huoban-error.log"
+
+    assert fake.on_calls == 1, f"正常路径不该重复注册：on() 调了 {fake.on_calls} 次"
+    assert fake.dom._dnd_state["num_listeners"] == 1, fake.dom._dnd_state
+    assert not log_path.is_file(), "正常路径写了失败日志"
+
+
+def case_register_drop_never_double_registers_an_existing_listener():
+    """0.4.4：已经挂上（计数为 1）时不许再注册一次，否则一次拖放触发两次。"""
+    import gui.app as app_mod
+
+    fake = _FakeDropWebview(silent_fail=False, start_count=1)
+    window = _FakeDropWindow(fake.element())
+    with _DropEnv(fake) as root:
+        app_mod._register_drop(window, _FakeDropApi())
+        log_path = root / "huoban-error.log"
+
+    assert fake.on_calls == 0, f"已经注册过了还重复注册：on() 调了 {fake.on_calls} 次"
+    assert fake.dom._dnd_state["num_listeners"] == 1, fake.dom._dnd_state
+    assert not log_path.is_file(), "已经注册成功却写了失败日志"
+
+
+def case_drop_event_with_files_but_no_path_writes_diagnostic():
+    """0.4.4：事件里带了文件、却取不到 pywebviewFullPath 时必须留痕。
+
+    这是注册判据修好之后仍可能断的那一段：计数已经是 1，但 pywebview 没把
+    绝对路径注进来，界面照样等不到 `__onDropPath`。日志要写文件名与内部计数，
+    **不写完整路径**（会被贴出来排查，路径带用户名）。
+    """
+    import gui.app as app_mod
+
+    fake = _FakeDropWebview(silent_fail=False)
+    window = _FakeDropWindow(fake.element())
+    with _DropEnv(fake) as root:
+        app_mod._register_drop(window, _FakeDropApi())
+        assert fake.handlers, "注册成功但没拿到 drop 回调，用例失去判断力"
+        fake.dom._dnd_state["paths"] = ["C:/私密目录/真实路径.epub"]
+        fake.handlers[0].fn({
+            "dataTransfer": {"files": [{"name": "甲书.epub"}, {"name": "乙书.txt"}]}
+        })
+        log_path = root / "huoban-error.log"
+        text = log_path.read_text(encoding="utf-8") if log_path.is_file() else ""
+
+    assert text, "事件带文件却取不到路径，没有写日志"
+    assert "pywebviewFullPath" in text, text
+    assert "甲书.epub" in text and "乙书.txt" in text, text
+    assert "num_listeners" in text and "1" in text, text
+    assert "paths 条数" in text, text
+    assert "私密目录" not in text, f"日志写了用户完整路径：{text}"
+
+
+def case_drop_event_without_files_does_not_log():
+    """0.4.4：拖进来的不是文件（网页文字）时不许写日志 —— 那不是故障。"""
+    import gui.app as app_mod
+
+    fake = _FakeDropWebview(silent_fail=False)
+    window = _FakeDropWindow(fake.element())
+    with _DropEnv(fake) as root:
+        app_mod._register_drop(window, _FakeDropApi())
+        fake.handlers[0].fn({"dataTransfer": {"files": []}})
+        fake.handlers[0].fn({})
+        log_path = root / "huoban-error.log"
+
+    assert not log_path.is_file(), f"拖非文件也写了日志：{log_path}"
+
+
+def case_drop_event_with_path_does_not_log():
+    """0.4.4：正常拿到路径时走原有逻辑，不写诊断日志。
+
+    这条同时钉住 0.4.4 自查出的第二处真 bug：`on_drop` 以前在闭包里直接引用
+    `main()` 的局部变量 `api`，真拖放时抛 `NameError: name 'api' is not defined`，
+    授权没做、`__onDropPath` 也发不出去 —— 表现就是「松手后什么也没发生」。
+    """
+    import gui.app as app_mod
+
+    fake = _FakeDropWebview(silent_fail=False)
+    window = _FakeDropWindow(fake.element())
+    api = _FakeDropApi()
+    with _DropEnv(fake) as root:
+        app_mod._register_drop(window, api)
+        fake.handlers[0].fn({
+            "dataTransfer": {"files": [{"name": "甲书.epub", "pywebviewFullPath": "C:/书/甲书.epub"}]}
+        })
+        log_path = root / "huoban-error.log"
+        scripts = list(window.scripts)
+
+    assert api.authorized == ["C:/书/甲书.epub"], f"拖入路径没被授权：{api.authorized}"
+    assert not log_path.is_file(), f"正常路径写了诊断日志：{log_path}"
+    assert scripts and "__onDropPath" in scripts[0], scripts
+    assert "C:/书/甲书.epub" in scripts[0], scripts
+
+
 def case_ui_resize_check_refuses_to_run_without_a_url():
     """`tools/ui_resize_check.js` 不带页面地址时必须报错退出，不许打印「全过」。
 
@@ -5456,6 +5669,14 @@ _CASES = [
     # 2026-11-22 开发者定：数字 0 的那一类，小灯直接点亮
     case_review_zero_group_lights_up_without_a_click,
     case_ui_drop_listener_blocks_the_default_action,
+    # 0.4.4：拖放注册静默失败（on() 不抛异常、计数仍为 0）
+    case_register_drop_retries_when_listener_count_stays_zero,
+    case_register_drop_succeeds_when_count_becomes_one,
+    case_register_drop_never_double_registers_an_existing_listener,
+    # 0.4.4 诊断：事件带文件却取不到绝对路径
+    case_drop_event_with_files_but_no_path_writes_diagnostic,
+    case_drop_event_without_files_does_not_log,
+    case_drop_event_with_path_does_not_log,
     case_product_dir_holds_only_the_product,
     case_build_clears_legacy_intermediates_from_the_product_dir,
     case_every_intermediate_name_is_declared,

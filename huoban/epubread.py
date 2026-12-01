@@ -7,8 +7,8 @@
 设计边界（docs/gui-design.md 的「EPUB 导入」一节）：
 - **重排，不是转换**：走章节树重新决定每段是什么（正文/标题/图说/脚注），
   字符级格式（加粗、斜体、ruby 注音、字号）一律丢弃；
-- **章节边界以 NCX/nav 为准**，不信正文里的大字标题 —— 盗版书的"标题"
-  经常是整段加粗正文；
+- **章节边界以 NCX/nav 为准**，不信正文里的大字标题 —— 网上下载的
+  txt 的"标题"经常是整段加粗正文；
 - **图片落盘不落内存**：一本 54 张图的画册全塞进内存再写盘，峰值会翻倍；
 - 不支持 DRM（内容被加密就报错，不猜密钥）；固定版式（pre-paginated）报错。
 
@@ -86,7 +86,7 @@ _PIECE_SUFFIX = re.compile(
     r"[（(]\s*(?:[一二三四五六七八九十百零〇0-9]{1,3}|上|中|下|全|续|完|终)\s*[）)]\s*$"
 )
 
-# 章节树里 title 可能带零宽字符（盗版书常见），比标题前一律清掉。
+# 章节树里 title 可能带零宽字符（网上下载的 txt 常见），比标题前一律清掉。
 _ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u2028\u2029\ufeff\u2060]")
 
 
@@ -158,7 +158,7 @@ def _clean_text(text: str) -> str:
     为什么**保留**内部的 \\u3000（全角空格）：它是中文排版的一部分
     （"第一章　开端"里那个间隔、对话里的对齐空白），压成半角空格会让
     回环后的标题与原文逐字不一致。首尾的 \\u3000 由 strip() 去掉 ——
-    盗版书常用"　　正文"表示缩进，缩进交给 CSS text-indent，不能留。
+    网上下载的 txt 常用"　　正文"表示缩进，缩进交给 CSS text-indent，不能留。
     """
     if not text:
         return ""
@@ -1022,7 +1022,7 @@ class _DocParser(html.parser.HTMLParser):
             return
         style = (a.get("style") or "").replace(" ", "").lower()
         if "display:none" in style:
-            # 隐藏标题（盗版书用来藏"书名/作者"或重复标题）不算内容。
+            # 隐藏标题（网上下载的 txt 里用来藏"书名/作者"或重复标题）不算内容。
             self._skip = [tag, 1]
             return
         cls = (a.get("class") or "").lower()

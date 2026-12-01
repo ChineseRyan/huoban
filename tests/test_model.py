@@ -227,7 +227,7 @@ def case_validate_volume_may_be_empty() -> None:
 
 
 def case_validate_duplicate_volume_titles() -> None:
-    """两卷都写成"第1卷"（盗版合并本常见）时，各卷的章不能混成一组误报重复。"""
+    """两卷都写成"第1卷"（合并本常见）时，各卷的章不能混成一组误报重复。"""
     chapters = []
     for _ in range(2):
         chapters.append(Chapter(title="第1卷", number=1, level=2, paragraphs=[Paragraph(text="卷首")]))
