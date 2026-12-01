@@ -15,7 +15,7 @@
 | `design/` | 封面 / 动效的候选稿现场；`03-终稿` 只由开发者挪 | 不进（`.gitignore`） |
 | `_shot/` | 截图与原型中间产物；只放行 `build.js` | 不进（`.gitignore`） |
 | `promo/` | 宣传片现场 | 不进（`.gitignore`） |
-| `fonts/` | 思源宋体 + 花园明朝 + 霞鹜文楷（楷体） | 不进（`.gitignore`，见 `docs/notes/fonts-57mb-not-in-git.md`） |
+| `fonts/` | 思源宋体 + 花园明朝 + 霞鹜文楷（楷体） | 不进（`.gitignore`，见团队经验区 `practice/fonts-57mb-not-in-git.md`） |
 
 ## 成品清单（`gui/assets/`）
 
