@@ -5,11 +5,15 @@ r"""建 tag 的唯一入口：远端 CI 绿 + 版本对得上，两道都过才�
     python -B tools/cut_tag.py --dry-run      # 只检查，不建
     python -B tools/cut_tag.py                # 两道都过才建
 
-两道门（顺序执行，任一道没过就退出，什么都不建）：
+门（顺序执行，任一道没过就退出，什么都不建）：
 
   1. **远端 CI**：跑 `tools/check_remote_ci.py --branch <branch>`（默认 main）。
      红、还在跑、查不到都算没过 —— 别拿本地绿当远端绿（台账里「CI 红了 48
      小时没人看」那一条就是靠这一步从文档档抬到检查档）。
+  2.5 **发版前七条链路**：跑 `tools/check_release_links.py`
+     （`docs/release-link-checklist.md`）。任何「自动」项红就拒绝建 tag（和 CI
+     不绿一样处理）；人工项（第 1、4、6 条的人工半段）只打印提醒、不拦；
+     第 7 条没找到发行包是「跳过」，不当通过、不拦。
   2. **版本**：跑 `tools/check_version.py`（`__version__` 必须与 CHANGELOG
      最新条目一致），再核对 tag 名 == `v<__version__>`、且这个 tag 还没建过。
 
@@ -82,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     if git["status"] != "found":
         print(f"找不到 git 命令（{git.get('reason', '未知原因')}）", file=sys.stderr)
         return 2
-    for script in ("check_remote_ci.py", "check_version.py"):
+    for script in ("check_remote_ci.py", "check_version.py", "check_release_links.py"):
         if not (TOOLS / script).is_file():
             print(f"缺少检查脚本：{TOOLS / script}", file=sys.stderr)
             return 2
@@ -95,6 +99,18 @@ def main(argv: list[str] | None = None) -> int:
     if ci.returncode != 0:
         print(
             f"拒绝建 tag：远端 CI 没绿（check_remote_ci.py 退出码 {ci.returncode}）",
+            file=sys.stderr,
+        )
+        return 1
+
+    # ---- 第 2.5 道：发版前七条链路（docs/release-link-checklist.md）----
+    # 有任何「自动」项红就拒绝建 tag（和 CI 不绿一样处理）；人工项只打印提醒，不拦；
+    # 第 7 条没找到发行包是「跳过」，不当通过，也不拦。`check_release_links.py` 已列出。
+    links = _run([sys.executable, "-B", str(TOOLS / "check_release_links.py")])
+    _echo(links)
+    if links.returncode != 0:
+        print(
+            f"拒绝建 tag：发版链路检查有自动项红（check_release_links.py 退出码 {links.returncode}）",
             file=sys.stderr,
         )
         return 1
