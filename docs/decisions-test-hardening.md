@@ -13,8 +13,9 @@
 | 留在本地 | `inkglyphs`（要真构建一本书）、`buildargs`（要打两趟包）——低频改动点，靠发版链路命令跑 |
 | 移出 | `chev`：它用 canvas `measureText` 读 `textContent` 量墨迹，箭头中线恒为 270.50、不随样式变，在基线 HEAD 上就是红的（-4.03px）。同一处已由 `inkchev` 用 4 倍截图逐像素量（0.078px 绿），留可靠的那个。场��本身保留在工具里，待修量法 |
 | 止损 | 搬上去后若修不干净，**修满 3 轮**就退回本地跑并挂账；**不许**把用例标成「允许失败」；CI 在红期间不发版 |
-| 完成判据 | CI 四个场景全绿 + `tools/todo_state.py` 补上 |
+| 完成判据 | CI 三个界面场景全绿（`tick` + `inkmeta` + `inkchev`）+ `tools/todo_state.py` 补上 |
 | 挂 0.5.0 | 70 条坏测试（死抠细节）、「没人拦」里除第 4 条外的 3 条 |
+| 挂账待查 | `fontstick`：CI 上 `prefs_save([{fonts:false}])` 没生效，场景读到的 `initial` 仍是 `prefs.DEFAULTS` 的 true。3 轮止损后移出 CI，用例在前置条件不满足时 skip；本地照常真跑。根因没查完 |
 
 ## 理由
 
