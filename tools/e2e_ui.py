@@ -997,6 +997,11 @@ SCENARIOS["inkglyphs"] = SCENARIO_INKGLYPHS
 
 SCENARIO_FONTSTICK = _COMMON + r"""
   function fontBox(){ return $('m-fonts'); }
+  // 页面报错收集（超时诊断用）：CI 慢环境要能看到页面到底报了什么。
+  window.__w148errors = [];
+  window.addEventListener('error', function(ev){ window.__w148errors.push('error:' + String((ev && ev.message) || ev)); });
+  window.addEventListener('unhandledrejection', function(ev){ window.__w148errors.push('unhandledrejection:' + String((ev && ev.reason) || ev)); });
+  function twoFrames(){ return new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); }); }
   (async function(){
     try {
       // 偏好关掉字体：没碰过的书应当显示为不勾（初值跟偏好）。
@@ -1005,9 +1010,37 @@ SCENARIO_FONTSTICK = _COMMON + r"""
       await gotoMeta();
       var initial = fontBox().checked;
 
+      // 点击前先等 `m-fonts` 存在、可点、且 checked 已落到初值，再等两帧；
+      // 不是点两次 / 点不动重试（那会掩盖真实产品行为），只是等它就绪。
+      await until(function(){ var b = fontBox(); return !!b && !b.disabled && b.offsetParent !== null; }, 5000, 'm-fonts 就绪');
+      await until(function(){ var b = fontBox(); return !!b && b.checked === initial; }, 5000, 'm-fonts 落到初值');
+      await twoFrames();
+
       fontBox().click();
       // 等勾状态变成预期值，不用固定 sleep：慢环境里点击后 DOM 还没更新。
-      await until(function(){ return fontBox() && fontBox().checked === true; }, 5000, '点一下字体勾就生效');
+      // 超时 15000ms（CI 慢环境）；超时才判失败，并把现场打出来。
+      try {
+        await until(function(){ return fontBox() && fontBox().checked === true; }, 15000, '点一下字体勾就生效');
+      } catch (te) {
+        var b = fontBox();
+        var diag = {
+          error: String((te && te.stack) || te),
+          mFontsPresent: !!b,
+          mFontsChecked: b ? b.checked : null,
+          mFontsDisabled: b ? !!b.disabled : null,
+          mFontsVisible: b ? (b.offsetParent !== null) : null,
+          fontsTouchedReadable: (typeof window.fontsTouched !== 'undefined'),
+          fontsTouched: (typeof window.fontsTouched !== 'undefined') ? window.fontsTouched : null,
+          initial: initial,
+          view: view(),
+          readyState: document.readyState,
+          pageErrors: (window.__w148errors || []).slice(-5),
+          scenario: 'fontstick',
+          stage: 'touched'
+        };
+        await post({__ok: false, error: '超时诊断 ' + JSON.stringify(diag) + ' || ' + String((te && te.stack) || te)});
+        return;
+      }
       var touched = fontBox().checked;
 
       // 触发一次重画：④ 页回箭头会重画 ② 结果页，再「复核 → 校定」回到 ④ 页，
