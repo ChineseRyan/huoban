@@ -17,6 +17,19 @@
   所以启动只 load 一次）。
 -->
 <style>
+  /* 内嵌思源宋体：界面字体不再依赖本机装没装思源/宋体，跨机器字高一致。
+     复用已打进包的 fonts/NotoSerifCJKsc-Regular.otf（电子书正文同一份，不新增体积）。
+     src 用相对 `../fonts/...`：`gui/app.py` 改用 `url=file:///...gui/ui.html` 加载文件，
+     页面 base 落到 `gui/` 目录，相对路径才能解析（`html=` 页面 base 是 about:blank，
+     且 Chromium 拦截从非 file 页面加载 `file://` 字体）。打包后 `_internal/gui` + `_internal/fonts`。
+     `font-display: block`：短暂阻塞等包内字体，不先显示系统字体再「跳一下」（包内本地文件，极快）。 */
+  @font-face {
+    font-family: "Noto Serif SC";
+    src: url("../fonts/NotoSerifCJKsc-Regular.otf") format("opentype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+  }
   :root {
     --paper: #F1EFE8;
     --paper-2: #E9E6DD;
@@ -2400,12 +2413,26 @@
   .pf-pick .chev {
     flex: none;
     color: var(--ink-3);
-    font-size: 13px;
+    /* 箭头是内联 SVG（不再是 `›` 字符），几何完全可控，不受字体影响；
+       视觉形态仍是 `›` 的小尖括号，颜色用 currentColor 继承 `--ink-3`。 */
+    width: 13px;
+    height: 13px;
     line-height: 1;
     transition: transform 160ms linear;
   }
 
   .pf-pick:hover .chev { transform: translateX(3px); }
+
+  /* 盒子贴合墨迹：把文字的行盒修到字形实际墨迹（cap 高 / alphabetic 基线），
+     让 `align-items:center` 对齐的是字形中线，而不是含半行距的盒子；
+     箭头几何已可控，`.chev` 一并纳入。旧内核不支持就 `@supports` 退回现状，不崩版式。 */
+  @supports (text-box-trim: trim-both) {
+    .pf-pick .v,
+    .chev {
+      text-box-trim: trim-both;
+      text-box-edge: cap alphabetic;
+    }
+  }
 
   .pf-pick .v.pf-pth {
     font-family: var(--sans);
@@ -3217,7 +3244,7 @@
         <div class="pf-ctl">
           <span class="pf-pick2">
             <button class="pf-pick" id="pf-outdir" type="button">
-              <span class="v" id="pf-outdir-v">与书稿放在一起</span><span class="chev" id="pf-chev">›</span>
+              <span class="v" id="pf-outdir-v">与书稿放在一起</span><svg class="chev" id="pf-chev" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M6 3 L11 8 L6 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button class="pf-clear" id="pf-outdir-clear" type="button"
                     aria-label="清空输出目录" hidden>

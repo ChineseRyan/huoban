@@ -38,9 +38,15 @@ def main() -> int:
 
     api = Api()
     icon = _resource("assets/huoban.ico")
+    # 先 `_read_ui()` 触发读取/报错检测（启动失败留痕，见 test_launcher），
+    # 再改用 `url=` 加载文件：页面 base 落到 `gui/` 目录，`@font-face` 的相对
+    # `../fonts/NotoSerifCJKsc-Regular.otf` 才能解析；`html=` 页面 base 是
+    # about:blank，且 Chromium 拦截从非 file 页面加载 `file://` 字体。
+    _read_ui()  # 先验证 ui.html 读得出来、编码正确、抛错可留痕；url= 模式不直接用它的返回。
+    ui_url = _read_ui_url()
     window = webview.create_window(
         WINDOW_TITLE,
-        html=_read_ui(),
+        url=ui_url,
         js_api=JsApi(api),
         width=1040,
         height=760,
@@ -67,6 +73,16 @@ def _read_ui() -> str:
     except OSError as exc:
         # 走到这里基本等于打包漏了 ui.html，给一句能定位的话，比空窗口好。
         raise SystemExit(f"界面文件读取失败：{ui}（{exc.strerror}）") from exc
+
+
+def _read_ui_url() -> str:
+    """`url=` 模式加载的 `ui.html` 绝对 `file:///` URL。
+
+    页面 base 落到 `gui/` 目录，`@font-face` 的相对 `../fonts/...` 字体才能解析；
+    `<meta charset="utf-8">` 保证 Windows 下不乱码。`_MEIPASS` 与源码树两种
+    运行方式都指到 `ui.html` 真实位置。
+    """
+    return _resource("ui.html").resolve().as_uri()
 
 
 def _drop_listener_count() -> int | None:

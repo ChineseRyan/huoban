@@ -154,6 +154,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/", "/ui.html"):
             self._send(200, self.bridge.page().encode("utf-8"), "text/html; charset=utf-8")
             return
+        # 内嵌 `@font-face` 字体（ui.html 相对 `../fonts/...`）：同源发字体文件，
+        # 让测试浏览器也加载包内字体，不依赖本机系统字体。不改盘上任何文件。
+        if self.path.startswith("/fonts/"):
+            name = self.path[len("/fonts/"):].split("?", 1)[0].lstrip("/").replace("\\", "/")
+            fonts_root = (ROOT / "fonts").resolve()
+            target = (fonts_root / name).resolve()
+            if target.is_file() and (target == fonts_root or fonts_root in target.parents):
+                self._send(200, target.read_bytes(), "font/otf")
+                return
         self._json(404, {"__error__": "not found"})
 
     def do_POST(self):  # noqa: N802

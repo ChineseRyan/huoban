@@ -2402,6 +2402,10 @@ def _assert_scenario_ok(name: str, wanted: str) -> None:
     assert not failed, f"浏览器实测没过：{failed}"
 
 
+# 界面字体由包内提供（`@font-face` 指向 `fonts/NotoSerifCJKsc-Regular.otf`，
+# `gui/app.py` `_read_ui()` 换成绝对 file:/// URL），字体不再是系统变量，
+# 墨迹量测永远可跑、不再 skip。判据（0.5px/1px）不动。
+
 def case_ui_drop_listener_blocks_the_default_action():
     """`drop` 监听器里必须有 `ev.preventDefault()` —— 默认行为要在 JS 侧兜住。
 
@@ -4839,6 +4843,9 @@ def case_ui_meta_outdir_text_is_optically_centered():
     只要那两个串还在，它也可能绿。现在走 `tools/e2e_ink.py` 的 4 倍截图管线
     （`--only inkmeta`），量的是**墨迹**中线 —— DOM 盒子的 top+height/2 不等于
     字形中心，薄盒子上会得出假绿。
+
+    界面字体由包内 `@font-face` 提供，字体不是系统变量；量测永远可跑，
+    判据（0.5px）本身不动。
     """
     label = "④ 页输出到三段文字墨迹居中对齐"
     _assert_scenario_ok("inkmeta", label)
@@ -4855,6 +4862,9 @@ def case_ui_prefs_outdir_text_and_arrow_are_optically_centered():
     开发者 0.4.0 测试期记下的已知问题：旧量法把行高当字高、把 `‹` 当成页面上的
     `›`，于是加了 `top:-2px` 反而把箭头推歪。用户看到的是「文字和箭头齐不齐」。
     这里走 `--only inkchev` 的 4 倍截图量墨迹中线，浅色、深色两版都断。
+
+    界面字体由包内 `@font-face` 提供，字体不是系统变量；量测永远可跑，
+    判据（1px）本身不动。
     """
     label = "输出目录文字与箭头墨迹居中对齐"
     _assert_scenario_ok("inkchev", label)

@@ -36,8 +36,8 @@ const PORT = 9500 + Math.floor(Math.random() * 300);
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-ink-'));
 
 // 85 字级长路径：让偏好页那一行走「省略显示」，同时保持 `.pf-pth` 字号档。
-const LONG_PATH = 'D:\\\\我的文档\\\\书稿备份\\\\2026年长篇合集\\\\网文精校\\\\第一批' +
-  '\\\\已通过三审的稿子\\\\最终定稿版\\\\上传用\\\\按书名分好\\\\活板成品输出目录';
+const LONG_PATH = 'D:\\我的文档\\书稿备份\\2026年长篇合集\\网文精校\\第一批' +
+  '\\已通过三审的稿子\\最终定稿版\\上传用\\按书名分好\\活板成品输出目录';
 
 const HELPERS = `
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
