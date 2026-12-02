@@ -1833,17 +1833,15 @@
   .outdir-row label { flex: 0 0 auto; margin-right: 4px; margin-bottom: 0; }
 
   .outdir-row input[type="text"] {
-    /* 4 倍截图：路径字比行高中线高 0.88px，整套下移 1px 才和「选目录」齐。 */
-    position: relative;
-    top: 1px;
+    /* 对齐靠下面 `@supports (text-box-trim...)` 的盒子贴合墨迹，不靠手工 `top` 补偿：
+       字号不同的三段在任何字体下都落到同一墨迹中线。`input` 是替换元素，
+       `text-box-trim` 在它身上是否生效见交付说明。 */
     flex: 1 1 auto;
     min-width: 0;
     border: none;
     border-bottom: 1px solid var(--rule-soft);
     background: transparent;
-    /* 上下和必须保持 9px：输入框总高 26px 不变，下划线位置才不会动。
-       4/5 比 3/6 让内容盒整体下移 1px，把「跟随偏好」的墨迹中线落到
-       「输出到」与「选目录」那根线上（2026-11-28 4 倍截图实测差 1.1px）。 */
+    /* 版式需要保住输入框高度与下划线位置（不是为对齐；对齐见 `@supports text-box-trim`）。 */
     padding: 4px 0 5px;
     color: var(--ink-2);
     font-family: var(--sans);
@@ -1856,6 +1854,19 @@
   .outdir-row input[type="text"]:focus { outline: none; border-bottom-color: var(--ink); }
   /* 跟偏好时这一行只淡一档墨：提示字「跟随偏好」，不是值。 */
   .outdir-row input::placeholder { color: var(--ink-3); opacity: 1; }
+
+  /* 盒子贴合墨迹（④ 页输出到那行）：三段都把行盒修到字形实际墨迹
+     （cap 高 / alphabetic 基线），让 `align-items:center` 对齐的是墨迹中线而非
+     含半行距的盒子，任何 `--sans` 字体下都不靠手工补偿。旧内核 `@supports` 退回现状。
+     `input` 是替换元素，`text-box-trim` 在它身上可能不生效，见交付说明。 */
+  @supports (text-box-trim: trim-both) {
+    .outdir-row label,
+    .outdir-row input,
+    .outdir-row .quiet {
+      text-box-trim: trim-both;
+      text-box-edge: cap alphabetic;
+    }
+  }
 
   /* 「选目录」去掉下划线，悬停也不出（定稿七条之⑤）。 */
   .outdir-row .quiet {
