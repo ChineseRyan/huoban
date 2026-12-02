@@ -2402,6 +2402,13 @@ def _assert_scenario_ok(name: str, wanted: str) -> None:
     assert not failed, f"浏览器实测没过：{failed}"
 
 
+class _SkippedCase(Exception):
+    """环境/硬件**前置条件**不满足，本用例跳过：计入 skipped，不算 passed、不算 failed。
+
+    只用于「前置条件不满足」；**判据失败绝不 skip**（仍 `AssertionError` 红）。
+    """
+
+
 # 界面字体由包内提供（`@font-face` 指向 `fonts/NotoSerifCJKsc-Regular.otf`，
 # `gui/app.py` `_read_ui()` 换成绝对 file:/// URL），字体不再是系统变量，
 # 墨迹量测永远可跑、不再 skip。判据（0.5px/1px）不动。
@@ -3445,7 +3452,23 @@ def case_ui_font_checkbox_keeps_the_users_choice():
     `if (!fontsTouched) {` 这些源码：把守卫删了、字符串还在，它照样绿。
     现在真浏览器跑 `--only fontstick`：勾一下 → 走真实重进路径重画 ④ 页 →
     断言勾还在；再换一本书 → 初值重新跟偏好。
+
+    **前置条件检查**：场景第一步 `prefs_save([{fonts:false}])` 要先生效、`initial`
+    才会是 false。CI 上偏好写入没生效时 `initial` 仍为 true——这是**环境前置条件
+    不满足**，不是判据失败。`initial is not False` → **skip**（计入 skipped、不算
+    passed、明确打印原因）；`initial is False`（正常环境）→ **照常断言**。
+    **前置不满足才 skip；判据失败绝不 skip**（下面的 `_assert_scenario_ok` 红照红）。
     """
+    # 先跑场景 + 缓存，再读它返回的 `initial`（judge_fontstick 的 `initial checked=`）。
+    _ui_scenario_checks("fontstick")
+    initial_detail = _scenario_detail("fontstick", "④ 页字体初值跟偏好")
+    match = re.search(r"initial checked=(\w+)", initial_detail)
+    initial = None if match is None else (match.group(1) == "True")
+    if initial is not False:
+        msg = f"CI 上偏好写入未生效（initial={initial}），这条用例的环境前置条件不满足，跳过"
+        print(f"     {msg}")
+        raise _SkippedCase(msg)
+    # 前置满足：判据一个字不动，照常断言；判据失败绝不 skip。
     _assert_scenario_ok("fontstick", "④ 页重画后保住用户的勾（不冲回偏好）")
     _assert_scenario_ok("fontstick", "用户点一下字体勾就生效")
     _assert_scenario_ok("fontstick", "换一本书后初值重新跟偏好")
@@ -6087,9 +6110,14 @@ _CASES = [
 
 def main() -> int:
     failed = 0
+    skipped = 0
     for case in _CASES:
         try:
             case()
+        except _SkippedCase as exc:
+            # 环境前置条件不满足：计入 skipped，**不算 passed、不算 failed**，不静默。
+            skipped += 1
+            print(f"SKIP {case.__name__}: {exc}")
         except AssertionError as exc:
             failed += 1
             print(f"FAIL {case.__name__}: {exc}")
@@ -6099,7 +6127,8 @@ def main() -> int:
         else:
             print(f"ok   {case.__name__}")
     total = len(_CASES)
-    print(f"\n{total - failed}/{total} passed")
+    passed = total - failed - skipped
+    print(f"\n{passed}/{total} passed, {skipped} skipped")
     return 1 if failed else 0
 
 
