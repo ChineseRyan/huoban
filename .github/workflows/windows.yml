@@ -79,7 +79,20 @@ jobs:
           $lines | Set-Content -Encoding utf8 $sample
           $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
           if (-not (Test-Path $chrome)) { throw "找不到 Chrome：$chrome" }
-          python -B tools/e2e_ui.py --only tick --sample $sample --chrome $chrome
+          # 真实浏览器场景门禁（docs/decisions-test-hardening.md）。
+          # `e2e_ui.py --only` 单场景一次，这里顺序跑多个；**任一场景失败 -> job 失败**
+          # （不 `continue-on-error`、不标「允许失败」）。保留 tick；不改场景逻辑/判据。
+          # chev 已移出：它用 `inkMid`（canvas `measureText` 读 `textContent`）量墨迹，
+          # 箭头中线恒为 270.50、不随样式变，在基线 HEAD 上就是红的（-4.03px）；
+          # 同一处由 inkchev 用 4 倍截图逐像素量（0.078px 绿），留可靠的那个。
+          # inkmeta/inkchev 走 `tools/e2e_ink.py` 4 倍截图像素量测，要 node + Pillow（已装锁定依赖）。
+          $failed = $false
+          foreach ($scenario in @("tick", "inkmeta", "inkchev", "fontstick")) {
+            Write-Host "===== scenario $scenario"
+            python -B tools/e2e_ui.py --only $scenario --sample $sample --chrome $chrome
+            if ($LASTEXITCODE -ne 0) { $failed = $true; Write-Host "scenario $scenario FAILED" }
+          }
+          if ($failed) { throw "界面场景有失败（tick/chev/inkmeta/inkchev/fontstick）" }
 
   build-windows:
     name: build-windows
