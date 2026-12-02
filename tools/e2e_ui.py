@@ -1006,7 +1006,8 @@ SCENARIO_FONTSTICK = _COMMON + r"""
       var initial = fontBox().checked;
 
       fontBox().click();
-      await sleep(250);
+      // 等勾状态变成预期值，不用固定 sleep：慢环境里点击后 DOM 还没更新。
+      await until(function(){ return fontBox() && fontBox().checked === true; }, 5000, '点一下字体勾就生效');
       var touched = fontBox().checked;
 
       // 触发一次重画：④ 页回箭头会重画 ② 结果页，再「复核 → 校定」回到 ④ 页，
@@ -1019,12 +1020,16 @@ SCENARIO_FONTSTICK = _COMMON + r"""
       await sleep(400);
       $('btn-accept').click();
       await until(function(){ return view() === 'meta'; }, 60000, '再次进 ④ 页');
-      await sleep(600);
+      // `until` 只等到「视图切过来」；renderMeta 切过去之后才异步把勾画出来。
+      // 改成等勾变成预期值，不用固定 sleep(600)；超时才判失败。
+      await until(function(){ return fontBox() && fontBox().checked === true; }, 5000, '重画后保住用户的勾（不冲回偏好）');
       var afterRedraw = fontBox().checked;
 
       // 换一本书：fontsTouched 清回未动状态，初值重新跟偏好（应回到不勾）。
       await importBook(E.sample);
       await gotoMeta();
+      // 换书后 gotoMeta 切过去、renderMeta 才重画：等勾变回预期值，不用固定 sleep。
+      await until(function(){ return fontBox() && fontBox().checked === false; }, 5000, '换一本书后初值重新跟偏好');
       var afterNewBook = fontBox().checked;
 
       await post({__ok: true, data: {
