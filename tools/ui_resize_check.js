@@ -64,6 +64,10 @@ const LANDMARKS = [
   // 报"包含"这种假重叠，所以只取这两块外框。
   ".b-dir", ".b-pane",
   ".actions",
+  // 偏好页：只取内容列外框 .pf-col。.pf-sheet 是绝对定位铺满整屏、.pf-col 长在
+  // 它里面，两个都加会报"包含"假重叠；.pf-row / .pf-ctl 同理，都在 .pf-col 内。
+  // 补这一条之前，偏好页从未被八档回归覆盖过（2026-12-04 加）。
+  ".pf-col",
 ];
 
 const CHECK = `(function(landmarks, allowScroll){
