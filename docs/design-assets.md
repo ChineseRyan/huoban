@@ -72,18 +72,18 @@
 | `seal_plate_615x576.png` | **封底**右下角那枚印的印面（`gui/cover.py` 的 `_BACK_PLATE`） |
 | `about_seal_light.png` / `about_seal_dark.png` | **关于页**印面（浅 / 深），由母版 alpha 着色导出 |
 | `about_seal_mask.png` | 关于页印面的**母版**；与 `gui/ui.html` 内嵌的 base64 蒙版逐字节相同 |
-| `pref_seal_mask.svg` | **偏好页入口印的母版（矢量）**：书形印，颜色走 `currentColor`。追踪方式与精度档见 `docs/notes/prefs-page-plan.md` 的「印的资产」一节 |
-| `pref_seal_mask_96.png` | 同一枚印的**位图母版**（只含 alpha 的 96×96 版，给小尺寸位图用途） |
+| `pref_seal_mask.svg` | **矢量母版（备查，运行时未引用）**：书形印，颜色走 `currentColor`。追踪方式与精度档见 `docs/notes/prefs-page-plan.md` 的「印的资产」一节 |
+| `pref_seal_mask_96.png` | **位图母版（运行时内嵌 base64 用这一份，生成 `pref_seal_light/dark.png`）**：只含 alpha 的 96×96 版 |
 | `pref_seal_light.png` / `pref_seal_dark.png` | 同一枚印的**着色导出**（浅 / 深），由 `tools/make_pref_seal.py` 从位图母版着色，形状不重画 |
 
 **关于页那三张没有被代码引用**：`gui/ui.html` 用的是内嵌 base64 + `var(--seal)` 运行时染色。
-深色印色 2026-11-12 已由旧值更新为 `#D65E4D`（浅色不变），但**现役代码的深色 `--seal` 还是旧值** ——
-改了资产不等于改代码。色值与作废口径见 `docs/notes/about-seal-dark-color.md`。
+深色印色 2026-11-12 已由旧值更新为 `#D65E4D`（浅色 `#A83A2E` 不变）；**现役代码的深色 `--seal` 已是该值**
+（2026-11-14 改，随 0.3.0 落地）。色值与作废口径见 `docs/notes/about-seal-dark-color.md`。
 
 **三枚「印」不是同一份**：图标母版（`icon_mask_264.png`）、关于页印面（`about_seal_mask.png`）、
 偏好页入口印（`pref_seal_*`）墨迹各不相同，别互相替代。
 
-**偏好页入口印**：用在首屏「用户偏好」入口（**摆位尚未定**）；颜色不进资产（SVG 写 `currentColor`，
+**偏好页入口印**：用在首屏「用户偏好」入口（**摆位已定稿**，见本节末「偏好页入口（首屏）」的 `首屏偏好入口-final-v1.html`）；颜色不进资产（SVG 写 `currentColor`，
 深浅随主题染色，不要为深浅各做一份矢量）；`pref_seal_light/dark` 只作依据留存、不是运行时引用，
 改印色要重跑 `python -B tools/make_pref_seal.py`，别手改 PNG。
 母版来源（AI 位图 → OpenCV 追踪）、不可微调的原因与原始位图位置，见
