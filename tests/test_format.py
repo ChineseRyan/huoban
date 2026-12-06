@@ -653,15 +653,7 @@ def case_fonts_untouched_uses_prefs_in_the_real_build():
         assert got is False, f"④ 页没表态却没用偏好（字体被塞进去了）：{got}"
 
 
-def case_fonts_touched_overrides_prefs_in_the_real_build():
-    """④ 页碰过（fonts=True）→ 覆盖偏好页的 false，这一本要嵌。"""
-    with tempfile.TemporaryDirectory() as td:
-        tmp = Path(td)
-        _set_fonts(False)
-        got = _run_build_spying_fonts(
-            tmp, {"title": "碰过", "plugins": None, "format": "epub", "fonts": True},
-        )
-        assert got is True, f"④ 页碰过却被偏好压住了：{got}"
+# 已删：原用例验证「④ 页碰过内嵌字体就覆盖偏好页」，0.4.6 删掉 ④ 页那个勾后该机制已不存在；删它是因为机制取消，不是因为修不好。
 
 
 # ---------------------------------------------------------------------------
@@ -1140,7 +1132,6 @@ _CASES = [
     case_per_book_format_overrides_prefs_in_the_real_build,
     # ④ 页内嵌字体：None = 没表态（用偏好），True/False = 覆盖这一本
     case_fonts_untouched_uses_prefs_in_the_real_build,
-    case_fonts_touched_overrides_prefs_in_the_real_build,
     case_azw3_failure_in_azw3_only_mode_is_reported_not_silent,
     case_delete_source_checked_moves_the_source_into_the_recycle_bin,
     case_delete_source_unchecked_leaves_the_source_alone,

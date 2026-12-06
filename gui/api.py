@@ -1360,14 +1360,15 @@ def _review_groups(session) -> list[dict]:
     merge_rows = _rows_merge(session, getattr(result, "merges", None) or [], session.adjust)
     chap_rows = _rows_chap(report)
     tree_rows = _chapter_rows(book)
-    font_num, _font_miss, font_name = _font_group(book)
+    # 偏好页关掉内嵌字体时，不跑缺字检测：不嵌字体就没「缺字」这回事。
+    if prefs_mod.load().get("fonts"):
+        font_num, _font_miss, font_name = _font_group(book)
+    else:
+        font_num, font_name = 0, ""
 
     note = ""
     if font_num:
-        note = (
-            "这 %d 种字不在内嵌字库里，打包时会用系统字体补上 —— "
-            "电脑上看只是笔画换了个人写，手机阅读器上可能是一块空白。" % font_num
-        )
+        note = "这 %d 种字内嵌字库没有。" % font_num
     elif font_name:
         note = "这本书的字，内嵌字库都认得。"
 
@@ -1412,16 +1413,22 @@ def _review_groups(session) -> list[dict]:
             "rows": tree_rows,
             "note": "",
         },
-        {
-            "key": "font",
-            "name": "缺字",
-            "unit": "种",
-            "act": False,
-            "hint": "只能看，改不了",
-            "num": font_num,
-            "rows": [],
-            "note": note,
-        },
+        *(
+            [
+                {
+                    "key": "font",
+                    "name": "缺字",
+                    "unit": "种",
+                    "act": False,
+                    "hint": "只能看，改不了",
+                    "num": font_num,
+                    "rows": [],
+                    "note": note,
+                }
+            ]
+            if prefs_mod.load().get("fonts")
+            else []
+        ),
     ]
 
 
@@ -2118,7 +2125,7 @@ class Api:
             {
                 "format": meta.get("format"),
                 "outdir": meta.get("outdir"),
-                "fonts": meta.get("fonts"),
+                # 内嵌字体只由偏好页全局定：这一层不再读 `meta.fonts`，直接读偏好页当前值。
                 "single_file": meta.get("single_file"),
                 # 这一批界面不送 `delete_source`，实际生效的是偏好页那一档。
                 "delete_source": meta.get("delete_source"),
@@ -2298,7 +2305,7 @@ class Api:
                 cover_path=cover_path,
                 back_cover=back_path,
                 modified=modified,
-                # 字体：单本（④ 页的勾）优先，没表态时按偏好页那一档。
+                # 字体：内嵌与否只由偏好页全局定；直接读偏好页当前值。
                 fonts=bool(effective["fonts"]),
                 # 导入的书可能带插图：它们在产物目录的 images/ 下（docs/gui-design.md 的「EPUB 导入」一节）。
                 # TXT 那条路没有这个键，传 None 就是原来的行为。

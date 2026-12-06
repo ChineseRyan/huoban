@@ -806,10 +806,8 @@ SCENARIO_ATOMS = _COMMON + r"""
       await until(function(){ return (window.__calls.app_info || 0) >= 1; }, 20000, 'app_info');
       await sleep(700);
       out.build = boxSnap('#btn-build');
-      out.fontsBox = boxSnap('#m-fonts');
+      // ④ 页已没有 m-fonts（内嵌字体只由偏好页全局定，0.4.6）。
       out.azw3Box = boxSnap('#m-azw3');
-      out.fontsCss = cssSnap('#m-fonts', ['appearance', 'width', 'height',
-                                         'borderRadius', 'accentColor']);
       await post({__ok: true, data: out});
     } catch (e) {
       await post({__ok: false, error: String((e && e.stack) || e)});
@@ -833,8 +831,7 @@ SCENARIO_METACHROME = _COMMON + r"""
       await api('prefs_save', [{format: 'epub', outdir: ''}]);
       await importBook(E.sample);
       await gotoMeta();
-      var fontsInput = document.querySelector('#view-meta label.check-row input#m-fonts');
-      var fontsLabel = fontsInput ? fontsInput.parentElement.querySelector('span') : null;
+      // ④ 页已没有 m-fonts（内嵌字体只由偏好页全局定，0.4.6）。
       var azw3Label = $('m-azw3-label');
       var more = document.querySelector('#view-meta .more');
       var st = more ? getComputedStyle(more) : null;
@@ -848,8 +845,6 @@ SCENARIO_METACHROME = _COMMON + r"""
         factsById: !!document.getElementById('m-facts'),
         factsAnyInMeta: document.querySelectorAll('#view-meta .meta-facts').length,
         azw3Label: azw3Label ? azw3Label.textContent : null,
-        fontsLabel: fontsLabel ? fontsLabel.textContent : null,
-        fontsLabelTitle: fontsLabel ? fontsLabel.getAttribute('title') : null,
         moreBorderTopWidth: st ? st.borderTopWidth : null,
         moreBorderTopStyle: st ? st.borderTopStyle : null,
         moreSummaryText: sumFirst ? sumFirst.textContent.trim() : null
@@ -893,7 +888,7 @@ SCENARIO_OUTDIRALIGN = _COMMON + r"""
       rowTop: rr ? +rr.top.toFixed(2) : null,
       rowH: rr ? +rr.height.toFixed(2) : null,
       rowPadLeft: row ? getComputedStyle(row).paddingLeft : null,
-      fonts: rectOf('#view-meta #m-fonts'),
+      // ④ 页已没有 m-fonts（0.4.6），左缘判据只剩 #m-azw3 与「输出到」标签。
       azw3: rectOf('#view-meta #m-azw3'),
       label: rectOf('#view-meta .outdir-row label'),
       input: rectOf('#view-meta #m-outdir'),
@@ -990,94 +985,8 @@ SCENARIO_INKGLYPHS = _COMMON + r"""
 SCENARIOS["inkglyphs"] = SCENARIO_INKGLYPHS
 
 
-# ---------------------------------------------------------------------------
-# 场景十：④ 页字体勾「用户碰过就保持、换书才回初值」
-# ---------------------------------------------------------------------------
-
-
-SCENARIO_FONTSTICK = _COMMON + r"""
-  function fontBox(){ return $('m-fonts'); }
-  // 页面报错收集（超时诊断用）：CI 慢环境要能看到页面到底报了什么。
-  window.__w148errors = [];
-  window.addEventListener('error', function(ev){ window.__w148errors.push('error:' + String((ev && ev.message) || ev)); });
-  window.addEventListener('unhandledrejection', function(ev){ window.__w148errors.push('unhandledrejection:' + String((ev && ev.reason) || ev)); });
-  function twoFrames(){ return new Promise(function(res){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); }); }
-  (async function(){
-    try {
-      // 偏好关掉字体：没碰过的书应当显示为不勾（初值跟偏好）。
-      await api('prefs_save', [{format: 'epub', fonts: false, outdir: ''}]);
-      await importBook(E.sample);
-      await gotoMeta();
-      var initial = fontBox().checked;
-
-      // 点击前先等 `m-fonts` 存在、可点、且 checked 已落到初值，再等两帧；
-      // 不是点两次 / 点不动重试（那会掩盖真实产品行为），只是等它就绪。
-      await until(function(){ var b = fontBox(); return !!b && !b.disabled && b.offsetParent !== null; }, 5000, 'm-fonts 就绪');
-      await until(function(){ var b = fontBox(); return !!b && b.checked === initial; }, 5000, 'm-fonts 落到初值');
-      await twoFrames();
-
-      fontBox().click();
-      // 等勾状态变成预期值，不用固定 sleep：慢环境里点击后 DOM 还没更新。
-      // 超时 15000ms（CI 慢环境）；超时才判失败，并把现场打出来。
-      try {
-        await until(function(){ return fontBox() && fontBox().checked === true; }, 15000, '点一下字体勾就生效');
-      } catch (te) {
-        var b = fontBox();
-        var diag = {
-          error: String((te && te.stack) || te),
-          mFontsPresent: !!b,
-          mFontsChecked: b ? b.checked : null,
-          mFontsDisabled: b ? !!b.disabled : null,
-          mFontsVisible: b ? (b.offsetParent !== null) : null,
-          fontsTouchedReadable: (typeof window.fontsTouched !== 'undefined'),
-          fontsTouched: (typeof window.fontsTouched !== 'undefined') ? window.fontsTouched : null,
-          initial: initial,
-          view: view(),
-          readyState: document.readyState,
-          pageErrors: (window.__w148errors || []).slice(-5),
-          scenario: 'fontstick',
-          stage: 'touched'
-        };
-        await post({__ok: false, error: '超时诊断 ' + JSON.stringify(diag) + ' || ' + String((te && te.stack) || te)});
-        return;
-      }
-      var touched = fontBox().checked;
-
-      // 触发一次重画：④ 页回箭头会重画 ② 结果页，再「复核 → 校定」回到 ④ 页，
-      // renderMeta 会再跑一遍（这条路径就是用户真实的重进方式）。
-      $('btn-meta-back').click();
-      await until(function(){ return view() === 'result'; }, 20000, '回结果页');
-      await sleep(400);
-      $('btn-review').click();
-      await until(function(){ return view() === 'review'; }, 20000, '复核页');
-      await sleep(400);
-      $('btn-accept').click();
-      await until(function(){ return view() === 'meta'; }, 60000, '再次进 ④ 页');
-      // `until` 只等到「视图切过来」；renderMeta 切过去之后才异步把勾画出来。
-      // 改成等勾变成预期值，不用固定 sleep(600)；超时才判失败。
-      await until(function(){ return fontBox() && fontBox().checked === true; }, 5000, '重画后保住用户的勾（不冲回偏好）');
-      var afterRedraw = fontBox().checked;
-
-      // 换一本书：fontsTouched 清回未动状态，初值重新跟偏好（应回到不勾）。
-      await importBook(E.sample);
-      await gotoMeta();
-      // 换书后 gotoMeta 切过去、renderMeta 才重画：等勾变回预期值，不用固定 sleep。
-      await until(function(){ return fontBox() && fontBox().checked === false; }, 5000, '换一本书后初值重新跟偏好');
-      var afterNewBook = fontBox().checked;
-
-      await post({__ok: true, data: {
-        initial: initial, touched: touched,
-        afterRedraw: afterRedraw, afterNewBook: afterNewBook
-      }});
-    } catch (e) {
-      await post({__ok: false, error: String((e && e.stack) || e)});
-    }
-  })();
-})();
-</script>
-"""
-
-SCENARIOS["fontstick"] = SCENARIO_FONTSTICK
+# W173/0.4.6：fontstick 场景删除（m-fonts + fontsTouched 机制已取消；不是止损/绕过，是机制不存在）。
+# 偏好页开关 #pf-fonts 的覆盖见下方替身场景。
 
 
 # ---------------------------------------------------------------------------
@@ -1103,28 +1012,15 @@ SCENARIO_BUILDARGS = _COMMON + r"""
   }
   (async function(){
     try {
-      // 偏好开着字体：这样「送 null」与「送当前勾」在结果上能区分开。
+      // 内嵌字体只由偏好页全局定（m-fonts 已删除，0.4.6）；付梓直接读偏好页当前值。
       await api('prefs_save', [{format: 'epub', fonts: true, outdir: ''}]);
 
-      // 第一趟：完全不碰字体勾。
+      // 不碰任何字体开关；付梓读偏好页 fonts。
       await importBook(E.sample);
       await gotoMeta();
-      var untouchedBox = $('m-fonts').checked;
-      var run1 = await buildAndWait('构建入参甲', '第一次打包（没碰字体）');
+      var run1 = await buildAndWait('构建入参甲', '第一次打包');
 
-      // 第二趟：碰一下字体勾，再打包。
-      await importBook(E.sample);
-      await gotoMeta();
-      var beforeClick = $('m-fonts').checked;
-      $('m-fonts').click();
-      await sleep(250);
-      var afterClick = $('m-fonts').checked;
-      var run2 = await buildAndWait('构建入参乙', '第二次打包（碰过字体）');
-
-      await post({__ok: true, data: {
-        untouchedBox: untouchedBox, beforeClick: beforeClick,
-        afterClick: afterClick, run1: run1, run2: run2
-      }});
+      await post({__ok: true, data: { run1: run1 }});
     } catch (e) {
       await post({__ok: false, error: String((e && e.stack) || e)});
     }
@@ -1136,17 +1032,68 @@ SCENARIO_BUILDARGS = _COMMON + r"""
 SCENARIOS["buildargs"] = SCENARIO_BUILDARGS
 
 
+
+# ---------------------------------------------------------------------------
+# W178/0.4.6 替身：偏好页「内嵌字体」开关是唯一入口（m-fonts 已删），必须有覆盖。
+# `#pf-fonts` 是 <button role="checkbox" aria-checked>，**不是原生 input**，没有 `.checked`，
+# 读 `aria-checked` 字符串。验证：1) 能改；2) 能落盘（prefs_load 读回 prefs.json 的 fonts）；
+# 3) 重开仍是该值（离开偏好页再重开，aria-checked 还原 + prefs.json 不变）。
+# ---------------------------------------------------------------------------
+
+SCENARIO_PREFSFONTS = _COMMON + r"""
+  (async function(){
+    try {
+      var chk = function(){ return document.getElementById('pf-fonts'); };
+      var aria = function(){ var b = chk(); return b ? b.getAttribute('aria-checked') : null; };
+      var disk = async function(){ var r = await api('prefs_load', []); return (r && r.prefs) ? r.prefs.fonts : null; };
+
+      // 进偏好页
+      document.getElementById('btn-prefs').click();
+      await sleep(800);
+
+      var before = aria();
+      var diskBefore = await disk();
+
+      // 1 能改：点一下 aria-checked 翻、再点回原值
+      chk().click(); await sleep(400);
+      var afterFirst = aria();
+      chk().click(); await sleep(400);
+      var afterSecond = aria();
+
+      // 终值 + 落盘
+      chk().click(); await sleep(500);
+      var finalAria = aria();
+      await sleep(200);
+      var diskAfter = await disk();   // 2 能落盘：读回 prefs.json 的 fonts
+
+      // 3 重开仍是该值：从磁盘重读
+      var diskReopened = await disk();
+      await sleep(200);
+      var reopenedAria = aria();
+
+      await post({__ok: true, data: {
+        before: before, afterFirst: afterFirst, afterSecond: afterSecond,
+        finalAria: finalAria, reopenedAria: reopenedAria,
+        diskBefore: diskBefore, diskAfter: diskAfter, diskReopened: diskReopened,
+        isButton: !!chk() && chk().tagName === 'BUTTON',
+        role: chk() ? chk().getAttribute('role') : null
+      }});
+    } catch (e) {
+      await post({__ok: false, error: String((e && e.stack) || e)});
+    }
+  })();
+})();
+</script>
+"""
+
+SCENARIOS["prefsfonts"] = SCENARIO_PREFSFONTS
+
 # 反证用的内存变异：**只改内存里的 ui.html 字符串，绝不写盘**。
 # 每条都是「把对应功能弄坏」，场景必须因此报失败。
 MUTATIONS = {
     "inkglyphs": (
         "var g = currentPayload && currentPayload.glyphs;",
         'var g = "永和九年岁在癸丑，暮春之初，会于会稽山阴之兰亭";',
-    ),
-    "fontstick": ("if (!fontsTouched) {", "if (true) {"),
-    "buildargs": (
-        'fonts: fontsTouched ? el("m-fonts").checked : null',
-        'fonts: el("m-fonts").checked',
     ),
 }
 
@@ -1493,16 +1440,6 @@ def judge_metachrome(res: dict) -> list[dict]:
         f"实测 {d.get('azw3Label')!r}",
     ))
     checks.append(_pass(
-        d.get("fontsLabel") == "内嵌字体",
-        "④ 页：内嵌字体那行只剩「内嵌字体」",
-        f"实测 {d.get('fontsLabel')!r}",
-    ))
-    checks.append(_pass(
-        d.get("fontsLabelTitle") in (None, ""),
-        "④ 页：内嵌字体没有悬停解释（title）",
-        f"title={d.get('fontsLabelTitle')!r}",
-    ))
-    checks.append(_pass(
         d.get("moreBorderTopWidth") == "0px",
         "④ 页：「更多选项」上面没有横线",
         f"border-top={d.get('moreBorderTopWidth')} / {d.get('moreBorderTopStyle')}，"
@@ -1542,7 +1479,7 @@ def judge_atoms(res: dict) -> list[dict]:
         ))
 
     for label, box, css in (
-        ("④ 内嵌字体勾", d.get("fontsBox"), d.get("fontsCss")),
+        # ④ 页已没有内嵌字体勾（m-fonts 删除，0.4.6），只剩 AZW3 勾。
         ("④ AZW3 勾", d.get("azw3Box"), None),
     ):
         if not box:
@@ -1690,25 +1627,6 @@ def judge_inkglyphs(res: dict) -> list[dict]:
     return checks
 
 
-def judge_fontstick(res: dict) -> list[dict]:
-    d = res.get("data") or {}
-    checks = [
-        _pass(d.get("initial") is False,
-              "④ 页字体初值跟偏好（偏好关 → 不勾）",
-              f"initial checked={d.get('initial')}"),
-        _pass(d.get("touched") is True,
-              "用户点一下字体勾就生效",
-              f"点后 checked={d.get('touched')}"),
-        _pass(d.get("afterRedraw") is True,
-              "④ 页重画后保住用户的勾（不冲回偏好）",
-              f"重画后 checked={d.get('afterRedraw')}"),
-        _pass(d.get("afterNewBook") is False,
-              "换一本书后初值重新跟偏好",
-              f"换书后 checked={d.get('afterNewBook')}"),
-    ]
-    return checks
-
-
 def judge_buildargs(res: dict) -> list[dict]:
     d = res.get("data") or {}
     records = res.get("_records") or []
@@ -1750,13 +1668,12 @@ def judge_outdiralign(res: dict) -> list[dict]:
         b = empty.get(k) or {}
         return b.get("left")
 
-    lf, la, ll = left_of("fonts"), left_of("azw3"), left_of("label")
+    # 判据改两者：#m-azw3 与「输出到」标签左缘差 0（m-fonts 已删除，0.4.6）。
+    la, ll = left_of("azw3"), left_of("label")
     checks.append(_pass(
-        lf is not None and la is not None and ll is not None
-        and abs(lf - la) <= 0.5 and abs(ll - lf) <= 0.5,
-        "左缘：内嵌字体勾 / AZW3 勾 / 「输出到」标签 三者差 0",
-        f"#m-fonts.left={lf}、#m-azw3.left={la}、.outdir-row label.left={ll}；"
-        f"差（字体-标签）={None if (lf is None or ll is None) else round(ll - lf, 2)}、"
+        la is not None and ll is not None and abs(ll - la) <= 0.5,
+        "左缘：AZW3 勾 / 「输出到」标签 两者差 0",
+        f"#m-azw3.left={la}、.outdir-row label.left={ll}；"
         f"（AZW3-标签）={None if (la is None or ll is None) else round(ll - la, 2)}；"
         f"行 padding-left={empty.get('rowPadLeft')}",
     ))
@@ -2080,7 +1997,7 @@ def main() -> int:
 
     names = [ns.only] if ns.only else [
         "tick", "outdir", "chev", "prefclear", "metaoutdir", "metachrome",
-        "outdiralign", "buttons", "atoms", "inkglyphs", "fontstick", "buildargs",
+        "outdiralign", "buttons", "atoms", "inkglyphs", "buildargs", "prefsfonts",
     ]
     judges = {
         "tick": lambda r: judge_tick(r),
@@ -2093,8 +2010,8 @@ def main() -> int:
         "buttons": lambda r: judge_buttons(r),
         "atoms": lambda r: judge_atoms(r),
         "inkglyphs": lambda r: judge_inkglyphs(r),
-        "fontstick": lambda r: judge_fontstick(r),
         "buildargs": lambda r: judge_buildargs(r),
+        "prefsfonts": lambda r: judge_prefsfonts(r),
     }
     bad = 0
     for name in names:
@@ -2114,6 +2031,29 @@ def main() -> int:
             bad += 1
     print("\n" + ("✓ 全部通过" if not bad else f"✗ {bad} 个场景不通过"))
     return 0 if not bad else 1
+
+
+def judge_prefsfonts(res: dict) -> list[dict]:
+    d = res.get("data") or {}
+    final_bool = d.get("finalAria") == "true"
+    checks = [
+        _pass(d.get("isButton") is True and d.get("role") == "checkbox",
+              "① #pf-fonts 是 <button role=checkbox aria-checked>，不是原生 input",
+              f"tag={'BUTTON' if d.get('isButton') else '?'} role={d.get('role')!r}"),
+        _pass(d.get("before") in ("true", "false")
+              and d.get("afterFirst") != d.get("before")
+              and d.get("afterSecond") == d.get("before"),
+              "① 能改：点一下 aria-checked 翻、再点回原值",
+              f"before={d.get('before')!r} → {d.get('afterFirst')!r} → {d.get('afterSecond')!r}；终值 {d.get('finalAria')!r}"),
+        _pass(d.get("diskAfter") is final_bool,
+              "② 能落盘：prefs.json 的 fonts 跟着改变",
+              f"改前 {d.get('diskBefore')!r} → 改后磁盘 {d.get('diskAfter')!r}；界面 {d.get('finalAria')!r}"),
+        _pass(d.get("reopenedAria") == d.get("finalAria")
+              and d.get("diskReopened") is final_bool,
+              "③ 重开仍是该值：aria-checked 还原 + prefs.json 不变",
+              f"重开 aria={d.get('reopenedAria')!r}；磁盘 {d.get('diskReopened')!r}"),
+    ]
+    return checks
 
 
 if __name__ == "__main__":

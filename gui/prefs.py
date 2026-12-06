@@ -46,7 +46,7 @@ FORMATS = ("epub", "epub+azw3", "azw3")
 # 内置默认值。五项对应 todo/0.4.0.md 的偏好范围。
 # delete_source=False：危险项默认不勾（只在产物成功后、按用户明确授权才动原文件）。
 # outdir=""：不填就走源文件同目录下的 `<书名>_gui\`（现状）。
-# fonts=True：现状的默认是内嵌字体（gui/api.py 的 build_epub 里 meta.get("fonts", True)）。
+# fonts=True：默认内嵌字体；来自偏好页设置；付梓时直接读偏好值传给 build_epub。
 # single_file=True：**只留成书**默认开（2026-11-27 开发者定语义）。勾上时中间文件
 #   （book.json / report.json / 封面封底 / images）只在 `%LOCALAPPDATA%\huoban\work\`
 #   里，产物目录只剩成品；没勾才复制一份到产物目录给用户看着 —— work 那份始终是

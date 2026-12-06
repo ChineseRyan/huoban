@@ -3048,10 +3048,6 @@
                   <span class="more-note" id="more-note"></span>
                 </summary>
                 <div class="more-body">
-                  <label class="check-row">
-                    <input type="checkbox" id="m-fonts">
-                    <span>内嵌字体</span>
-                  </label>
                   <label class="check-row" id="m-azw3-row">
                     <input type="checkbox" id="m-azw3">
                     <span id="m-azw3-label">导出 AZW3</span>
@@ -3314,10 +3310,6 @@
   var pendingPath = null;   // 桥还没好时拖进来的文件先存这儿
   var currentJob = null;
   var currentPayload = null;
-  // 用户在 ④ 页手动动过「内嵌字体」这个勾没有：动过 = 送 true/false 覆盖这一本；
-  // 没动过 = 送 null，让后端按偏好页。动过之后 renderMeta 也不再写初值覆盖他的
-  // 选择（重进 ④ 页、校定、重跑都会重画这一页）；换一本书时清回 false。
-  var fontsTouched = false;
   var pollTimer = null;
 
   var el = function (id) { return document.getElementById(id); };
@@ -4030,7 +4022,6 @@
     // 新的一本书：忘掉上一次「用户动过字体勾」，初值重新按偏好刷新
     // （上一本的临时覆盖不许带到下一本）。
     // 重置会话不用单独清 —— 回首页之后要再进 ④ 页只能靠下一次 startImport。
-    fontsTouched = false;
     var a = api();
     if (!a) {
       // 桥还没注入完：先记下来，等 pywebviewready 再发。丢文件比报错更让人困惑。
@@ -4709,12 +4700,7 @@
     // 字体初值：**跟偏好页走**（开发者 2026-11-27 定的口径：④ 页保留这个勾，
     // 但「不碰它就听偏好页的」）。旧做法按「原书带没带字体」猜，会让 ④ 页
     // 永远盖住偏好页 —— 用户在偏好页关掉内嵌字体，转出来照样带，那一项白设。
-    // 只在用户没动过这个勾时才写 —— 他改过就听他的：重进 ④ 页、校定、
-    // 重跑都会再走一遍这里，不能把他的选择冲回初值。
-    // 这个初值只是给用户看的；实际生效值看 startBuild 送的是 null 还是布尔。
-    if (!fontsTouched) {
-      el("m-fonts").checked = !!prefState.fonts;
-    }
+    // 内嵌字体只由偏好页全局定（④ 页已没有该勾）；付梓时直接读偏好页当前值。
     // AZW3 那个勾**每次进 ④ 页都按当前偏好重算**：偏好页改过格式后要跟着变。
     // 早先只在启动时从 app_info().azw3_tick 取一次，用户在偏好页把格式改成
     // 「EPUB+AZW3」再回来仍不勾（开发者 2026-11-28 报的真 bug）。
@@ -4995,9 +4981,7 @@
       author: el("m-author").value.trim(),
       language: el("m-lang").value.trim() || "zh-CN",
       outdir: el("m-outdir").value.trim(),
-      // 「没碰过」= null（这一层没表态），后端 prefs.resolve() 才用偏好页那一档。
-      // 一送 checked，④ 页就永远盖住偏好页 —— 本批修的就是这个毛病。
-      fonts: fontsTouched ? el("m-fonts").checked : null,
+      // 内嵌字体只由偏好页全局定；这一层不再送 fonts，后端 prefs.resolve() 直接读偏好页当前值。
       azw3: el("m-azw3").checked
     };
     // 覆盖确认（第二批两段式）：用户在弹窗里按住左按钮之后才带这个标记
@@ -5618,12 +5602,6 @@
   el("btn-meta-back").addEventListener("click", function () {
     // 改样之后 currentPayload 已经换成新的一份，回上一页要重画 ③ 页。
     if (currentPayload) { render(currentPayload); }
-  });
-
-  // 「内嵌字体」用户一旦自己动过勾，就以他的为准（送 true/false）；没动过送
-  // null，让后端按偏好页。renderMeta 里的初值也只在他没动过的时候写。
-  el("m-fonts").addEventListener("change", function () {
-    fontsTouched = true;
   });
 
   // AZW3 那个勾「已勾但不可取消」时，吃掉点击：不改状态、不发请求、不给提示。

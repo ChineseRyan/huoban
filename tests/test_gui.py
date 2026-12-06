@@ -3440,57 +3440,12 @@ def case_ui_drag_color_is_stable_within_one_drag():
     assert 0 <= i_guard < i_pick, "没有「已在迎宾态就不重抽」的守卫"
 
 
-def case_ui_font_checkbox_keeps_the_users_choice():
-    """用户手动改过「内嵌字体」之后，重进④页不许把他的勾冲回初值。
-
-    初值按偏好（见 case_ui_font_initial_follows_the_prefs_page），但 renderMeta
-    每次重画④页（重进、校定、重跑）都会跑一遍，无条件写初值就等于把用户的选择
-    抹掉。所以初值只在「他没动过」时写；换一本书时清回未动的状态。
-    同一本书重跑（forceImport）不清。
-
-    旧写法断 `var fontsTouched = false;`、`fontsTouched = true;`、
-    `if (!fontsTouched) {` 这些源码：把守卫删了、字符串还在，它照样绿。
-    现在真浏览器跑 `--only fontstick`：勾一下 → 走真实重进路径重画 ④ 页 →
-    断言勾还在；再换一本书 → 初值重新跟偏好。
-
-    **前置条件检查**：场景第一步 `prefs_save([{fonts:false}])` 要先生效、`initial`
-    才会是 false。CI 上偏好写入没生效时 `initial` 仍为 true——这是**环境前置条件
-    不满足**，不是判据失败。`initial is not False` → **skip**（计入 skipped、不算
-    passed、明确打印原因）；`initial is False`（正常环境）→ **照常断言**。
-    **前置不满足才 skip；判据失败绝不 skip**（下面的 `_assert_scenario_ok` 红照红）。
-    """
-    # 先跑场景 + 缓存，再读它返回的 `initial`（judge_fontstick 的 `initial checked=`）。
-    _ui_scenario_checks("fontstick")
-    initial_detail = _scenario_detail("fontstick", "④ 页字体初值跟偏好")
-    match = re.search(r"initial checked=(\w+)", initial_detail)
-    initial = None if match is None else (match.group(1) == "True")
-    if initial is not False:
-        msg = f"CI 上偏好写入未生效（initial={initial}），这条用例的环境前置条件不满足，跳过"
-        print(f"     {msg}")
-        raise _SkippedCase(msg)
-    # 前置满足：判据一个字不动，照常断言；判据失败绝不 skip。
-    _assert_scenario_ok("fontstick", "④ 页重画后保住用户的勾（不冲回偏好）")
-    _assert_scenario_ok("fontstick", "用户点一下字体勾就生效")
-    _assert_scenario_ok("fontstick", "换一本书后初值重新跟偏好")
+# 已取消：`m-fonts` 单本勾 + `fontsTouched` + `fontstick` 场景都不存在了（0.4.6）。
 
 
-def case_ui_font_untouched_sends_null_to_the_build():
-    """没碰过这个勾 → 送 null，让后端 `resolve()` 用偏好页那一档。
-
-    「没表态」必须是 null，**不能**送当前 checked：一送 checked，④ 页就永远
-    盖住偏好页，偏好里关掉字体等于白设 —— 这正是本批要修的毛病。
-
-    旧写法断的是 `'fonts: fontsTouched ? el("m-fonts").checked : null'` 这一整行
-    源码：把三元表达式改成永远上报 checked、只要那行字还在（或换个写法），
-    它可能绿也可能假红；真正该看的是**后端收到了什么**。
-    现在真浏览器跑 `--only buildargs`：两趟真打包，断言第一趟（没碰勾）
-    `build_epub` 收到的 `meta.fonts` 是 null，第二趟（碰过）是布尔且等于界面状态。
-    """
-    _assert_scenario_ok("buildargs", "没碰过字体时 build 收到的是 null")
-    _assert_scenario_ok("buildargs", "碰过字体时 build 收到的是布尔且等于界面状态")
-    # 前置：两趟都真的打完了包、桥确实记到了入参。
-    _assert_scenario_ok("buildargs", "两趟都真的打包完成")
-    _assert_scenario_ok("buildargs", "桥记到了两趟 build_epub 的入参")
+# W173/0.4.6：④ 页「内嵌字体」勾已取消（`m-fonts`/`fontsTouched` 不存在），
+# 付梓直接读偏好页 `#pf-fonts`；原 `case_ui_font_untouched_sends_null_to_the_build` 删除。
+# 偏好页开关（`#pf-fonts` 能改 → 落盘 → 重开仍是该值）的覆盖在 `e2e_ui.py` 的替身场景。
 
 
 def case_ui_azw3_tick_initial_comes_from_the_backend():
@@ -3635,26 +3590,22 @@ def case_ui_click_area_is_the_frame_inside():
 
 
 def case_ui_font_initial_follows_the_prefs_page():
-    """④ 页「内嵌字体」的初值跟偏好页走（开发者 2026-11-27 定）。
+    """内嵌字体只由偏好页全局定（0.4.6）；④ 页已没有 `m-fonts` 勾。
 
-    旧做法（原书带字体才勾 / TXT 一律勾）会让 ④ 页永远盖住偏好页：
+    旧做法（原书带字体才勾 / TXT 一律勾 / ④ 页单本覆盖）会让 ④ 页永远盖住偏好页：
     用户在偏好页关掉内嵌字体，转出来照样带字体，那一项等于白设。
-    现在初值只反映偏好，且这个勾「碰没碰过」另记（见
-    case_ui_font_untouched_sends_null_to_the_build）。
-
-    HTML 里也不许再硬编码 `checked`：JS 摆初值之前会先闪一下勾上。
+    现在内嵌与否**只由偏好页 `#pf-fonts` 全局定**，付梓时直接读偏好值；
+    `gui/ui.html` 里 `m-fonts` 零命中，`fontsTouched` 不存在。
     """
     src = _ui_source()
     meta = src[src.find("function renderMeta"):]
     meta = meta[:meta.find('setView("meta")')]
-    assert 'el("m-fonts").checked = !!prefState.fonts;' in meta, \
-        "④ 页字体初值没跟偏好页走"
+    # ④ 页不再有内嵌字体勾、不再落初值、不再硬写、不再读导入包默认
+    assert "m-fonts" not in src, "④ 页又出现了 m-fonts"
+    assert "fontsTouched" not in src, "fontsTouched 又出现了"
+    assert 'el("m-fonts").checked' not in meta, "④ 页又在落内嵌字体初值"
     assert "meta.source_fonts" not in meta, "又按导入包定默认值了"
-    assert 'el("m-fonts").checked = true;' not in src, "又硬写默认勾上了"
-    tag = re.search(r'<input[^>]*id="m-fonts"[^>]*>', src)
-    assert tag, "找不到 #m-fonts 的 input"
-    assert "checked" not in tag.group(0), \
-        "HTML 里硬编码了 checked：初值只能由 JS 按偏好摆"
+    assert 'fonts: fontsTouched' not in src, "又从 ④ 页勾送字体了"
 
 
 # ---------- 第 1 组：整本糊行默认拒收 + 「仍然继续」口子 ----------
@@ -4912,12 +4863,8 @@ def case_ui_meta_option_labels_have_no_explanations():
     around_azw3 = src[i - 200: i + 200]
     assert "同时导出" not in around_azw3, "④ 页还留着「同时导出 AZW3」"
     assert "Kindle" not in around_azw3, "④ 页还留着「（Kindle 用）」"
-    i = src.find('id="m-fonts"')
-    assert i > 0, "找不到 ④ 页内嵌字体勾"
-    around = src[i: i + 500]
-    assert ">内嵌字体</span>" in around, f"内嵌字体那一行不是只有四个字：{around}"
-    for bad in ("约 2 MB", "关掉包更小", "title="):
-        assert bad not in around, f"内嵌字体那一行还有说明「{bad}」：{around}"
+    # ④ 页已没有「内嵌字体」勾（0.4.6，m-fonts 删除）；内嵌字体只由偏好页决定。
+    assert src.find('id="m-fonts"') < 0, "④ 页又出现了内嵌字体勾"
 
 
 def case_ui_meta_facts_row_is_gone():
@@ -5995,8 +5942,6 @@ _CASES = [
     case_ui_drag_page_text_is_not_a_book,
     # 用户反馈（2026-11-09）：exe/json 拖进虚框不许亮「书稿已得」（现由迎宾态统一覆盖）
     case_ui_drag_exe_and_json_get_no_verdict,
-    case_ui_font_checkbox_keeps_the_users_choice,
-    case_ui_font_untouched_sends_null_to_the_build,
     # 0.4.0 格式三档：那个 AZW3 勾的初值与「已勾但不可取消」（界面对接后端）
     case_ui_azw3_tick_initial_comes_from_the_backend,
     case_ui_azw3_locked_tick_uses_no_disabled,
