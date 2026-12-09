@@ -14,10 +14,16 @@ prove-it 垃圾测试三条的自检：
     切章命中与 `diagnose.whole_book_in_one_line` 一致、输出不比源长、指纹字段对得上章节树……）；
   · 不是死抠细节：不查内部变量名/调用次数/日志行数，只看用户可感知输出（章数、标题、删广告、合并、字数、正文）。
 **真的能红**（prove-it）：把**预期**改坏 / 把**输入**改坏 / 改一个样本的**快照**前后，必须红；空集合不当通过。
+
+前置条件（真书根 `E:\文档\txt\小说`、`backups/clean-baseline-050/`）不满足时
+（例如 CI 的 runner 上没有开发者的书库、checkout 里没有 backups/），依赖样本的用例
+**报 skipped**：不算通过、不算失败，末行 `N/M passed, K skipped` 如实计数。
+反证可用 `HUOBAN_CLEAN_BASELINE_ROOT=<空目录>` 模拟「没有真书」。
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import tempfile
@@ -35,7 +41,7 @@ from huoban.render import render_txt  # noqa: E402
 import batch_check  # noqa: E402
 from clean_fingerprint import FINGERPRINT_KEYS, fingerprint  # noqa: E402
 
-RESULTS: list[tuple[str, bool, str]] = []
+RESULTS: list[tuple[str, bool | None, str]] = []
 
 
 def check(cond, msg):
@@ -98,9 +104,51 @@ def _break_hash(fp):
 HARD_MIN_BOOKS = 20   # 条目要 20–30 本；本机批次1 抽这么多真书做硬断言
 HARD_MAX_BOOKS = 30
 
+# 真书样本根：本机是开发者的书库；CI 上没有这个目录。
+# 反证用环境变量指到空目录（HUOBAN_CLEAN_BASELINE_ROOT=...），就能模拟 CI。
+BOOK_ROOT = Path(os.environ.get("HUOBAN_CLEAN_BASELINE_ROOT") or r"E:\文档\txt\小说")
+BACKUPS_DIR = ROOT / "backups" / "clean-baseline-050"
+
+_BOOKS: list[Path] | None = None
+
+
+class _SkippedCase(Exception):
+    """前置条件不满足（缺真书样本 / 缺 backups 目录）：跳过，不算通过、不算失败。
+
+    只在「环境里没有这份数据」时用；**判据失败绝不 skip**，仍抛 AssertionError。
+    """
+
+
+def _require_real_books() -> list[Path]:
+    """开工先检测：根目录在不在、能不能抽出 ≥20 本真书；缺了就 skip。
+
+    只检测一次（结果缓存），后面每个用例复用同一批书 —— 和原来每次重抽等价，
+    但 7 个依赖真书的用例只会看到同一条跳过原因。
+    """
+    global _BOOKS
+    if _BOOKS is None:
+        if not BOOK_ROOT.is_dir():
+            raise _SkippedCase(f"缺真书样本，跳过正确性层：根目录不存在 {BOOK_ROOT}")
+        # 抽到的书（哪怕不够 20 本）也缓存下来，后面的用例不再重复扫目录。
+        _BOOKS = batch_check.sample_books(BOOK_ROOT, HARD_MIN_BOOKS, batch_check.MIN_BYTES)
+    if len(_BOOKS) < HARD_MIN_BOOKS:
+        raise _SkippedCase(
+            f"缺真书样本，跳过正确性层：{BOOK_ROOT} 只抽出 {len(_BOOKS)} 本"
+            f"（要 {HARD_MIN_BOOKS} 本）")
+    return _BOOKS
+
+
+def _require_backups() -> Path:
+    """棘轮反证要在 backups/ 下建临时目录；CI 的 checkout 里没有 backups/（被 .gitignore 掉）。"""
+    if not BACKUPS_DIR.is_dir():
+        raise _SkippedCase(f"缺 backups 目录，跳过棘轮反证：{BACKUPS_DIR}")
+    if not os.access(BACKUPS_DIR, os.W_OK):
+        raise _SkippedCase(f"backups 目录不可写，跳过棘轮反证：{BACKUPS_DIR}")
+    return BACKUPS_DIR
+
 
 def real_books() -> list[Path]:
-    return batch_check.sample_books(Path(r"E:\文档\txt\小说"), HARD_MIN_BOOKS, batch_check.MIN_BYTES)
+    return _require_real_books()
 
 
 def case_hard_real_books():
@@ -144,8 +192,8 @@ def case_known_source_lines():
 
 
 def case_oneline_consistency():
-    root = Path(r"E:\文档\txt\小说")
-    for p in batch_check.sample_books(root, 16, batch_check.MIN_BYTES):
+    _require_real_books()
+    for p in batch_check.sample_books(BOOK_ROOT, 16, batch_check.MIN_BYTES):
         src = source_text(p)
         w1 = whole_book_in_one_line(src.splitlines())
         w2 = whole_book_in_one_line(src.splitlines())
@@ -199,8 +247,9 @@ def case_prove_break_input():
 
 def case_prove_ratchet_snapshot():
     import clean_baseline as cb
-    tmp = Path(tempfile.mkdtemp(prefix="ratchet-", dir=str(ROOT / "backups" / "clean-baseline-050")))
     p = real_books()[0]
+    backups = _require_backups()
+    tmp = Path(tempfile.mkdtemp(prefix="ratchet-", dir=str(backups)))
     fp = fingerprint(clean_file(p))
     sample = {"id": "prove", "batch": "b1", "kind": "txt", "path": str(p), "fp": fp}
     mini = {"meta": {}, "samples": [sample]}
@@ -245,18 +294,28 @@ CASES = [
 
 
 def main() -> int:
+    skipped = 0
     for name, fn in CASES:
         try:
             fn()
             RESULTS.append((name, True, ""))
+        except _SkippedCase as exc:
+            # 前置条件不满足：计入 skipped，**不算 passed、不算 failed**，不静默。
+            skipped += 1
+            RESULTS.append((name, None, str(exc)))
         except Exception as e:  # noqa: BLE001
             RESULTS.append((name, False, f"{type(e).__name__}: {e}"))
-    passed = sum(1 for _, ok, _ in RESULTS if ok)
+    passed = sum(1 for _, ok, _ in RESULTS if ok is True)
     total = len(RESULTS)
-    for name, ok, err in RESULTS:
-        print(("  [OK]   " if ok else "  [FAIL] ") + name + ("" if ok else "  —  " + err))
-    print(f"\n{passed}/{total} passed")
-    return 0 if passed == total else 1
+    for name, ok, msg in RESULTS:
+        if ok is True:
+            print("  [OK]   " + name)
+        elif ok is None:
+            print("  [SKIP] " + name + "  —  " + msg)
+        else:
+            print("  [FAIL] " + name + "  —  " + msg)
+    print(f"\n{passed}/{total} passed, {skipped} skipped")
+    return 0 if passed + skipped == total else 1
 
 
 if __name__ == "__main__":
