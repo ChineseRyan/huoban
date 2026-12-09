@@ -1908,7 +1908,25 @@ def run_ink_measure(
     return res, checks
 
 
-def main() -> int:
+# ---------------------------------------------------------------------------
+# 场景表与调度
+# ---------------------------------------------------------------------------
+#
+# 按场景名 if/elif 的分支全部收进数据：名字 → 跑法（ink 类走 4 倍截图管线）
+# 与判据（JUDGES）。main 只负责解析参数、查表跑、汇总，不再自己长分支。
+#
+# 为什么要表：W254 加了 ink 场景与跳过汇总后 main 的 C901 从 10 涨到 11，
+# 撞了复杂度门禁。把「有哪些场景、各自怎么跑」写成数据，分支自然消失，
+# 加场景也只是往表里加一行。
+
+ALL_SCENARIOS = [
+    "tick", "outdir", "chev", "prefclear", "metaoutdir", "metachrome",
+    "outdiralign", "buttons", "atoms", "inkglyphs", "buildargs", "prefsfonts",
+    "inkmeta", "inkchev",
+]
+
+
+def _parse_args():
     ap = argparse.ArgumentParser(description="活板端到端界面验收")
     ap.add_argument("--only", default="", help="只跑一个场景")
     ap.add_argument("--timeout", type=float, default=600.0)
@@ -1924,81 +1942,73 @@ def main() -> int:
         "--mutate", action="store_true",
         help="反证用：在内存里把对应功能弄坏（绝不写盘），场景必须因此报失败",
     )
-    ns = ap.parse_args()
+    return ap.parse_args()
 
-    # 截图量测场景：单独走 4 倍截图管线，但仍按 --only <名字> 报 ok/FAIL 行。
-    if ns.only in INK_SCENARIOS:
-        res, checks = run_ink_measure(
-            ns.only,
-            sample_src=find_sample(ns.sample or None),
-            chrome=find_chrome(ns.chrome or None),
-            mutate=ns.mutate,
-            timeout=ns.timeout,
+
+def _run_one(name: str, *, sample: str, chrome: str, mutate: bool,
+             timeout: float) -> tuple[dict, list[dict]]:
+    """按表跑一个场景，返回 (res, checks)。
+
+    ink 类（4 倍截图量墨迹）走 run_ink_measure，判据在 e2e_ink.py 里；
+    其余走浏览器桥 + JUDGES 里的判据函数。
+    """
+    if name in INK_SCENARIOS:
+        return run_ink_measure(
+            name,
+            sample_src=find_sample(sample or None),
+            chrome=find_chrome(chrome or None),
+            mutate=mutate,
+            timeout=timeout,
         )
-        if res.get("_mutated"):
-            print(f"\n[反证模式] {ns.only}：{res['_mutated']}")
-        verdict = print_report(ns.only, res, checks)
-        if verdict == "skip":
-            print("\nSKIP 1 个场景跳过（缺字体，无法精确量测；不算通过）")
-            return 0
-        print("\n" + ("✓ 全部通过" if verdict == "ok" else "✗ 1 个场景不通过"))
-        return 0 if verdict == "ok" else 1
+    if name not in SCENARIOS:
+        raise SystemExit(f"没有这个场景：{name}")
+    res = run_scenario(
+        name,
+        timeout=timeout,
+        sample_src=sample or None,
+        chrome=chrome or None,
+        mutate=mutate,
+    )
+    return res, JUDGES[name](res)
 
-    names = [ns.only] if ns.only else [
-        "tick", "outdir", "chev", "prefclear", "metaoutdir", "metachrome",
-        "outdiralign", "buttons", "atoms", "inkglyphs", "buildargs", "prefsfonts",
-        "inkmeta", "inkchev",
-    ]
-    judges = {
-        "tick": lambda r: judge_tick(r),
-        "outdir": lambda r: judge_outdir(r, r.get("_dirs") or {}),
-        "chev": lambda r: judge_chev(r),
-        "prefclear": lambda r: judge_prefclear(r, r.get("_dirs") or {}),
-        "metaoutdir": lambda r: judge_metaoutdir(r, r.get("_dirs") or {}),
-        "metachrome": lambda r: judge_metachrome(r),
-        "outdiralign": lambda r: judge_outdiralign(r),
-        "buttons": lambda r: judge_buttons(r),
-        "atoms": lambda r: judge_atoms(r),
-        "inkglyphs": lambda r: judge_inkglyphs(r),
-        "buildargs": lambda r: judge_buildargs(r),
-        "prefsfonts": lambda r: judge_prefsfonts(r),
-    }
+
+def _run_all(names: list[str], *, sample: str, chrome: str, mutate: bool,
+             timeout: float) -> tuple[int, int]:
+    """逐个跑，返回 (失败数, 跳过数)。跳过与失败分开计，不混进通过。"""
     bad = 0
     skipped = 0
     for name in names:
-        if name in INK_SCENARIOS:
-            # 截图量测场景（inkmeta/inkchev/inkicons）走另一支管线，但也按同样的
-            # ok/FAIL/SKIP 行报，汇总里 skipped 与 failed 分开计。
-            res, checks = run_ink_measure(
-                name,
-                sample_src=find_sample(ns.sample or None),
-                chrome=find_chrome(ns.chrome or None),
-                mutate=ns.mutate,
-                timeout=ns.timeout,
-            )
-        else:
-            if name not in SCENARIOS:
-                raise SystemExit(f"没有这个场景：{name}")
-            res = run_scenario(
-                name,
-                timeout=ns.timeout,
-                sample_src=ns.sample or None,
-                chrome=ns.chrome or None,
-                mutate=ns.mutate,
-            )
-            checks = judges[name](res)
+        res, checks = _run_one(
+            name, sample=sample, chrome=chrome, mutate=mutate, timeout=timeout)
         if res.get("_mutated"):
             print(f"\n[反证模式] {name}：{res['_mutated']}")
         verdict = print_report(name, res, checks)
-        if verdict == "fail":
-            bad += 1
-        elif verdict == "skip":
-            skipped += 1
-    tail = "✓ 全部通过" if not bad else f"✗ {bad} 个场景不通过"
+        bad += int(verdict == "fail")
+        skipped += int(verdict == "skip")
+    return bad, skipped
+
+
+def _print_summary(bad: int, skipped: int, total: int) -> None:
+    """汇总行：全部跳过时按 SKIP 报，不写成「全部通过」。"""
+    if not bad and skipped == total:
+        print(f"\nSKIP {skipped} 个场景跳过（缺字体，无法精确量测；不算通过）")
+        return
+    tail = f"✗ {bad} 个场景不通过" if bad else "✓ 全部通过"
     if skipped:
         tail += f"（另有 {skipped} 个场景跳过：缺字体，无法精确量测；跳过不计通过）"
     print("\n" + tail)
-    return 0 if not bad else 1
+
+
+def _run(names: list[str], ns) -> int:
+    bad, skipped = _run_all(
+        names,
+        sample=ns.sample,
+        chrome=ns.chrome,
+        mutate=ns.mutate,
+        timeout=ns.timeout,
+    )
+    _print_summary(bad, skipped, len(names))
+    return 1 if bad else 0
 
 
 def judge_prefsfonts(res: dict) -> list[dict]:
@@ -2025,6 +2035,31 @@ def judge_prefsfonts(res: dict) -> list[dict]:
               f"重开 aria={d.get('reopenedAria')!r}；磁盘 {d.get('diskReopened')!r}"),
     ]
     return checks
+
+
+# 场景名 → 判据函数。ink 类不在这里：它们的判据在 tools/e2e_ink.py 的 JSON 里，
+# 由 run_ink_measure 翻成检查项。
+JUDGES = {
+    "tick": lambda r: judge_tick(r),
+    "outdir": lambda r: judge_outdir(r, r.get("_dirs") or {}),
+    "chev": lambda r: judge_chev(r),
+    "prefclear": lambda r: judge_prefclear(r, r.get("_dirs") or {}),
+    "metaoutdir": lambda r: judge_metaoutdir(r, r.get("_dirs") or {}),
+    "metachrome": lambda r: judge_metachrome(r),
+    "outdiralign": lambda r: judge_outdiralign(r),
+    "buttons": lambda r: judge_buttons(r),
+    "atoms": lambda r: judge_atoms(r),
+    "inkglyphs": lambda r: judge_inkglyphs(r),
+    "buildargs": lambda r: judge_buildargs(r),
+    "prefsfonts": lambda r: judge_prefsfonts(r),
+}
+
+
+def main() -> int:
+    """入口：解析参数、按表跑、汇总。场景差异都在表里，这里只做查表。"""
+    ns = _parse_args()
+    names = [ns.only] if ns.only else list(ALL_SCENARIOS)
+    return _run(names, ns)
 
 
 if __name__ == "__main__":
