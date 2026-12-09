@@ -99,6 +99,10 @@ def capture(tmp: Path, port: int, sample: Path, shot_dir: Path, *,
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=420)
     if r.returncode != 0:
         raise SystemExit("✗ 截图失败：\n" + (r.stderr or r.stdout)[-1500:])
+    # 浏览器侧在截图前打的字体前置检查（[font] {...}），原样转出来当证据。
+    for line in (r.stdout or "").splitlines():
+        if line.startswith("[font]"):
+            print("  " + line)
     data_file = "icons.json" if target == "icons" else "rects.json"
     data = json.loads((shot_dir / data_file).read_text(encoding="utf-8"))
     return data
@@ -208,6 +212,38 @@ def underline_rows(im: Image.Image) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def _report_skip(target: str, data: dict, json_out: Path | None, tmp: Path) -> int:
+    """缺字体：报 skipped —— 不算通过、也不算失败，绝不装成通过。
+
+    开发者 2026-12-02 定的口径：依赖字体的界面量测用例，必须在**量测之前**先检测
+    本机有没有中文字体；缺字体就跳过并明确打印「缺字体，无法精确量测」，CI 上这类
+    用例应报 skipped。检测在浏览器侧做（document.fonts 的真实加载状态），不是看
+    文件在不在。退出码 0：跳过不该把 CI 判红，但输出里必须看得见 SKIP。
+    """
+    font = data.get("font") or {}
+    reason = data.get("skip_reason") or "缺字体，无法精确量测"
+    result = {
+        "target": target,
+        "skipped": True,
+        "skip_reason": reason,
+        "ok": False,
+        "font": font,
+    }
+    print("\n=== 字体前置检查（量测之前） ===")
+    print("  SKIP 缺字体，无法精确量测")
+    print(f"       {reason}")
+    print("       document.fonts："
+          f"supported={font.get('supported')} load={font.get('load')} "
+          f"loaded={font.get('loaded')} error={font.get('error')} "
+          f"declared={font.get('declared')} loadErr={font.get('loadErr')!r}")
+    print("       跳过 = 不计通过、不计失败；判据（0.5px / 1px）一个字没放宽")
+    print(f"（临时目录：{tmp}）")
+    if json_out:
+        Path(json_out).write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
 def _measure_meta(*, sample_src: Path | None = None, mutate: bool = False,
                   json_out: Path | None = None) -> int:
     tmp = Path(tempfile.mkdtemp(prefix="huoban-e2e-ink-"))
@@ -217,6 +253,9 @@ def _measure_meta(*, sample_src: Path | None = None, mutate: bool = False,
         data = capture(tmp, port, sample, shot_dir, target="meta", mutate=mutate)
     finally:
         httpd.shutdown()
+
+    if data.get("skipped"):
+        return _report_skip("meta", data, json_out, tmp)
 
     meta = data["meta"]
     items = data.get("items") or {}
@@ -335,6 +374,7 @@ def _measure_meta(*, sample_src: Path | None = None, mutate: bool = False,
     if json_out:
         Path(json_out).write_text(json.dumps({
             "target": "meta", "mutate": bool(mutate), "ok": bad == 0,
+            "font": data.get("font") or {},
             "pairs": pair_result,
             "mids": {k: round(v["mid"], 3) for k, v in now.items()},
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -356,9 +396,12 @@ def _measure_prefs(*, sample_src: Path | None = None, mutate: bool = False,
     finally:
         httpd.shutdown()
 
+    if data.get("skipped"):
+        return _report_skip("prefs", data, json_out, tmp)
+
     states = data.get("states") or {}
     result: dict = {"target": "prefs", "mutate": bool(data.get("mutate")),
-                    "equiv": bool(data.get("equiv")),
+                    "equiv": bool(data.get("equiv")), "font": data.get("font") or {},
                     "tolerance_px": PREFS_TOLERANCE, "states": {}}
     bad = 0
     print("\n=== 偏好页「输出到」墨迹中线（4 倍截图逐像素）===")
@@ -466,7 +509,8 @@ def _measure_icons(*, sample_src: Path | None = None, mutate: bool = False,
         httpd.shutdown()
 
     states = data.get("states") or {}
-    result: dict = {"target": "icons", "mutate": bool(data.get("mutate")), "states": {}}
+    result: dict = {"target": "icons", "mutate": bool(data.get("mutate")), "states": {},
+                    "font": data.get("font") or {}}
     bad = 0
     print("\n=== 图标墨迹（4 倍截图逐像素）===")
 

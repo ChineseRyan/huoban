@@ -157,6 +157,11 @@ class Handler(BaseHTTPRequestHandler):
         # 内嵌 `@font-face` 字体（ui.html 相对 `../fonts/...`）：同源发字体文件，
         # 让测试浏览器也加载包内字体，不依赖本机系统字体。不改盘上任何文件。
         if self.path.startswith("/fonts/"):
+            if os.environ.get("HUOBAN_E2E_NO_FONTS"):
+                # 反证用：模拟 CI（`fonts/` 被 .gitignore 掉、fetch 不到）时
+                # `@font-face` 404 的情形。只影响这次测试进程，盘上文件一个不动。
+                self._json(404, {"__error__": "fonts disabled (HUOBAN_E2E_NO_FONTS)"})
+                return
             name = self.path[len("/fonts/"):].split("?", 1)[0].lstrip("/").replace("\\", "/")
             fonts_root = (ROOT / "fonts").resolve()
             target = (fonts_root / name).resolve()
@@ -1757,18 +1762,32 @@ def judge_chev(res: dict) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-def print_report(name: str, res: dict, checks: list[dict]) -> bool:
+def print_report(name: str, res: dict, checks: list[dict]) -> str:
+    """打印一个场景的结果，返回 "ok" / "fail" / "skip"。
+
+    skip 只给「环境前置条件不满足」（这里是缺字体）用：既不算通过、也不算失败。
+    AGENTS.md 的测试约定：不许把 skip 当通过。
+    """
     print(f"\n=== 场景 {name} ===")
+    if res.get("__skip"):
+        font = res.get("_font") or {}
+        print("  SKIP 缺字体，无法精确量测")
+        print(f"        {res['__skip']}")
+        print("        document.fonts："
+              f"load={font.get('load')} loaded={font.get('loaded')} "
+              f"error={font.get('error')} declared={font.get('declared')}")
+        print("        跳过不计通过、不计失败；判据（0.5px / 1px）没放宽")
+        return "skip"
     if not res.get("__ok"):
         print("  ✗ 场景本身失败：" + str(res.get("error") or "")[:1200])
-        return False
+        return "fail"
     ok_n = sum(1 for c in checks if c["ok"])
     for c in checks:
         mark = "ok  " if c["ok"] else "FAIL"
         print(f"  {mark} {c['label']}")
         print(f"        {c['detail']}")
     print(f"  {ok_n}/{len(checks)} 通过（桥调用 {res.get('_calls')} 次）")
-    return ok_n == len(checks)
+    return "ok" if ok_n == len(checks) else "fail"
 
 
 # ---------------------------------------------------------------------------
@@ -1844,6 +1863,13 @@ def run_ink_measure(
         ))
         return res, checks
 
+    # 缺字体：量测脚本根本没截屏、直接报 skipped。这里原样上传，
+    # 由 print_report 单独记「跳过」——不混进 passed，也不混进 failed。
+    if data.get("skipped"):
+        res["__skip"] = data.get("skip_reason") or "缺字体，无法精确量测"
+        res["_font"] = data.get("font") or {}
+        return res, checks
+
     if name == "inkchev":
         states = data.get("states") or {}
         empty = states.get("empty") or {}
@@ -1911,13 +1937,17 @@ def main() -> int:
         )
         if res.get("_mutated"):
             print(f"\n[反证模式] {ns.only}：{res['_mutated']}")
-        ok = print_report(ns.only, res, checks)
-        print("\n" + ("✓ 全部通过" if ok else "✗ 1 个场景不通过"))
-        return 0 if ok else 1
+        verdict = print_report(ns.only, res, checks)
+        if verdict == "skip":
+            print("\nSKIP 1 个场景跳过（缺字体，无法精确量测；不算通过）")
+            return 0
+        print("\n" + ("✓ 全部通过" if verdict == "ok" else "✗ 1 个场景不通过"))
+        return 0 if verdict == "ok" else 1
 
     names = [ns.only] if ns.only else [
         "tick", "outdir", "chev", "prefclear", "metaoutdir", "metachrome",
         "outdiralign", "buttons", "atoms", "inkglyphs", "buildargs", "prefsfonts",
+        "inkmeta", "inkchev",
     ]
     judges = {
         "tick": lambda r: judge_tick(r),
@@ -1934,22 +1964,40 @@ def main() -> int:
         "prefsfonts": lambda r: judge_prefsfonts(r),
     }
     bad = 0
+    skipped = 0
     for name in names:
-        if name not in SCENARIOS:
-            raise SystemExit(f"没有这个场景：{name}")
-        res = run_scenario(
-            name,
-            timeout=ns.timeout,
-            sample_src=ns.sample or None,
-            chrome=ns.chrome or None,
-            mutate=ns.mutate,
-        )
+        if name in INK_SCENARIOS:
+            # 截图量测场景（inkmeta/inkchev/inkicons）走另一支管线，但也按同样的
+            # ok/FAIL/SKIP 行报，汇总里 skipped 与 failed 分开计。
+            res, checks = run_ink_measure(
+                name,
+                sample_src=find_sample(ns.sample or None),
+                chrome=find_chrome(ns.chrome or None),
+                mutate=ns.mutate,
+                timeout=ns.timeout,
+            )
+        else:
+            if name not in SCENARIOS:
+                raise SystemExit(f"没有这个场景：{name}")
+            res = run_scenario(
+                name,
+                timeout=ns.timeout,
+                sample_src=ns.sample or None,
+                chrome=ns.chrome or None,
+                mutate=ns.mutate,
+            )
+            checks = judges[name](res)
         if res.get("_mutated"):
             print(f"\n[反证模式] {name}：{res['_mutated']}")
-        checks = judges[name](res)
-        if not print_report(name, res, checks):
+        verdict = print_report(name, res, checks)
+        if verdict == "fail":
             bad += 1
-    print("\n" + ("✓ 全部通过" if not bad else f"✗ {bad} 个场景不通过"))
+        elif verdict == "skip":
+            skipped += 1
+    tail = "✓ 全部通过" if not bad else f"✗ {bad} 个场景不通过"
+    if skipped:
+        tail += f"（另有 {skipped} 个场景跳过：缺字体，无法精确量测；跳过不计通过）"
+    print("\n" + tail)
     return 0 if not bad else 1
 
 

@@ -103,7 +103,26 @@ def registry_problems(registry: dict) -> list[str]:
     return problems
 
 
-def run_ruff() -> list[dict]:
+def tracked_files() -> set[str]:
+    """Repository-relative POSIX paths that Git actually tracks.
+
+    Local untracked probes must not change the gate: CI checks out only tracked
+    files, so an exemption for an untracked file would look stale there while
+    passing locally. Filtering to tracked files keeps both environments equal.
+    """
+    process = subprocess.run(  # noqa: S603 - fixed argv, no shell; this checker itself is a CLI.
+        ["git", "ls-files", "-z"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if process.returncode != 0:
+        raise RuntimeError(f"git ls-files exited {process.returncode}: {process.stderr}")
+    return {name.replace("\\", "/") for name in process.stdout.split("\0") if name}
+
+
+def run_ruff(tracked: set[str]) -> list[dict]:
     process = subprocess.run(  # noqa: S603 - fixed argv, no shell; this checker itself is a CLI.
         [sys.executable, "-m", "ruff", "check", "--select", ",".join(RULES), "--output-format", "json", "."],
         cwd=ROOT,
@@ -117,16 +136,18 @@ def run_ruff() -> list[dict]:
         print(process.stderr, file=sys.stderr)
         raise RuntimeError(f"ruff exited {process.returncode}")
     try:
-        return json.loads(process.stdout or "[]")
+        hits = json.loads(process.stdout or "[]")
     except json.JSONDecodeError as exc:
         print(process.stdout, file=sys.stderr)
         print(process.stderr, file=sys.stderr)
         raise RuntimeError("Ruff output was not JSON") from exc
+    # 只留 Git 跟踪的文件：本地未跟踪的探针不该影响门禁，CI 上没有它们。
+    return [hit for hit in hits if relative_file(hit["filename"]) in tracked]
 
 
 def main() -> int:
     registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
-    hits = [hit_key(hit) for hit in run_ruff()]
+    hits = [hit_key(hit) for hit in run_ruff(tracked_files())]
     registered = registry_keys(registry)
     problems = registry_problems(registry)
     problems.extend(evaluate(hits, registered, registry_limit(registry)))

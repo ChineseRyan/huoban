@@ -2704,6 +2704,10 @@ def _ui_scenario_checks(name: str) -> dict[str, bool]:
         # 检查项下面那行（8 个空格缩进）是详情：判断「到底量到了什么」要用它。
         if current is not None and line.startswith("        ") and line.strip():
             details[current] = line.strip()
+    # 缺字体时 `tools/e2e_ui.py` 报 SKIP 而不是 ok/FAIL：那是环境前置条件不满足，
+    # 计入 skipped，不算通过也不算失败（判据 0.5px / 1px 没放宽）。
+    if re.search(r"^\s*SKIP\s+", proc.stdout or "", re.MULTILINE):
+        raise _SkippedCase(f"浏览器场景 {name} 跳过：缺字体，无法精确量测")
     if not checks:
         raise AssertionError(
             f"浏览器场景 {name} 没有产出任何检查项（退出码 {proc.returncode}）：\n"

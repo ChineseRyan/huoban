@@ -803,13 +803,6 @@
       "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
     },
     {
-      "file": "tools/e2e_shots_ui.py",
-      "function": "main",
-      "rule": "C901",
-      "observed": "11 > 10",
-      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
-    },
-    {
       "file": "tools/mask.py",
       "function": "cmd_batch",
       "rule": "C901",
