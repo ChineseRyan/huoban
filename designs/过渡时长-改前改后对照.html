@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-dark="0">
+<head>
+<meta charset="utf-8">
+<title>过渡时长 · 改前与改后</title>
+<style>
+  /* 真实字体：与界面同一份，从 designs/ 走 ../fonts/ */
+  @font-face {
+    font-family: "Noto Serif SC";
+    src: url("../fonts/NotoSerifCJKsc-Regular.otf") format("opentype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+  }
+
+  :root {
+    --paper: #F1EFE8;
+    --paper-2: #E9E6DD;
+    --ink: #1B1D1E;
+    --ink-2: #6B675C;
+    --ink-3: #928C7E;
+    --seal: #A83A2E;
+    --seal-rgb: 168, 58, 46;
+    --seen: #4A6A3E;
+    --rule: rgba(27, 29, 30, 0.16);
+    --rule-soft: rgba(27, 29, 30, 0.09);
+    --hover: rgba(27, 29, 30, 0.03);
+    --primary-bg: #1B1D1E;
+    --primary-fg: #F6F3EC;
+    --primary-hover: #33373A;
+    --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+    --sans: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  }
+
+  html[data-dark="1"] {
+    --paper: #15181D;
+    --paper-2: #1D2128;
+    --ink: #E8E4DA;
+    --ink-2: #A8A296;
+    --ink-3: #77726A;
+    --seal: #D65E4D;
+    --seal-rgb: 214, 94, 77;
+    --seen: #8CA478;
+    --rule: rgba(232, 228, 218, 0.20);
+    --rule-soft: rgba(232, 228, 218, 0.11);
+    --hover: rgba(232, 228, 218, 0.05);
+    --primary-bg: #E8E4DA;
+    --primary-fg: #15181D;
+    --primary-hover: #CFC9BC;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+  }
+
+  body {
+    padding: 40px 48px 56px;
+    transition: background-color 180ms linear, color 180ms linear;
+  }
+
+  .page { max-width: 1120px; margin: 0 auto; }
+
+  h1 {
+    margin: 0 0 10px;
+    font-size: 26px;
+    line-height: 1.3;
+    letter-spacing: 0.06em;
+    font-weight: 400;
+  }
+
+  .sub {
+    margin: 0 0 6px;
+    font-size: 15px;
+    line-height: 1.8;
+    color: var(--ink-2);
+  }
+
+  .sub b { color: var(--ink); font-weight: 400; }
+
+  .note {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 12px;
+    line-height: 1.8;
+    color: var(--ink-3);
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin: 24px 0 26px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .btn-run {
+    height: 46px;
+    padding: 0 26px;
+    border: 1px solid var(--primary-bg);
+    background: var(--primary-bg);
+    color: var(--primary-fg);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 0;
+  }
+
+  .btn-run:disabled { opacity: 0.72; cursor: default; }
+
+  .btn-theme {
+    height: 42px;
+    padding: 0 14px;
+    border: 1px solid var(--rule);
+    background: none;
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 0;
+  }
+
+  .btn-theme:hover { color: var(--ink); border-color: var(--ink-2); }
+
+  .hint {
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-3);
+    letter-spacing: 0.03em;
+  }
+
+  /* ---------- 两列对照 ---------- */
+  .head,
+  .row {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 32px;
+    align-items: center;
+  }
+
+  .head {
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .head .col {
+    font-family: var(--sans);
+    font-size: 13.5px;
+    letter-spacing: 0.16em;
+    color: var(--ink-2);
+  }
+
+  .head .col.after { color: var(--seal); }
+
+  .row {
+    min-height: 82px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .lab b {
+    display: block;
+    font-family: var(--sans);
+    font-size: 13.5px;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    line-height: 1.5;
+  }
+
+  .lab .dur {
+    display: block;
+    margin-top: 4px;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lab .delta {
+    display: block;
+    margin-top: 1px;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    color: var(--ink-3);
+  }
+
+  .lab .delta.big { color: var(--seal); }
+
+  .cell {
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+  }
+
+  .cmp { --d: 100ms; --d2: 100ms; }
+
+  /* 1. 主按钮悬停：button 100ms（背景/字/边） */
+  .btn-primary {
+    height: 46px;
+    padding: 0 30px;
+    border: 1px solid var(--primary-bg);
+    background: var(--primary-bg);
+    color: var(--primary-fg);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 0;
+    transition: background-color var(--d) linear, color var(--d) linear,
+                border-color var(--d) linear;
+  }
+
+  .row[data-k="primary"]:hover .btn-primary,
+  .board.run .cmp .btn-primary {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+  }
+
+  /* 2. 复核页目录行：110ms（背景/左边） */
+  .dir {
+    width: 220px;
+    padding: 11px 8px 11px 14px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    border: 0;
+    border-left: 2px solid transparent;
+    background: none;
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 13.5px;
+    letter-spacing: 0.12em;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--d) linear, border-color var(--d) linear;
+  }
+
+  .dir .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--ink-3); opacity: 0.45; flex: none;
+  }
+
+  .dir .nm { flex: 1 1 auto; color: var(--ink-2); }
+  .dir .num { font-family: var(--sans); font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+  .row[data-k="dir"]:hover .dir,
+  .board.run .cmp .dir {
+    background: var(--hover);
+    border-left-color: var(--ink);
+  }
+
+  .row[data-k="dir"]:hover .dir .nm,
+  .board.run .cmp .dir .nm { color: var(--ink); }
+
+  /* 3. 清空叉：120ms（笔画粗细） */
+  .cross {
+    width: 26px; height: 26px;
+    padding: 0; border: 0; background: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+
+  .cross svg { display: block; width: 11px; height: 11px; }
+
+  .cross path {
+    fill: none;
+    stroke: var(--seal);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    transition: stroke-width var(--d) linear;
+  }
+
+  .row[data-k="cross"]:hover .cross path,
+  .board.run .cmp .cross path { stroke-width: 1.9; }
+
+  /* 4. 主题钮：140ms（字色/底） */
+  .theme {
+    width: 28px; height: 28px;
+    padding: 0; border: 0; background: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--ink-3);
+    cursor: pointer;
+    transition: color var(--d) linear, background-color var(--d) linear;
+  }
+
+  .theme svg { display: block; width: 20px; height: 20px; }
+
+  .row[data-k="theme"]:hover .theme,
+  .board.run .cmp .theme { color: var(--ink); background: var(--hover); }
+
+  /* 5. 偏好页勾：160ms（底/边；勾的笔画另 140） */
+  .tick {
+    width: 16px; height: 16px;
+    padding: 0;
+    border: 1px solid var(--seal);
+    border-radius: 2px;
+    background: transparent;
+    display: inline-block;
+    position: relative;
+    cursor: pointer;
+    transition: background-color var(--d) linear, border-color var(--d) linear;
+  }
+
+  .tick svg { position: absolute; inset: -1px; width: 16px; height: 16px; display: block; overflow: visible; }
+
+  .tick path {
+    fill: none; stroke: var(--paper); stroke-width: 1.4;
+    stroke-linecap: round; stroke-linejoin: round;
+    opacity: 0;
+    transition: opacity var(--d2) linear;
+  }
+
+  .row[data-k="tick"].on .tick,
+  .board.run .cmp .tick { background: var(--seal); border-color: var(--seal); }
+
+  .row[data-k="tick"].on .tick path,
+  .board.run .cmp .tick path { opacity: 1; }
+
+  /* 6. 拖放裁切线：180ms（边色）。现役悬停前后同色，画面上无可看变化。 */
+  .mark {
+    display: inline-block;
+    width: 36px; height: 36px;
+    position: relative;
+  }
+
+  .mark i {
+    position: absolute; left: 0; top: 0;
+    width: 20px; height: 20px;
+    border: 0 solid var(--ink-3);
+    border-top-width: 1px; border-left-width: 1px;
+    transition: border-color var(--d) linear, width var(--d) linear, height var(--d) linear;
+  }
+
+  /* 7. 复核页状态点：200ms（底/透明） */
+  .seen-wrap { display: inline-flex; align-items: center; gap: 8px; }
+
+  .seen {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--ink-3); opacity: 0.45;
+    transition: background-color var(--d) linear, opacity var(--d) linear;
+  }
+
+  .seen-lab { font-family: var(--sans); font-size: 12px; color: var(--ink-2); }
+
+  .row[data-k="seen"].on .seen,
+  .board.run .cmp .seen { background: var(--seen); opacity: 1; }
+
+  /* 8. 删去原稿悬停：220ms（字色/边/底） */
+  .danger {
+    width: 220px; height: 54px;
+    padding: 0 16px;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    background: none;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    letter-spacing: 0.16em;
+    line-height: 1;
+    cursor: pointer;
+    transition: color var(--d) linear, border-color var(--d) linear,
+                background-color var(--d) linear;
+  }
+
+  .row[data-k="danger"]:hover .danger,
+  .board.run .cmp .danger { border-color: var(--ink-2); }
+
+  /* 9. 处理中页碎字：260ms（透明） */
+  .glyph {
+    font-size: 26px;
+    line-height: 1;
+    color: var(--ink-3);
+    opacity: 0;
+    transition: opacity var(--d) linear;
+  }
+
+  .row[data-k="char"].on .glyph,
+  .board.run .cmp .glyph { opacity: 1; }
+
+  /* 10. 裁切线尺寸：300ms（宽/高） */
+  .mark.big i { transition: width var(--d) linear, height var(--d) linear; }
+
+  .row[data-k="mark"].on .cmp .mark.big i,
+  .board.run .cmp .mark.big i { width: 28px; height: 28px; }
+
+  /* 11. 校定翻字：320ms（transform） */
+  .flipbtn {
+    min-width: 116px; height: 46px;
+    padding: 0 26px;
+    border: 1px solid var(--rule);
+    background: none;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 0;
+  }
+
+  .flip { position: relative; display: block; overflow: hidden; height: 1.35em; line-height: 1.35em; }
+  .flip span { display: block; transition: transform var(--d) cubic-bezier(.2,.75,.2,1); }
+  .flip .b { position: absolute; left: 0; right: 0; top: 0; transform: translateY(100%); }
+
+  .row[data-k="flip"].on .cmp .flip .a,
+  .board.run .cmp .flip .a { transform: translateY(-100%); }
+  .row[data-k="flip"].on .cmp .flip .b,
+  .board.run .cmp .flip .b { transform: translateY(0); }
+
+  /* 行上可点：只有 toggle 行给手型；hover 行整行可悬停 */
+  .row[data-toggle] { cursor: pointer; }
+
+  .foot {
+    margin-top: 26px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+    font-family: var(--sans);
+    font-size: 12px;
+    line-height: 1.9;
+    color: var(--ink-3);
+  }
+
+  .foot b { color: var(--ink-2); font-weight: 400; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>过渡时长 · 改前与改后</h1>
+  <p class="sub">
+    交付单的 <b>13 档</b>收成三档：<b>100</b> 悬停/按下、<b>180</b> 勾与颜色切换、<b>280</b> 较大出入场。
+    每行都是 gui/ui.html 里的现役元素；悬停或点一下，<b>两列同时动</b>，直接比快慢。
+  </p>
+  <p class="note">最大差 40ms。改的不是观感，是同类反馈同速——现在同一屏里勾选 140、按钮 220、标签 200 各走各的。</p>
+
+  <div class="bar">
+    <button class="btn-run" id="run" type="button">同时触发一次</button>
+    <button class="btn-theme" id="theme" type="button">深色</button>
+    <span class="hint">悬停一行看悬停类；点一下看勾/翻字这类状态切换。满速跑一遍用左边。</span>
+  </div>
+
+  <div class="board" id="board">
+    <div class="head">
+      <span></span>
+      <span class="col">改前 · 现役</span>
+      <span class="col after">改后 · 三档</span>
+    </div>
+
+    <!-- 1 -->
+    <div class="row" data-k="primary">
+      <div class="lab"><b>主按钮悬停</b><span class="dur">100 → 100</span><span class="delta">不变 · 3 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:100ms"><button class="btn-primary" type="button">装帧</button></div></div>
+      <div class="cell"><div class="cmp" style="--d:100ms"><button class="btn-primary" type="button">装帧</button></div></div>
+    </div>
+
+    <!-- 2 -->
+    <div class="row" data-k="dir">
+      <div class="lab"><b>复核页目录行</b><span class="dur">110 → 100</span><span class="delta">−10ms · 1 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:110ms"><button class="dir" type="button"><span class="dot"></span><span class="nm">删除</span><span class="num">16</span></button></div></div>
+      <div class="cell"><div class="cmp" style="--d:100ms"><button class="dir" type="button"><span class="dot"></span><span class="nm">删除</span><span class="num">16</span></button></div></div>
+    </div>
+
+    <!-- 3 -->
+    <div class="row" data-k="cross">
+      <div class="lab"><b>清空叉笔画</b><span class="dur">120 → 100</span><span class="delta">−20ms · 6 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:120ms"><button class="cross" type="button" aria-label="清空"><svg viewBox="0 0 11 11" aria-hidden="true"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></svg></button></div></div>
+      <div class="cell"><div class="cmp" style="--d:100ms"><button class="cross" type="button" aria-label="清空"><svg viewBox="0 0 11 11" aria-hidden="true"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></svg></button></div></div>
+    </div>
+
+    <!-- 4 -->
+    <div class="row" data-k="theme">
+      <div class="lab"><b>主题钮悬停</b><span class="dur">140 → 180</span><span class="delta big">+40ms · 11 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:140ms"><button class="theme" type="button" aria-label="主题"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/><circle cx="8" cy="8" r="2.9"/></svg></button></div></div>
+      <div class="cell"><div class="cmp" style="--d:180ms"><button class="theme" type="button" aria-label="主题"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/><circle cx="8" cy="8" r="2.9"/></svg></button></div></div>
+    </div>
+
+    <!-- 5 -->
+    <div class="row" data-k="tick" data-toggle="1">
+      <div class="lab"><b>偏好页勾选框</b><span class="dur">160 → 180</span><span class="delta">+20ms · 3 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:160ms;--d2:140ms"><button class="tick" type="button" aria-label="勾选"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></button></div></div>
+      <div class="cell"><div class="cmp" style="--d:180ms;--d2:180ms"><button class="tick" type="button" aria-label="勾选"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></button></div></div>
+    </div>
+
+    <!-- 6 -->
+    <div class="row" data-k="marks">
+      <div class="lab"><b>拖放裁切线</b><span class="dur">180 → 180</span><span class="delta">不变 · 1 处 · 现役无可看变化</span></div>
+      <div class="cell"><div class="cmp" style="--d:180ms"><span class="mark"><i></i></span></div></div>
+      <div class="cell"><div class="cmp" style="--d:180ms"><span class="mark"><i></i></span></div></div>
+    </div>
+
+    <!-- 7 -->
+    <div class="row" data-k="seen" data-toggle="1">
+      <div class="lab"><b>复核页状态点</b><span class="dur">200 → 180</span><span class="delta">−20ms · 14 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:200ms"><span class="seen-wrap"><span class="seen"></span><span class="seen-lab">已看过</span></span></div></div>
+      <div class="cell"><div class="cmp" style="--d:180ms"><span class="seen-wrap"><span class="seen"></span><span class="seen-lab">已看过</span></span></div></div>
+    </div>
+
+    <!-- 8 -->
+    <div class="row" data-k="danger">
+      <div class="lab"><b>删去原稿悬停</b><span class="dur">220 → 180</span><span class="delta big">−40ms · 3 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:220ms"><button class="danger" type="button">删去原稿</button></div></div>
+      <div class="cell"><div class="cmp" style="--d:180ms"><button class="danger" type="button">删去原稿</button></div></div>
+    </div>
+
+    <!-- 9 -->
+    <div class="row" data-k="char" data-toggle="1">
+      <div class="lab"><b>处理中页碎字</b><span class="dur">260 → 280</span><span class="delta">+20ms · 1 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:260ms"><span class="glyph">墨</span></div></div>
+      <div class="cell"><div class="cmp" style="--d:280ms"><span class="glyph">墨</span></div></div>
+    </div>
+
+    <!-- 10 -->
+    <div class="row" data-k="mark" data-toggle="1">
+      <div class="lab"><b>裁切线尺寸</b><span class="dur">300 → 280</span><span class="delta">−20ms · 3 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:300ms"><span class="mark big"><i></i></span></div></div>
+      <div class="cell"><div class="cmp" style="--d:280ms"><span class="mark big"><i></i></span></div></div>
+    </div>
+
+    <!-- 11 -->
+    <div class="row" data-k="flip" data-toggle="1">
+      <div class="lab"><b>校定翻字</b><span class="dur">320 → 280</span><span class="delta big">−40ms · 2 处</span></div>
+      <div class="cell"><div class="cmp" style="--d:320ms"><button class="flipbtn" type="button"><span class="flip"><span class="a">校定</span><span class="b" aria-hidden="true">装帧</span></span></button></div></div>
+      <div class="cell"><div class="cmp" style="--d:280ms"><button class="flipbtn" type="button"><span class="flip"><span class="a">校定</span><span class="b" aria-hidden="true">装帧</span></span></button></div></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <b>这只是对照稿，不是最终效果。</b>它只展示时长差别；真实观感要在软件里点，字号、字距、缓动曲线都会影响手感。<br>
+    460ms 以上的六档（字模浮现、背景化开、按住蓄力）<b>单列不动</b>，不在本页。处数与映射照 2026-12-06 交付单；本页逐行展示单里列出的 11 档。<br>
+    180ms 那一行现役悬停色与静止同色，画面上本来就没有可看变化；它列在这里是为了交代这一档的去向。
+  </div>
+</div>
+
+<script>
+  (function () {
+    var board = document.getElementById("board");
+    var run = document.getElementById("run");
+
+    run.addEventListener("click", function () {
+      if (board.classList.contains("run")) { return; }
+      board.classList.add("run");
+      run.disabled = true;
+      run.textContent = "跑一遍…";
+      window.setTimeout(function () {
+        board.classList.remove("run");
+        run.disabled = false;
+        run.textContent = "同时触发一次";
+      }, 900);
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll(".row[data-toggle]"), function (row) {
+      row.addEventListener("click", function () {
+        row.classList.toggle("on");
+      });
+    });
+
+    var theme = document.getElementById("theme");
+    theme.addEventListener("click", function () {
+      var dark = document.documentElement.getAttribute("data-dark") === "1";
+      document.documentElement.setAttribute("data-dark", dark ? "0" : "1");
+      theme.textContent = dark ? "深色" : "浅色";
+    });
+  })();
+</script>
+</body>
+</html>
+
+
