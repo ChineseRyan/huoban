@@ -1789,6 +1789,10 @@ INK_SCENARIOS = {
         "target": "meta",
         "label": "④ 页输出到三段文字墨迹居中对齐（0.5px 以内）",
     },
+    "inkicons": {
+        "target": "icons",
+        "label": "图标墨迹必须存在（勾/叉/箭头/主题钮/印面），交互态多于初始态",
+    },
 }
 
 
@@ -1861,6 +1865,12 @@ def run_ink_measure(
             "深浅两版都量到了墨迹（未配目录也量了）",
             f"未配目录={bool(empty)}，light={bool(light)}，dark={bool(dark)}；临时目录 {tmp}",
         ))
+    elif name == "inkicons":
+        states = data.get("states") or {}
+        ok = bool(data.get("ok"))
+        detail = "；".join(f"{k}={v.get('ink')}" for k, v in states.items())
+        checks.append(_pass(ok, spec["label"], detail))
+        checks.append(_pass(len(states) > 0, "图标状态都量到了", f"{len(states)} 个状态"))
     else:
         pairs = data.get("pairs") or {}
         ok = bool(data.get("ok")) and bool(pairs)

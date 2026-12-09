@@ -588,14 +588,19 @@
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 180ms linear, visibility 0s linear 180ms;
+    /* 过渡属性表固定不变，只切 delay：中途离开时不会因 transition 列表变化
+       把正在跑的 opacity 过渡打断在半透明。 */
+    transition-property: opacity, visibility;
+    transition-duration: 180ms, 0s;
+    transition-delay: 0s, 180ms;
+    transition-timing-function: linear, linear;
   }
   .ab-donate:hover .ab-qr,
   .ab-donate:focus-within .ab-qr {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity 180ms linear;
+    transition-delay: 0s, 0s;
   }
 
   .ab-qr img { display: block; width: 180px; height: 180px; }
@@ -2434,9 +2439,14 @@
     /* flex 子项默认 min-width:auto = 不收缩到内容宽以下，
        那样 fitMiddle() 永远觉得"放得下"，长路径就不会省略。 */
     min-width: 0;
-    overflow: hidden;
+    /* overflow 不能 hidden：trim 后的行盒只有 cap 高，会把字上下裁掉。
+       实测可见溢出时 scrollWidth 仍按内容宽报告，fitMiddle 的二分照常工作。 */
+    overflow: visible;
     white-space: nowrap;
     text-align: right;
+    /* 给字形留出上下空间；负 margin 抵掉占位，版面高度不变。 */
+    padding: 10px 0;
+    margin: -10px 0;
   }
 
   .pf-pick .chev {

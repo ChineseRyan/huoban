@@ -606,14 +606,19 @@
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 180ms linear, visibility 0s linear 180ms;
+    /* 过渡属性表固定不变，只切 delay：中途离开时不会因 transition 列表变化
+       把正在跑的 opacity 过渡打断在半透明。 */
+    transition-property: opacity, visibility;
+    transition-duration: 180ms, 0s;
+    transition-delay: 0s, 180ms;
+    transition-timing-function: linear, linear;
   }
   .ab-donate:hover .ab-qr,
   .ab-donate:focus-within .ab-qr {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity 180ms linear;
+    transition-delay: 0s, 0s;
   }
 
   .ab-qr img { display: block; width: 180px; height: 180px; }
@@ -2452,9 +2457,14 @@
     /* flex 子项默认 min-width:auto = 不收缩到内容宽以下，
        那样 fitMiddle() 永远觉得"放得下"，长路径就不会省略。 */
     min-width: 0;
-    overflow: hidden;
+    /* overflow 不能 hidden：trim 后的行盒只有 cap 高，会把字上下裁掉。
+       实测可见溢出时 scrollWidth 仍按内容宽报告，fitMiddle 的二分照常工作。 */
+    overflow: visible;
     white-space: nowrap;
     text-align: right;
+    /* 给字形留出上下空间；负 margin 抵掉占位，版面高度不变。 */
+    padding: 10px 0;
+    margin: -10px 0;
   }
 
   .pf-pick .chev {
@@ -2969,7 +2979,7 @@
         <div class="actions">
           <div class="spacer"></div>
           <button class="ghost" id="btn-accept" type="button">
-            <span class="flip"><span class="a">校定</span><span class="b" aria-hidden="true">下一步</span></span>
+            <span class="flip"><span class="a">校定</span><span class="b" aria-hidden="true">装帧</span></span>
           </button>
         </div>
       </div>
@@ -3300,10 +3310,18 @@
   state.el = function (id) { return document.getElementById(id); };
 
   function renderSharedIcons() {
+    var SVG_NS = "http://www.w3.org/2000/svg";
     Array.prototype.forEach.call(document.querySelectorAll("svg[data-icon]"), function (svg) {
       var template = state.el("icon-" + svg.getAttribute("data-icon") + "-path");
-      if (!template) { return; }
-      svg.appendChild(template.content.cloneNode(true));
+      if (!template || !template.content.firstElementChild) { return; }
+      // <template> 里的 <path> 被解析成 HTML 元素；直接 clone 进 <svg> 画不出来。
+      // 必须建 SVG 命名空间的 path，再逐属性抄过去。
+      var source = template.content.firstElementChild;
+      var path = document.createElementNS(SVG_NS, source.tagName.toLowerCase());
+      Array.prototype.forEach.call(source.attributes, function (attr) {
+        path.setAttribute(attr.name, attr.value);
+      });
+      svg.appendChild(path);
     });
   }
   renderSharedIcons();

@@ -145,11 +145,49 @@ const MEASURE_PREFS = `(function(){
   };
 })()`;
 
+// 图标墨迹场景：只驱动状态，截图由外层按选择器裁。
+// 判据在 Python 侧：每个图标区域着色像素 > 0；交互态必须比初始态多。
+const SCENARIO_ICONS = `(async function(){
+  ${HELPERS}
+  // 文件选择框由桥的桩代替，点「输出到」就直接拿到这个路径。
+  window.__pickDir = 'D:\\\\w249\\\\图标墨迹验收';
+  var back = document.getElementById('pf-back');
+  if (back) { back.click(); await sleep(300); }
+  document.documentElement.setAttribute('data-dark', '0');
+  return 'ok';
+})()`;
+
+const ICON_STEPS = [
+  // [状态名, 选择器, 动作, 截图 pad]
+  ['theme-drop', '#btn-theme', null, 6],
+  ['seal-drop', '#btn-prefs', null, 6],
+  ['chev-prefs', '#pf-chev', 'open-prefs', 3],
+  ['fonts-on-path', '#pf-fonts .box svg path', 'fonts-on', 2],
+  ['fonts-off-path', '#pf-fonts .box svg path', 'fonts-off', 2],
+  ['single-on-path', '#pf-single .box svg path', 'single-on', 2],
+  ['single-off-path', '#pf-single .box svg path', 'single-off', 2],
+  ['clear-shown-svg', '#pf-outdir-clear svg', 'clear-shown', 3],
+  ['clear-hidden-svg', '#pf-outdir-clear svg', 'clear-hidden', 3],
+];
+
+const ICON_ACTIONS = {
+  'open-prefs': "(function(){document.getElementById('btn-prefs').click();return 1;})()",
+  'fonts-on': "(function(){var b=document.getElementById('pf-fonts');if(!b.classList.contains('on'))b.click();return b.className;})()",
+  'fonts-off': "(function(){var b=document.getElementById('pf-fonts');if(b.classList.contains('on'))b.click();return b.className;})()",
+  'single-on': "(function(){var b=document.getElementById('pf-single');if(!b.classList.contains('on'))b.click();return b.className;})()",
+  'single-off': "(function(){var b=document.getElementById('pf-single');if(b.classList.contains('on'))b.click();return b.className;})()",
+  'clear-shown': "(function(){document.getElementById('pf-outdir').click();return 1;})()",
+  'clear-hidden': "(function(){document.getElementById('pf-outdir-clear').click();return 1;})()",
+};
+
 const MUTATE_META = "(function(){var s=document.createElement('style');s.id='e2e-mutate';"
   + "s.textContent='#view-meta #m-outdir{padding-top:7px !important;padding-bottom:2px !important;}';"
   + "document.head.appendChild(s);return 'ok';})()";
 const MUTATE_PREFS = "(function(){var s=document.createElement('style');s.id='e2e-mutate';"
   + "s.textContent='#pf-outdir-v{padding-top:4px !important;}';"
+  + "document.head.appendChild(s);return 'ok';})()";
+const MUTATE_ICONS = "(function(){var s=document.createElement('style');s.id='e2e-mutate';"
+  + "s.textContent='.pf-chk .box svg path, .pf-clear svg path{opacity:0 !important;}';"
   + "document.head.appendChild(s);return 'ok';})()";
 // 等价改写：用字面值重声明 var() 已经算出来的同一组值（不改任何渲染结果）。
 const EQUIV_JS = "(function(){var old=document.getElementById('e2e-equiv');if(old){old.remove();}"
@@ -229,10 +267,11 @@ const EQUIV_JS = "(function(){var old=document.getElementById('e2e-equiv');if(ol
     }
     await sleep(500);
 
-    const scen = await js(TARGET === 'prefs' ? SCENARIO_PREFS : SCENARIO_META);
+    const scen = await js(TARGET === 'prefs' ? SCENARIO_PREFS
+      : TARGET === 'icons' ? SCENARIO_ICONS : SCENARIO_META);
     if (scen !== 'ok') throw new Error('场景没跑完：' + scen);
 
-    if (MUTATE) {
+    if (MUTATE && TARGET !== 'icons') {
       await js(TARGET === 'prefs' ? MUTATE_PREFS : MUTATE_META);
       await sleep(500);
     }
@@ -288,6 +327,45 @@ const EQUIV_JS = "(function(){var old=document.getElementById('e2e-equiv');if(ol
       }
       fs.writeFileSync(path.join(OUTDIR, 'rects.json'), JSON.stringify(out, null, 2), 'utf8');
       console.log(JSON.stringify({ ok: true, out: OUTDIR, target: TARGET, mutate: MUTATE, equiv: EQUIV }, null, 2));
+    } else if (TARGET === 'icons') {
+      const out = { target: TARGET, mutate: MUTATE, states: {} };
+      if (MUTATE) { await js(MUTATE_ICONS); await sleep(300); }
+      async function snap(name, sel, pad) {
+        const info = await js("(function(){var el=document.querySelector(" + JSON.stringify(sel) + ");"
+          + "if(!el)return {found:false};var r=el.getBoundingClientRect();"
+          + "var st=getComputedStyle(el);return {found:true,l:r.left,t:r.top,w:r.width,h:r.height,"
+          + "opacity:st.opacity,visibility:st.visibility,display:st.display,"
+          + "stroke:st.stroke,color:st.color,background:st.backgroundColor};})()");
+        if (!info.found) { out.states[name] = { sel, found: false }; return; }
+        if (info.w <= 0 || info.h <= 0 || info.visibility === 'hidden'
+            || info.display === 'none' || info.opacity === '0') {
+          out.states[name] = { sel, found: true, rect: info, zero: true };
+          return;
+        }
+        const x = Math.max(0, info.l - pad);
+        const y = Math.max(0, info.t - pad);
+        const w = Math.min(1040 - x, info.w + pad * 2);
+        const h = Math.min(760 - y, info.h + pad * 2);
+        const clip = { x, y, width: w, height: h, scale: 4 };
+        const shot = await send('Page.captureScreenshot', {
+          format: 'png', clip, captureBeyondViewport: false,
+        });
+        if (!shot || !shot.result || !shot.result.data) {
+          throw new Error('截图失败：' + name);
+        }
+        const file = path.join(OUTDIR, 'icon_' + name + '.png');
+        fs.writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
+        out.states[name] = { sel, found: true, rect: info, clip, file };
+      }
+      for (const [name, sel, action, pad] of ICON_STEPS) {
+        if (action) {
+          await js(ICON_ACTIONS[action]);
+          await sleep(action === 'open-prefs' ? 900 : 450);
+        }
+        await snap(name, sel, pad);
+      }
+      fs.writeFileSync(path.join(OUTDIR, 'icons.json'), JSON.stringify(out, null, 2), 'utf8');
+      console.log(JSON.stringify({ ok: true, out: OUTDIR, target: TARGET, mutate: MUTATE }, null, 2));
     } else {
       const meta = await js(MEASURE_META);
       // 诊断用：整屏一张，确认页面到底长什么样

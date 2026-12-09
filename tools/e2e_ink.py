@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections import Counter
 from pathlib import Path
 
 from PIL import Image
@@ -54,7 +55,9 @@ PREFS_TOLERANCE = 1.0     # 偏好页「文字 vs 箭头」的判据：1px 以�
 # ---------------------------------------------------------------------------
 
 
-def start_bridge(tmp: Path, sample_src: Path | None = None):
+def start_bridge(tmp: Path, sample_src: Path | None = None, ui_src: Path | None = None):
+    """`ui_src`：要测的 ui.html。默认是产品的那一份；给别的副本只用于反证，
+    绝不写回产品文件（桥只把它当字符串发给浏览器）。"""
     sample_dir = tmp / "samples"
     sample_dir.mkdir(parents=True, exist_ok=True)
     src = Path(sample_src) if sample_src else SAMPLE_SRC
@@ -67,7 +70,8 @@ def start_bridge(tmp: Path, sample_src: Path | None = None):
     os.environ["HUOBAN_WORK_ROOT"] = str(tmp / "work")
 
     bridge = harness.Bridge()
-    bridge.ui_html = (ROOT / "gui" / "ui.html").read_text(encoding="utf-8")
+    page_path = Path(ui_src) if ui_src else (ROOT / "gui" / "ui.html")
+    bridge.ui_html = page_path.read_text(encoding="utf-8")
     bridge.env = {"sample": str(sample), "tmp": str(tmp)}
     from gui.api import Api
 
@@ -95,7 +99,8 @@ def capture(tmp: Path, port: int, sample: Path, shot_dir: Path, *,
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=420)
     if r.returncode != 0:
         raise SystemExit("✗ 截图失败：\n" + (r.stderr or r.stdout)[-1500:])
-    data = json.loads((shot_dir / "rects.json").read_text(encoding="utf-8"))
+    data_file = "icons.json" if target == "icons" else "rects.json"
+    data = json.loads((shot_dir / data_file).read_text(encoding="utf-8"))
     return data
 
 
@@ -409,16 +414,117 @@ def _measure_prefs(*, sample_src: Path | None = None, mutate: bool = False,
     return 0 if not bad else 1
 
 
+def ink_pixels(im: Image.Image, thresh: int = 24) -> tuple[int, tuple[int, int, int], int]:
+    """与「本区域主色」差得够远的像素数 —— 判图标到底画没画出来。
+
+    为什么以主色为基准而不是页面背景：勾在「亮」的时候是印色底上的纸色笔画，
+    叉是纸色底上的印色笔画，主题钮是纸色底上的墨色线条。背景各不相同，
+    但「一片纯色里出现第二种颜色」这件事三者一样；只数抗锯齿淡边的话，
+    阈值 24（三通道差之和）正好把它们滤掉。
+    """
+    w, h = im.size
+    px = im.load()
+    colors: Counter = Counter()
+    for y in range(h):
+        for x in range(w):
+            colors[px[x, y]] += 1
+    dom = colors.most_common(1)[0][0]
+    n = sum(cnt for c, cnt in colors.items()
+            if abs(c[0] - dom[0]) + abs(c[1] - dom[1]) + abs(c[2] - dom[2]) > thresh)
+    return n, dom, len(colors)
+
+
+# 存在性：这些图标在任何可见状态下都必须有墨迹。
+ICON_EXIST = [
+    ("theme-drop", "#btn-theme（主题钮）"),
+    ("seal-drop", "#btn-prefs（印面）"),
+    ("chev-prefs", "#pf-chev（箭头）"),
+    ("fonts-on-path", "#pf-fonts（内嵌字体勾·亮）"),
+    ("single-on-path", "#pf-single（只留成书勾·亮）"),
+    ("clear-shown-svg", "#pf-outdir-clear（叉·有目录）"),
+]
+# 交互态必须比初始态墨迹多：(名字, 初始态, 交互态)
+ICON_PAIRS = [
+    ("内嵌字体勾", "fonts-off-path", "fonts-on-path"),
+    ("只留成书勾", "single-off-path", "single-on-path"),
+    ("清空叉", "clear-hidden-svg", "clear-shown-svg"),
+]
+
+
+def _measure_icons(*, sample_src: Path | None = None, mutate: bool = False,
+                   json_out: Path | None = None, ui_src: Path | None = None) -> int:
+    """图标必须有墨迹：4 倍截图逐像素数「与主色不同的像素」。
+
+    覆盖勾、叉、箭头、主题钮、印面；勾与叉另比「交互态 > 初始态」。
+    """
+    tmp = Path(tempfile.mkdtemp(prefix="huoban-e2e-ink-icons-"))
+    shot_dir = tmp / "shots"
+    httpd, port, sample = start_bridge(tmp, sample_src, ui_src)
+    try:
+        data = capture(tmp, port, sample, shot_dir, target="icons", mutate=mutate)
+    finally:
+        httpd.shutdown()
+
+    states = data.get("states") or {}
+    result: dict = {"target": "icons", "mutate": bool(data.get("mutate")), "states": {}}
+    bad = 0
+    print("\n=== 图标墨迹（4 倍截图逐像素）===")
+
+    def measure(name: str) -> dict:
+        info = states.get(name) or {}
+        rec: dict = {"sel": info.get("sel"), "found": bool(info.get("found"))}
+        if not info.get("found"):
+            rec.update(ink=None, note="元素不存在")
+        elif info.get("zero"):
+            rec.update(ink=0, note="元素不可见或尺寸为 0")
+        else:
+            im = Image.open(info["file"]).convert("RGB")
+            n, dom, ncolors = ink_pixels(im)
+            rec.update(ink=n, dominant=list(dom), colors=ncolors, file=info["file"])
+        result["states"][name] = rec
+        return rec
+
+    for name, _label in ICON_EXIST:
+        rec = measure(name)
+        n = rec.get("ink")
+        ok = bool(n and n > 0)
+        if not ok:
+            bad += 1
+        print(f"  {'ok  ' if ok else 'FAIL'} {rec.get('sel')}：期望墨迹 > 0，实际 {n if n is not None else '没量到'} 像素"
+              f"；{rec.get('note') or ('截图 ' + str(rec.get('file')))}")
+
+    for label, off_name, on_name in ICON_PAIRS:
+        off = measure(off_name)
+        on = measure(on_name)
+        o, n = off.get("ink"), on.get("ink")
+        ok = (o is not None and n is not None and n > o)
+        if not ok:
+            bad += 1
+        print(f"  {'ok  ' if ok else 'FAIL'} {label}：交互态必须比初始态多；"
+              f"初始 {o} 像素 → 交互 {n} 像素；"
+              f"{'截图 ' + str(on.get('file')) if on.get('file') else str(on.get('note') or off.get('note') or '')}")
+
+    result["ok"] = bad == 0
+    print("\n" + ("✓ 图标墨迹全在" if not bad else f"✗ {bad} 项墨迹判据不过"))
+    print(f"（临时目录：{tmp}）")
+    if json_out:
+        Path(json_out).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+                                  encoding="utf-8")
+    return 0 if not bad else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
     ap = argparse.ArgumentParser(description="4 倍截图逐像素量墨迹中线")
-    ap.add_argument("--target", choices=("meta", "prefs"), default="meta")
+    ap.add_argument("--target", choices=("meta", "prefs", "icons"), default="meta")
     ap.add_argument("--sample", default="")
     ap.add_argument("--chrome", default="")
     ap.add_argument("--mutate", action="store_true", help="反证：内存里把排版弄坏")
     ap.add_argument("--equiv", action="store_true",
                     help="等价改写：用字面值重声明同一组计算值，结果必须不变")
+    ap.add_argument("--ui", default="",
+                    help="要测的 ui.html（默认产品那份；反证时可指向 backups 的副本，只读）")
     ap.add_argument("--json-out", default="")
     ns = ap.parse_args(argv)
     if ns.chrome:
@@ -428,6 +534,9 @@ def main(argv: list[str] | None = None) -> int:
     if ns.target == "prefs":
         return _measure_prefs(sample_src=sample, mutate=ns.mutate, equiv=ns.equiv,
                               json_out=json_out)
+    if ns.target == "icons":
+        return _measure_icons(sample_src=sample, mutate=ns.mutate, json_out=json_out,
+                              ui_src=Path(ns.ui) if ns.ui else None)
     return _measure_meta(sample_src=sample, mutate=ns.mutate, json_out=json_out)
 
 

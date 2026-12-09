@@ -11,10 +11,18 @@
   state.el = function (id) { return document.getElementById(id); };
 
   function renderSharedIcons() {
+    var SVG_NS = "http://www.w3.org/2000/svg";
     Array.prototype.forEach.call(document.querySelectorAll("svg[data-icon]"), function (svg) {
       var template = state.el("icon-" + svg.getAttribute("data-icon") + "-path");
-      if (!template) { return; }
-      svg.appendChild(template.content.cloneNode(true));
+      if (!template || !template.content.firstElementChild) { return; }
+      // <template> 里的 <path> 被解析成 HTML 元素；直接 clone 进 <svg> 画不出来。
+      // 必须建 SVG 命名空间的 path，再逐属性抄过去。
+      var source = template.content.firstElementChild;
+      var path = document.createElementNS(SVG_NS, source.tagName.toLowerCase());
+      Array.prototype.forEach.call(source.attributes, function (attr) {
+        path.setAttribute(attr.name, attr.value);
+      });
+      svg.appendChild(path);
     });
   }
   renderSharedIcons();

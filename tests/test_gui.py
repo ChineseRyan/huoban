@@ -2468,7 +2468,7 @@ def _run_resize_check(url: str, sizes: str = "720x520"):
 
 def _rendered_dom(
     render_call: str, evaluate: str, source: Path | None = None, hover: str | None = None,
-    viewport: tuple[int, int] | None = None,
+    viewport: tuple[int, int] | None = None, unhover: bool = False,
 ) -> dict:
     """Run render_call in real Chrome against rendered DOM, return evaluate() data."""
     import subprocess
@@ -2509,6 +2509,7 @@ html = html.replace('function stopPolling() {', `
   window.__startImport=startImport;
   window.__getBgVars=function () { return {bgFeed: state.bgFeed, bgFeedSeq: state.bgFeedSeq}; };
   window.__setPrefOutdir=function (value) { state.prefState.outdir = value; drawPrefOutdir(); };
+  window.__setPrefChk=setPrefChk;
   function stopPolling() {`);
 const tmp = path.join(process.env.TEMP || process.env.TMP || '.', 'w222-dom-page-' + process.pid + '.html');
 fs.writeFileSync(tmp, html);
@@ -2604,6 +2605,15 @@ fs.writeFileSync(tmp, html);
       const target=await js('(function(){var e=document.querySelector(' + JSON.stringify(hoverSelector) + ');if(!e)return null;var r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
       if (target) {
         await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:target.x,y:target.y});
+        if (process.argv[7] === '1') {
+          // 等悬停过渡真的开始（有运行中的动画）再移开，复现"中途离开"。
+          for (let i=0;i<30;i++) {
+            const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running";}).length : 0');
+            if (running) break;
+            await sleep(10);
+          }
+          await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+        }
         for (let i=0;i<60;i++) {
           const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running";}).length : 0');
           if (!running) break;
@@ -2624,7 +2634,7 @@ fs.writeFileSync(tmp, html);
     script = script.replace("await send('Page.navigate',{url:pathToFileURL(sourcePath === '__rendered__' ? tmp : sourcePath === tmp ? tmp : tmp).href});\n    // Navigate the prepared in-memory-rendered source written to tmp.\n    ", "")
     proc = subprocess.run(
         ["node", "-e", script, str(page_source), render_call, evaluate, _browser_path(), hover or "",
-         "x".join(str(part) for part in viewport) if viewport else ""],
+         "x".join(str(part) for part in viewport) if viewport else "", "1" if unhover else ""],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     assert proc.returncode == 0, (proc.stdout + "\n" + proc.stderr)[-4000:]
@@ -6463,6 +6473,110 @@ def case_ui_meta_facts_row_is_gone():
     assert got["borderTopStyle"] == "none", got
 
 
+def case_ui_prefs_outdir_text_is_not_clipped():
+    """「与书稿放在一起」不能被行盒按 cap 高修短后又被 overflow 裁掉。"""
+    got = _rendered_dom(
+        'window.__setView("prefs");',
+        """
+        var v = document.querySelector("#pf-outdir-v");
+        var c = getComputedStyle(v);
+        return {
+          text: v.textContent, clientHeight: v.clientHeight, scrollHeight: v.scrollHeight,
+          fontSize: c.fontSize, lineHeight: c.lineHeight, overflow: c.overflow
+        };
+        """,
+    )
+    assert got["text"] == "与书稿放在一起", got
+    assert got["clientHeight"] >= 12, got
+    assert got["scrollHeight"] <= got["clientHeight"] + 1, got
+
+
+def case_ui_about_qr_settles_hidden_after_hover():
+    """悬停中途离开后，二维码必须落到完全透明并隐藏，不许停在半透明。
+
+    headless Chromium 复现不出 WebView2 那次「卡在半透明」，所以这条钉的是
+    最终状态契约（opacity=0、visibility=hidden），不是红过的现场。
+    """
+    got = _rendered_dom(
+        'window.__setView("about");',
+        """
+        var qr = document.querySelector(".ab-qr");
+        var c = getComputedStyle(qr);
+        return {opacity: c.opacity, visibility: c.visibility};
+        """,
+        hover=".ab-donate",
+        unhover=True,
+    )
+    assert got["opacity"] == "0", got
+    assert got["visibility"] == "hidden", got
+
+
+def case_ui_accept_flip_text_fits_the_button():
+    """校定按钮翻上来的字必须放得进内容区，不许被 overflow 裁掉。"""
+    got = _rendered_dom(
+        "window.__renderReview({name: 'x', groups: []});",
+        """
+        var flip = document.querySelector("#btn-accept .flip");
+        var b = document.querySelector("#btn-accept .flip .b");
+        return {
+          text: b ? b.textContent : null,
+          flipClient: flip ? flip.clientWidth : null,
+          flipClientHeight: flip ? flip.clientHeight : null,
+          bScroll: b ? b.scrollWidth : null,
+          bScrollHeight: b ? b.scrollHeight : null,
+          buttonWidth: document.querySelector("#btn-accept").getBoundingClientRect().width,
+          buttonHeight: document.querySelector("#btn-accept").getBoundingClientRect().height
+        };
+        """,
+    )
+    assert got["text"] == "装帧", got
+    assert got["bScroll"] <= got["flipClient"], got
+    assert got["bScrollHeight"] <= got["flipClientHeight"], got
+    assert abs(got["buttonWidth"] - 90.09) <= 0.5, got
+    assert got["buttonHeight"] == 46, got
+
+
+def case_ui_check_marks_are_real_svg():
+    """所有共用勾都必须是 SVG 命名空间的 path，且几何真的画得出来。"""
+    got = _rendered_dom(
+        """
+        window.__setView("prefs");
+        window.__setPrefChk("pf-fonts", true);
+        document.querySelector("#more-options").open = true;
+        """,
+        """
+        var NS = "http://www.w3.org/2000/svg";
+        var svgs = Array.prototype.slice.call(document.querySelectorAll("svg[data-icon=check]"));
+        var pfPath = document.querySelector(".pf-chk.on .box svg path");
+        var delPath = document.querySelector("#pf-del .tick svg path");
+        var pfBox = pfPath ? pfPath.getBBox().width : null;
+        var delBox = delPath ? delPath.getBBox().width : null;
+        var pfOpacity = pfPath ? getComputedStyle(pfPath).opacity : null;
+        window.__setView("meta");
+        document.querySelector("#more-options").open = true;
+        var rowPath = document.querySelector("#m-azw3-row .check-mark svg path");
+        return {
+          count: svgs.length,
+          allSvgNs: svgs.every(function (s) { return s.namespaceURI === NS; }),
+          allPathsSvgNs: svgs.every(function (s) {
+            return s.firstElementChild && s.firstElementChild.namespaceURI === NS;
+          }),
+          pfBox: pfBox,
+          delBox: delBox,
+          rowBox: rowPath ? rowPath.getBBox().width : null,
+          pfOpacity: pfOpacity
+        };
+        """,
+    )
+    assert got["count"] >= 4, got
+    assert got["allSvgNs"] is True, got
+    assert got["allPathsSvgNs"] is True, got
+    assert got["pfBox"] and got["pfBox"] > 0, got
+    assert got["delBox"] and got["delBox"] > 0, got
+    assert got["rowBox"] and got["rowBox"] > 0, got
+    assert got["pfOpacity"] == "1", got
+
+
 # ---------- 用例表 ----------
 
 def case_reimport_reuses_outdir_when_path_has_uppercase():
@@ -7606,6 +7720,10 @@ _CASES = [
     # 设计复验打回：④ 页七条里的 ①②③④（文案与「更多选项」上面那条横线）
     case_ui_meta_option_labels_have_no_explanations,
     case_ui_meta_facts_row_is_gone,
+    case_ui_prefs_outdir_text_is_not_clipped,
+    case_ui_accept_flip_text_fits_the_button,
+    case_ui_check_marks_are_real_svg,
+    case_ui_about_qr_settles_hidden_after_hover,
     case_reimport_reuses_outdir_when_path_has_uppercase,
     case_failed_azw3_commit_does_not_claim_source_deleted,
     case_second_build_before_the_first_finishes_is_refused,
