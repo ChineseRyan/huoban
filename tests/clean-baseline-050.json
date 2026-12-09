@@ -1,0 +1,5881 @@
+{
+ "meta": {
+  "version": "0.5.0-clean-baseline-1",
+  "fingerprint_keys": [
+   "chapters",
+   "title_list_hash",
+   "ad_dropped",
+   "merged_fragments",
+   "total_chars"
+  ],
+  "batch1": {
+   "root": "E:\\文档\\txt\\小说",
+   "cmd": "batch_check.sample_books(root,124,MIN_BYTES=307200)",
+   "limit": 124,
+   "min_bytes": 307200,
+   "count": 124
+  },
+  "batch2": {
+   "source_list": "G:\\wish_project\\txt2epub\\backups\\epub-corpus-20261028\\epubs-readable.txt",
+   "listed": 349,
+   "recyclebin_excluded": 30,
+   "not_exist": 1,
+   "is_file": 318,
+   "zip_openable": 317,
+   "bad_zip": 1,
+   "bad_zip_paths": [
+    "G:\\wish_project\\txt2epub-epubread\\backups\\out\\broken\\broken60.epub"
+   ],
+   "count": 317,
+   "list_out": "G:\\wish_project\\txt2epub\\tools\\clean-baseline-050.epub-list.txt",
+   "chain": "EPUB->read_epub_with_report->render_txt->clean.py (TXT)",
+   "claimed_in_todo": 351
+  },
+  "batch3": {
+   "root": "E:\\文档\\txt\\小说",
+   "scanned": 128,
+   "hit": 9,
+   "hit_paths": [
+    "E:\\文档\\txt\\小说\\名字是假的\\小说合集\\校园·催眠\\补习班姻缘.txt",
+    "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\乡村乱情.TXT",
+    "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\大干妖女婠婠.txt",
+    "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\异世之邪龙游香海.txt",
+    "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\历史古代\\古典\\《品花宝鉴》.txt",
+    "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\妓女类\\漂亮的淫妓\\漂亮的淫妓.txt",
+    "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\精選沴藏.txt",
+    "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\火影之邪帝降临.txt",
+    "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\穿越之天下第一.txt"
+   ],
+   "scan_limit": 128,
+   "count": 9
+  },
+  "synthetic_anti_regression": 0,
+  "notes": "只存轻量指纹 JSON；不存整本正文/EPUB；样本只读；不凑数到 124/351/51。"
+ },
+ "samples": [
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\2012末日狂欢【1-30完】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\2012末日狂欢【1-30完】.txt",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "93d64d9f5b64f8d648366c0f3e1c0e26eb62972769c84acec7d01f6fedfef461",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 301306
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\云雨纷纷【1-14完】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\云雨纷纷【1-14完】.txt",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "b342d956f51b8fcf0c388a086d1efd152567dd1fd46eff2f946c70f2fa4d92e4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 252995
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\偷之三部曲2：姇【1-39完+同人2】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\偷之三部曲2：姇【1-39完+同人2】.txt",
+   "fp": {
+    "chapters": 41,
+    "title_list_hash": "8724fb5d57d2bae7b5fa397dc5bdedcc8d88d3fe78ba697f476908e0287bccc1",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 353585
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\变态老公俏老婆【1-4】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\变态老公俏老婆【1-4】.txt",
+   "fp": {
+    "chapters": 15,
+    "title_list_hash": "8bcc75498b21a62d8410a4f0750b3ddea68525071600e511d0ff3e1f805674ed",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 154911
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\天上照下的绿光【1-36】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\天上照下的绿光【1-36】.txt",
+   "fp": {
+    "chapters": 40,
+    "title_list_hash": "796c9bd6025ed1ca92439f27aa70062eb883f22299ac4ad5d0a51de658e547b2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 208793
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\女友莹莹的华丽蜕变【1-87完+番外1-12】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\女友莹莹的华丽蜕变【1-87完+番外1-12】.txt",
+   "fp": {
+    "chapters": 100,
+    "title_list_hash": "35af55e7732d066561ad37ed92f5b51989eaae6c140578918d963ca21e362eb3",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 457471
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\妻孝【1-80完】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\妻孝【1-80完】.txt",
+   "fp": {
+    "chapters": 84,
+    "title_list_hash": "47745a6a25611ccf70634cdd3835a7c1e46d1288846ef22efb21a53bbfd44912",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 442321
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\官场风流往事【1-2部完】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\官场风流往事【1-2部完】.txt",
+   "fp": {
+    "chapters": 42,
+    "title_list_hash": "38bf68784997fd05cc7ebdc00a19d216d0b3e1ed0133b5d1b7db88c4d292f5c2",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 183062
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\山形依旧枕寒流【1-246完】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\山形依旧枕寒流【1-246完】.txt",
+   "fp": {
+    "chapters": 248,
+    "title_list_hash": "f0dc2a9bb51cd210b69af206ca40bab992ce12a7c08f60d7458c1d6ad99f91d4",
+    "ad_dropped": 0,
+    "merged_fragments": 4,
+    "total_chars": 1464418
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\情种【1-2.6】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\情种【1-2.6】.txt",
+   "fp": {
+    "chapters": 35,
+    "title_list_hash": "5d7fc84276d2daad3fd7e256be359b05484b098ae5b2e5ae0e969d1e50a6bfd0",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 308580
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\我的妈妈徐秋曼【1-19】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\我的妈妈徐秋曼【1-19】.txt",
+   "fp": {
+    "chapters": 19,
+    "title_list_hash": "573f3f9b756fe21c49318c0a7b2f7aa356c952138c2ca9f3be1ce362c40a2728",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 150556
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\拿什么拯救你，我的男友【1-33】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\拿什么拯救你，我的男友【1-33】.txt",
+   "fp": {
+    "chapters": 33,
+    "title_list_hash": "593a5655bf077f6221ec599810be8750be5c2423521b9209c37cc6dce0d20ca7",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 163212
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\最难懂的女人心【1-58完】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\最难懂的女人心【1-58完】.txt",
+   "fp": {
+    "chapters": 60,
+    "title_list_hash": "8783bf4c321a51e2149bef73e2761bf6f815f6791f925930a77e074493d15ee2",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 206818
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\母上攻略◎同人续【1-40】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\母上攻略◎同人续【1-40】.txt",
+   "fp": {
+    "chapters": 40,
+    "title_list_hash": "fd270e5a87005630391c55c2a0822a32ace48eed583cf60fd8e8adf18d0f954f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 255122
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\淫荡女友筱夕【1-2部完+番外】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\淫荡女友筱夕【1-2部完+番外】.txt",
+   "fp": {
+    "chapters": 69,
+    "title_list_hash": "b8ec7a1422f49aba457d52f87f303d9ebc4d2599f06e18e2945046f5c265c799",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 401220
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\父女情【1-3部完+续1-16】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\父女情【1-3部完+续1-16】.txt",
+   "fp": {
+    "chapters": 86,
+    "title_list_hash": "dd559ee4635964a1262f38513831a39da3f7496b872fef664c86da305ca61cf4",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 1058460
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\祭凰殇【1-38】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\祭凰殇【1-38】.txt",
+   "fp": {
+    "chapters": 38,
+    "title_list_hash": "ddc950b30a4d9e716c044bebf79e260681acc867adf99cf062e76183f2625986",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 551289
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\绿帽快餐【1-22完】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\绿帽快餐【1-22完】.txt",
+   "fp": {
+    "chapters": 22,
+    "title_list_hash": "a090d61b8e3078691ca3c953f0baa4c3a96ed37e13bb818a607d4e4c638cd0ea",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 347936
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\老狼【1-55】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\老狼【1-55】.txt",
+   "fp": {
+    "chapters": 55,
+    "title_list_hash": "bab6509f00f27a23dd4a5d941a47ed5f3eac50ef623307f9014e5a7802d18c92",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 367129
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\警花相伴【1-46+番外】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\警花相伴【1-46+番外】.txt",
+   "fp": {
+    "chapters": 48,
+    "title_list_hash": "f729de1f83851ae8b1aeed5d77b0bb6e7d36f1148ecd09dac61d43a09a40a92a",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 542181
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\迷途羔羊／3P是道坎【1-108完+番外】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\迷途羔羊／3P是道坎【1-108完+番外】.txt",
+   "fp": {
+    "chapters": 109,
+    "title_list_hash": "91c9488be5b12f32a563a8728afc08c76b0fc0d7b4640e53809dc9014ad47e3c",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 146701
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\露从今夜白【1-22】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\露从今夜白【1-22】.txt",
+   "fp": {
+    "chapters": 22,
+    "title_list_hash": "0a1949576bbfde7e1a259be5837d8f1fcf8a9626a026a813a69c141f857f0b59",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 161114
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\小说合集\\其他·美文\\【长篇】艳奴天香传.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\小说合集\\其他·美文\\【长篇】艳奴天香传.txt",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 209992
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\小说合集\\经典·长篇\\财色无边（全本）.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\小说合集\\经典·长篇\\财色无边（全本）.txt",
+   "fp": {
+    "chapters": 1551,
+    "title_list_hash": "40e12ac4b94138fea377142f8a89669977bcf100267c1f98cbfac0d49c700619",
+    "ad_dropped": 4,
+    "merged_fragments": 2,
+    "total_chars": 4160370
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\y吧专属\\修改版合集\\乐尊修改版.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\y吧专属\\修改版合集\\乐尊修改版.txt",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "23cbecf55b70c561df086b052a2d53429edc88e0c7def8d18ded21f3a6a0271e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1607608
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\y吧专属\\修改版合集\\绝品爱神系统（修改版）.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\y吧专属\\修改版合集\\绝品爱神系统（修改版）.txt",
+   "fp": {
+    "chapters": 503,
+    "title_list_hash": "4d5c5f2d4fe426ada324b96ca7a4d3baced96fe8ac75377425b336a3bf20155a",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 1150470
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\三国之我主沉浮.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\三国之我主沉浮.txt",
+   "fp": {
+    "chapters": 106,
+    "title_list_hash": "2b860e8a4cec78030205de4d895b02298f24af31a0640491360681bc4d2dbe89",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 414737
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\九阴邪君.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\九阴邪君.txt",
+   "fp": {
+    "chapters": 1559,
+    "title_list_hash": "32cc57f918ba8e1ebdc7fe5009f20ac6aeac33a3cebcc03f31b7c01564444ae3",
+    "ad_dropped": 4,
+    "merged_fragments": 1,
+    "total_chars": 3283016
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\人妻女教师淫情地狱.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\人妻女教师淫情地狱.txt",
+   "fp": {
+    "chapters": 50,
+    "title_list_hash": "9004b3354e65b354965d6dee1ad414b914b4ded699ee2bfe53124ba3a8e1c27b",
+    "ad_dropped": 0,
+    "merged_fragments": 218,
+    "total_chars": 371811
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\催眠护符.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\催眠护符.txt",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "1ecc6d9b0855430fad632b9e1260f267f7c30b9da4f8a42edc0281f82368e66f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 410939
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\加料的牛奶.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\加料的牛奶.txt",
+   "fp": {
+    "chapters": 28,
+    "title_list_hash": "3a624d4ba05b6665df21a2e53a51cdcc4e854bd0dfb654f60a2deca75a0b27f4",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 164353
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\吃肉之旅.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\吃肉之旅.txt",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 7,
+    "total_chars": 865573
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\圣域大陆——战缚记.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\圣域大陆——战缚记.txt",
+   "fp": {
+    "chapters": 26,
+    "title_list_hash": "5baf44c6387c087b8e310381fa1bee0a97b269bf54d1c22be07fad2743001628",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 159529
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\大明天下（修改版）.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\大明天下（修改版）.txt",
+   "fp": {
+    "chapters": 296,
+    "title_list_hash": "652cfe4d9a96017a6908a14be53ebda2c80bbbc109f00749b6d57989263a4536",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 828304
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\女优合约.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\女优合约.txt",
+   "fp": {
+    "chapters": 220,
+    "title_list_hash": "ba1bbf854b7551039dd5f0ef57438c5124a6a485a767b0f519e4d038bd4196dd",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 343526
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\妓者.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\妓者.txt",
+   "fp": {
+    "chapters": 120,
+    "title_list_hash": "1a764c261f97b11ffb2d4d9d5b15fbc2ce1fdca0c908096dd6d9e0429a60235c",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 355945
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\娱乐圈之风流帝王.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\娱乐圈之风流帝王.txt",
+   "fp": {
+    "chapters": 344,
+    "title_list_hash": "14af8a192f7eb16ce0cef9c52b830e91d9ef5cb7e6a8f8f1783bad95ab8983b0",
+    "ad_dropped": 0,
+    "merged_fragments": 23,
+    "total_chars": 1217841
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\密爱.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\密爱.txt",
+   "fp": {
+    "chapters": 54,
+    "title_list_hash": "95cf6fa4389f2b65b67390dfccb1239719d78a0f8331d7f357c724bdd4d396f5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 180971
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\山乡风流.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\山乡风流.txt",
+   "fp": {
+    "chapters": 165,
+    "title_list_hash": "31072f543627ccd360f9d7769cb6c15482dd8bf6b7ac46f0062b26aef2dfc0c7",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 485942
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\异界后宫艳福记.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\异界后宫艳福记.txt",
+   "fp": {
+    "chapters": 101,
+    "title_list_hash": "4f314bce6df9c6a5d6063e196d7fb736ea4eaad48facbfadb376b8cc981ffed6",
+    "ad_dropped": 4,
+    "merged_fragments": 5,
+    "total_chars": 554792
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\恶魔养殖者.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\恶魔养殖者.txt",
+   "fp": {
+    "chapters": 185,
+    "title_list_hash": "27c49b096c71dc562dbeefee1f022bc3d3b4a210e902ad28da81d5014a5af692",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1601647
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\我欲成神之百美图.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\我欲成神之百美图.txt",
+   "fp": {
+    "chapters": 222,
+    "title_list_hash": "feab3392e9edc7fccfaa0480e7b0355fbb978bc944830f742ddefe7e7fcc222b",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 819304
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\我的老婆们.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\我的老婆们.txt",
+   "fp": {
+    "chapters": 117,
+    "title_list_hash": "4dc99504d52cd5d00f7f4c5cab5586679b74e8db49bb3d12f7e3d49fb6302560",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 515561
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\文泽的的性福之路.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\文泽的的性福之路.txt",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "c95d31f8eeb3e9eb5f94b533b0b9c99134be8013b77547ee840c5d8393b97a7c",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 207866
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\日记.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\日记.txt",
+   "fp": {
+    "chapters": 16,
+    "title_list_hash": "59c363f7b58f788471862a19f93ba71cb9321b98e2dac12bace205403a4ebadf",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 164927
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\古代\\武侠\\何春传奇史.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\古代\\武侠\\何春传奇史.txt",
+   "fp": {
+    "chapters": 15,
+    "title_list_hash": "4853c169719d213bd3a86cf57fa43f4b8f436386d106df16a001c6fc5fe644a6",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 189959
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\历史古代\\历史其他\\《王牌特工之旅》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\历史古代\\历史其他\\《王牌特工之旅》.txt",
+   "fp": {
+    "chapters": 110,
+    "title_list_hash": "81773de43f33212c9567f6d015e51d28b95218cc102b0ec10c827305161aa22f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 612172
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\历史古代\\帝王风流\\《帝王公侯淫风录》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\历史古代\\帝王风流\\《帝王公侯淫风录》.txt",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "5425311df7c9cfbfdae83e0b927258d0d6695a2f072706d107c82840bf49a9a1",
+    "ad_dropped": 0,
+    "merged_fragments": 1678,
+    "total_chars": 142891
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\凌辱类\\《兽欲之淫欲姐妹花》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\凌辱类\\《兽欲之淫欲姐妹花》.txt",
+   "fp": {
+    "chapters": 19,
+    "title_list_hash": "0ec542bd91a6c35305d43098d417e79e50df6af3a0662e4028cc2725a85dae37",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 172932
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\调教类\\《淫兽调教》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\调教类\\《淫兽调教》.txt",
+   "fp": {
+    "chapters": 53,
+    "title_list_hash": "47d9b5b4892389fecb5cd877c88d41a3821aa430d561d4af4b215a1c2a90c4eb",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 151996
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\《交换系列集》（70部）作者：多人@Shuketxt.com(1).txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\《交换系列集》（70部）作者：多人@Shuketxt.com(1).txt",
+   "fp": {
+    "chapters": 1,
+    "title_list_hash": "85ba5164583841bf657f5051e4f3fbc5d1e47b0e99face9e664de97f6812d3e9",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 676006
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\乱伦秘史.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\乱伦秘史.txt",
+   "fp": {
+    "chapters": 1188,
+    "title_list_hash": "bb5bec4172c75dab00ff30d11108e83e56aa0bbd7812a206fb2cc4ce9e6f8102",
+    "ad_dropped": 0,
+    "merged_fragments": 42,
+    "total_chars": 10338139
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\少妇系列.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\少妇系列.txt",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "1e9144eb2e5959d2b88d93094d8e33efd84ec436003ede701685ac377aba3043",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 612000
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\母类合集.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\母类合集.txt",
+   "fp": {
+    "chapters": 128,
+    "title_list_hash": "a25b50795ed9512bde3aa039fb95a62cb2483c02c15e152d3bcafd1d45c21a95",
+    "ad_dropped": 2,
+    "merged_fragments": 0,
+    "total_chars": 3328341
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\其他乱伦\\《Mz爱情》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\其他乱伦\\《Mz爱情》.txt",
+   "fp": {
+    "chapters": 670,
+    "title_list_hash": "a14cbd99a284d5c182a3d8e08a9b4e6a92e8fa9a352d206645025a0176f2c727",
+    "ad_dropped": 1,
+    "merged_fragments": 7854,
+    "total_chars": 7640377
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\其他乱伦\\雨季三部\\《雨季3淫雨霏霏》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\其他乱伦\\雨季三部\\《雨季3淫雨霏霏》.txt",
+   "fp": {
+    "chapters": 16,
+    "title_list_hash": "d467e8841827dab702dec7f518ed27d3a8692eb27ebf6d3a3874a2da1ecacb75",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 189267
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\母子乱伦\\《拥有妈妈》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\母子乱伦\\《拥有妈妈》.txt",
+   "fp": {
+    "chapters": 13,
+    "title_list_hash": "793215fe9dfeba8c428231c60fae6d3ca3b0ad3a85b01c82fb12d14731055ed6",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 160573
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫乱女友\\《同学的可爱女友糖糖》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫乱女友\\《同学的可爱女友糖糖》.txt",
+   "fp": {
+    "chapters": 30,
+    "title_list_hash": "aa43fe7cf8061bfdceb322320b56fb285550b8a0a432048189e5ced440199409",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 348015
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡人妻\\《人妻兽虐曲》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡人妻\\《人妻兽虐曲》.txt",
+   "fp": {
+    "chapters": 8,
+    "title_list_hash": "c71a4cae236a6184e8df0770bcc0e79f970d291ee08e198ae256e6e14e17d4e5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 154975
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡人妻\\《新婚妻子》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡人妻\\《新婚妻子》.txt",
+   "fp": {
+    "chapters": 28,
+    "title_list_hash": "f6418d30d966cf87318eae8f75c875ec107973c4dd5953efa8e7e655a710110f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 214582
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡美母\\《另一个行为不端妈妈的故事》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡美母\\《另一个行为不端妈妈的故事》.txt",
+   "fp": {
+    "chapters": 54,
+    "title_list_hash": "de124c920d29f9103b0180efb8e274a2458f47d82d73038b84e40db6c4de27b3",
+    "ad_dropped": 17,
+    "merged_fragments": 1016,
+    "total_chars": 1061240
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\绿帽出轨\\《女友的出轨》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\绿帽出轨\\《女友的出轨》.txt",
+   "fp": {
+    "chapters": 9,
+    "title_list_hash": "21813fc518b95299d25ba4243811fce69ecf253c9a49f2aec45fae421f9f6566",
+    "ad_dropped": 0,
+    "merged_fragments": 1513,
+    "total_chars": 144831
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\其他武侠\\《九阳神经》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\其他武侠\\《九阳神经》.txt",
+   "fp": {
+    "chapters": 39,
+    "title_list_hash": "c9352cd442e7f0b22102159faf614c7804ce695fcd84ab67f283da2e69e68f85",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 297881
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\其他武侠\\《护花剑》.TXT",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\其他武侠\\《护花剑》.TXT",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 630421
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\其他武侠\\《猎艳江湖梦》.TXT",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\其他武侠\\《猎艳江湖梦》.TXT",
+   "fp": {
+    "chapters": 270,
+    "title_list_hash": "a800493f1279d53ed5aa747391fd59b00a84a999df514590aaedb7b9828b207b",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1303695
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\其他武侠\\《风尘劫》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\其他武侠\\《风尘劫》.txt",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "0d2409b7bbecfc77d104a56c3f6b70fd25ccc10c823364d96c3534bf29285f83",
+    "ad_dropped": 0,
+    "merged_fragments": 4,
+    "total_chars": 155892
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\金庸黄易\\倚天屠龙记\\《倚天屠龙之风神传奇》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\金庸黄易\\倚天屠龙记\\《倚天屠龙之风神传奇》.txt",
+   "fp": {
+    "chapters": 197,
+    "title_list_hash": "f2bf292bf80d8e555474346a50af3ac33fced20b4ec3bd2661f8176cd5dae8ed",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 687329
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\金庸黄易\\寻秦记\\《戏游寻秦》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\金庸黄易\\寻秦记\\《戏游寻秦》.txt",
+   "fp": {
+    "chapters": 136,
+    "title_list_hash": "24245ad9b4269ab73c1f8c8dad6e20a6425a1acd96c9fff34d39b250e7fe9c39",
+    "ad_dropped": 8,
+    "merged_fragments": 0,
+    "total_chars": 471861
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\金庸黄易\\神雕侠侣\\《重生赵志敬》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\武侠古典\\金庸黄易\\神雕侠侣\\《重生赵志敬》.txt",
+   "fp": {
+    "chapters": 64,
+    "title_list_hash": "f05eb545443d9eb42d267c944da5c60d14bad82966e05dea99120efd88493c09",
+    "ad_dropped": 0,
+    "merged_fragments": 164,
+    "total_chars": 1093280
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\仙侠修真\\《圣女妖狐》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\仙侠修真\\《圣女妖狐》.txt",
+   "fp": {
+    "chapters": 36,
+    "title_list_hash": "32e68d0b81dc2812208ad356109c688bfb400665d94c929f093080967b187b37",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 294621
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\仙侠修真\\《魔尊风流之后宫》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\仙侠修真\\《魔尊风流之后宫》.txt",
+   "fp": {
+    "chapters": 133,
+    "title_list_hash": "3028586761fc755453fc0fa1f7e72a0e68be86b37076913ac857508ef57ab908",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 512868
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\玄幻魔法\\《史莱姆》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\玄幻魔法\\《史莱姆》.txt",
+   "fp": {
+    "chapters": 80,
+    "title_list_hash": "f52c171d9eaecbc5b915952f7e4e2ec54d88a74bc3cd60b1a13b505b87c54581",
+    "ad_dropped": 0,
+    "merged_fragments": 310,
+    "total_chars": 542353
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\玄幻魔法\\《欲望之门》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\玄幻魔法\\《欲望之门》.txt",
+   "fp": {
+    "chapters": 422,
+    "title_list_hash": "f2bb5d86ce8c92e96b5fda4c42193769ffc0f9a875e2d5ba9f9e1b7a4850ea1f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1819527
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\玄幻魔法\\《阳光下的杀手》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\玄幻魔法\\《阳光下的杀手》.txt",
+   "fp": {
+    "chapters": 112,
+    "title_list_hash": "cd63965999a016dc1791f3091fc4e592fec0156a52881dddae2bb00a527feefc",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 484105
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\穿越重生\\《名门艳旅》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\穿越重生\\《名门艳旅》.txt",
+   "fp": {
+    "chapters": 672,
+    "title_list_hash": "fffadc413954024d88e83174a661b7354be6971446a0f7c4de0c82f689a84c34",
+    "ad_dropped": 0,
+    "merged_fragments": 3,
+    "total_chars": 2764942
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\穿越重生\\《穿越豪门之娱乐后宫》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\穿越重生\\《穿越豪门之娱乐后宫》.txt",
+   "fp": {
+    "chapters": 380,
+    "title_list_hash": "0528ff2b5ee98848f212704c5f6d424e4c81cf3c86449bf0d6b882426cc4791f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1108454
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\综漫同人\\动漫同人\\《异星配种》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\综漫同人\\动漫同人\\《异星配种》.txt",
+   "fp": {
+    "chapters": 28,
+    "title_list_hash": "237a4e608ca6edff8e387dfad62d45da1dbf7fbe64c05d5b028cbfbe5fcf9623",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 288028
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\综漫同人\\小说同人\\斗破苍穹\\《斗破苍穹之千年变》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\综漫同人\\小说同人\\斗破苍穹\\《斗破苍穹之千年变》.txt",
+   "fp": {
+    "chapters": 10,
+    "title_list_hash": "bf01b8f1ec439578969c11cefef15bb72218691f96709675627d78bb69a01745",
+    "ad_dropped": 0,
+    "merged_fragments": 1442,
+    "total_chars": 141891
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\综漫同人\\网游同人\\街霸\\《街霸同人女警春丽》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\玄幻仙侠\\综漫同人\\网游同人\\街霸\\《街霸同人女警春丽》.txt",
+   "fp": {
+    "chapters": 10,
+    "title_list_hash": "b8c211ef46792f3bfea546376b0f32aa68adb08ae1dbad84e67708456f12ac29",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 172589
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\经典科幻\\162-196\\195《复仇女神》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\经典科幻\\162-196\\195《复仇女神》.txt",
+   "fp": {
+    "chapters": 38,
+    "title_list_hash": "8f757c8e38b342009d9ad661d6be5dc014ef0899143b160bf8c2d57035906de9",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 244449
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\经典科幻\\38《献给阿尔吉侬的花束》作者：[美] 凯斯【长篇】.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\经典科幻\\38《献给阿尔吉侬的花束》作者：[美] 凯斯【长篇】.txt",
+   "fp": {
+    "chapters": 79,
+    "title_list_hash": "68e1a7c66d95200c262ce2b7e0d66adcd92215fde222a18524165bcb7d069d28",
+    "ad_dropped": 0,
+    "merged_fragments": 3,
+    "total_chars": 157146
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\经典色文\\《四海龙女》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\经典色文\\《四海龙女》.txt",
+   "fp": {
+    "chapters": 29,
+    "title_list_hash": "34ba8f24706ad2b9865c9b73113f14c769011c809a2250f8e86d97c39b8d8e88",
+    "ad_dropped": 0,
+    "merged_fragments": 629,
+    "total_chars": 326933
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\军警淫乱\\《特警英雌》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\军警淫乱\\《特警英雌》.txt",
+   "fp": {
+    "chapters": 84,
+    "title_list_hash": "bce02be1da83c52afacf4456106985cc95412b960cab0b6783cbb3c8b7f08193",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 255995
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\商政职场\\《房产大佬的风流传说》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\商政职场\\《房产大佬的风流传说》.txt",
+   "fp": {
+    "chapters": 98,
+    "title_list_hash": "e9206febf932f4b12448d80b11f4709f3e8ca5351b3f1ae8d2d51e0060ffaa4b",
+    "ad_dropped": 2,
+    "merged_fragments": 0,
+    "total_chars": 299440
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\山村淫乱\\《春满香夏》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\山村淫乱\\《春满香夏》.txt",
+   "fp": {
+    "chapters": 140,
+    "title_list_hash": "e7f6aab7ac007368ec9e2e8882918fbb84032d7db28cde2c993de83b5d9f8288",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1159301
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\明星淫乱\\《娱乐圈之风流帝王》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\明星淫乱\\《娱乐圈之风流帝王》.txt",
+   "fp": {
+    "chapters": 347,
+    "title_list_hash": "e251250bfe0704253f23bad8e5c4a57c3bcf2aed07e1f6fdc9cd220a6e384cdd",
+    "ad_dropped": 3,
+    "merged_fragments": 0,
+    "total_chars": 1210180
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\校园淫乱\\《校园群芳记》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\校园淫乱\\《校园群芳记》.txt",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "1d1a93c538b1ca0240d3205042f524df3123c92a39b4b1d6394006f3f6981f9d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 2170423
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\豪门淫乱\\《上流爱情》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\豪门淫乱\\《上流爱情》.txt",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 1,
+    "merged_fragments": 1,
+    "total_chars": 276385
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\都市奇幻\\《民族终结》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\都市奇幻\\《民族终结》.txt",
+   "fp": {
+    "chapters": 37,
+    "title_list_hash": "8c92f0975bde55c665ff0118f63e5f84b82454ada1010a9fd9ea31334268a438",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 281491
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\都市奇幻\\《黑星女侠》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\都市奇幻\\《黑星女侠》.txt",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 234346
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\都市淫乱\\《淫遍天下小流氓》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\都市淫乱\\《淫遍天下小流氓》.txt",
+   "fp": {
+    "chapters": 253,
+    "title_list_hash": "ec724d8eaacb14b78816dbf29c47dae17054c4a2d4b77523f170dad1175d7098",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 2407102
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\都市淫乱\\《风流推销员》.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\都市言情\\都市淫乱\\《风流推销员》.txt",
+   "fp": {
+    "chapters": 525,
+    "title_list_hash": "adf7ecce69de2204849fdb89ce0b18726b8c8b9820d553a943092767d046d360",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 953396
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\系列\\奥丁作品集\\恶.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\系列\\奥丁作品集\\恶.txt",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 240551
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\系列\\赤色火焰作品集\\左阳回忆录.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\系列\\赤色火焰作品集\\左阳回忆录.txt",
+   "fp": {
+    "chapters": 35,
+    "title_list_hash": "4c2937de0785a674137d6e3764605ad01cd64b8ab10079cd75202d5a1ffecc59",
+    "ad_dropped": 0,
+    "merged_fragments": 40,
+    "total_chars": 164551
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\李小卫的复仇.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\李小卫的复仇.txt",
+   "fp": {
+    "chapters": 22,
+    "title_list_hash": "c4ba137c6e3799345a5fa509607ca82230f45da181e8a7114149d4e4b0316465",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 323810
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\染指教师姚婧婷.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\染指教师姚婧婷.txt",
+   "fp": {
+    "chapters": 16,
+    "title_list_hash": "b621e430f6d193e7127f7401ba61e99aa330c849552c336f2e9ba3eadf611e21",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 147892
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\欲望之瞳.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\欲望之瞳.txt",
+   "fp": {
+    "chapters": 235,
+    "title_list_hash": "139a84f6d0ada125ee3154e19ffbe65b09e971d98b81350a8c3ca84ca7ef890f",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 746650
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\永乐仙道（修正版）.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\永乐仙道（修正版）.txt",
+   "fp": {
+    "chapters": 46,
+    "title_list_hash": "21916afcf0ee47a7130ff5ccb8a0884f16944e054ebda17697b7d840ab215587",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 173697
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\淫乱生活.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\淫乱生活.txt",
+   "fp": {
+    "chapters": 100,
+    "title_list_hash": "726466d085fa1329f1f55fbf11c681c6ab18b86adee039e61cb5c855ca01c013",
+    "ad_dropped": 0,
+    "merged_fragments": 4937,
+    "total_chars": 439135
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\温床上的美女军团.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\温床上的美女军团.txt",
+   "fp": {
+    "chapters": 776,
+    "title_list_hash": "d30e6b6c9a8e94d34c2a69d7861bd9c2c2adf57c050a5e0558676b9b4fd77a71",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 2377256
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\灭主异世销魂.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\灭主异世销魂.txt",
+   "fp": {
+    "chapters": 199,
+    "title_list_hash": "0ce1f8f72cc5a96e3c2f8e630b3d9c97d277e5efbd72913078e8ac78d164534d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 466029
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\独占东周群芳.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\独占东周群芳.txt",
+   "fp": {
+    "chapters": 52,
+    "title_list_hash": "61f948c8d134c419dd31f588982ce96cc024ee0427f1ef2c39fedb5a090459bd",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 174591
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\疤面人.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\疤面人.txt",
+   "fp": {
+    "chapters": 41,
+    "title_list_hash": "dde2bf4c24c0237724f3461218aa72b8eda0df34fa644158f69293442d3ad484",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 623268
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\神雕时代的香艳事儿.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\神雕时代的香艳事儿.txt",
+   "fp": {
+    "chapters": 167,
+    "title_list_hash": "5c0aecfe3294b09adf9c82c62a132b8dba68dde376ff63be87084d58af705933",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 818932
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\穿越天龙之风流虚竹.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\穿越天龙之风流虚竹.txt",
+   "fp": {
+    "chapters": 40,
+    "title_list_hash": "bc625ca26817b0edb4d71bb4d9c70d767cc1c235a77546dd056aec5ed93c3e33",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 156004
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\红颜后宫录.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\红颜后宫录.txt",
+   "fp": {
+    "chapters": 259,
+    "title_list_hash": "7660938da813ade3addba5073c1d44dee1bc95a4f048858b8df0d08869ab7d0e",
+    "ad_dropped": 2,
+    "merged_fragments": 0,
+    "total_chars": 1489012
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\绿海淫妻（欲海淫妻）.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\绿海淫妻（欲海淫妻）.txt",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 148426
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\肥水不流外人田.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\肥水不流外人田.txt",
+   "fp": {
+    "chapters": 27,
+    "title_list_hash": "5155f4bc4819cf513743b187ed98ebd532df279380e590f76c1d0f387af01ca7",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 211663
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\艳醉美女后宫传说.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\艳醉美女后宫传说.txt",
+   "fp": {
+    "chapters": 253,
+    "title_list_hash": "0e62fcbc1caeb5ac09dac61d7e92578416d441b8afee0d2d21b22fba97f439a0",
+    "ad_dropped": 8,
+    "merged_fragments": 0,
+    "total_chars": 881164
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\蚊毒之情迷动车.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\蚊毒之情迷动车.txt",
+   "fp": {
+    "chapters": 135,
+    "title_list_hash": "0bec194846f25f99c1f4adc309ee1448213263e03a352e15bee541c9fc446d89",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 411809
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\豪欲家族.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\豪欲家族.txt",
+   "fp": {
+    "chapters": 42,
+    "title_list_hash": "dfc85ec119f9a33312a99ada68707d2d37a3ebcc390c33c9b5e2e29f96afd198",
+    "ad_dropped": 3,
+    "merged_fragments": 0,
+    "total_chars": 241265
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\逆天道.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\逆天道.txt",
+   "fp": {
+    "chapters": 24,
+    "title_list_hash": "acf0a4904c409e06652f9b7bda503e18cb609671d293a79da6e62860e3692b7a",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 225731
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\都市偷心龙爪手.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\都市偷心龙爪手.txt",
+   "fp": {
+    "chapters": 2185,
+    "title_list_hash": "5908abd431afc0445dbe0988aef5dbbd0c982ce51692963d6e8494c61f17595a",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 8202530
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\都市迷香记.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\都市迷香记.txt",
+   "fp": {
+    "chapters": 115,
+    "title_list_hash": "a4e153c4ed78f94e8461dad5d00dcd55d6c40ffce97b09523c011a1b207e7074",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 310349
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\重生之风流大亨.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\重生之风流大亨.txt",
+   "fp": {
+    "chapters": 462,
+    "title_list_hash": "af33cf7e26ea350e7093b0e309b874941235e8f1bb23327551ef0f4b540c0a49",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1821523
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\错拥江山卧美人.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\错拥江山卧美人.txt",
+   "fp": {
+    "chapters": 275,
+    "title_list_hash": "3e160adbcff6e10f9dc085882ab0e62d65b8a2c1dd0b8c8ac4b29a835b8cdf58",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 695006
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\风流判官.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\风流判官.txt",
+   "fp": {
+    "chapters": 104,
+    "title_list_hash": "dd3dcda9cc9db0dcdfd7759cf4cf8f15824a169b31bdb5e8503987af0d4ea0d3",
+    "ad_dropped": 6,
+    "merged_fragments": 0,
+    "total_chars": 187494
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\风流花少.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\风流花少.txt",
+   "fp": {
+    "chapters": 92,
+    "title_list_hash": "1cba6eac05e8fd48b8b1bf53a6582a03cd3f6864e473da55f9aa843d20e2c9c5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1143702
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\魔宫诱惑.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\魔宫诱惑.txt",
+   "fp": {
+    "chapters": 120,
+    "title_list_hash": "3a50489a6a819d6b7855d1378245ac13bda269be515fc34c57adf9027e2a3e8d",
+    "ad_dropped": 53,
+    "merged_fragments": 0,
+    "total_chars": 331061
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\龙行天下.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\龙行天下.txt",
+   "fp": {
+    "chapters": 412,
+    "title_list_hash": "04b5388521f837379b9b303ef41f5f76538547b29e65b2e5ee043c4ad5ce2d5f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1170859
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\小说合集\\剑起云深.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\小说合集\\剑起云深.txt",
+   "fp": {
+    "chapters": 97,
+    "title_list_hash": "836e27efeb8b5dcb1ec8b47cabc1f97f3359b2fdcf563d87b341a6d18ec81bc6",
+    "ad_dropped": 1,
+    "merged_fragments": 1,
+    "total_chars": 1077404
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\小说合集\\新婚1--2部59章.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\小说合集\\新婚1--2部59章.txt",
+   "fp": {
+    "chapters": 104,
+    "title_list_hash": "11f13080e89adbf243e222184bd91364a781db96a9794f867cb0438965928ff9",
+    "ad_dropped": 0,
+    "merged_fragments": 129,
+    "total_chars": 629123
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\小说合集\\琼明神女录 最终版5.0 修改者R.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\小说合集\\琼明神女录 最终版5.0 修改者R.txt",
+   "fp": {
+    "chapters": 91,
+    "title_list_hash": "3f229039ffcfb6f09af5328b44c5d90f34823a0a82b0cea0b05c3abc9ff04e03",
+    "ad_dropped": 0,
+    "merged_fragments": 2,
+    "total_chars": 724839
+   }
+  },
+  {
+   "id": "b1:E:\\文档\\txt\\小说\\小说合集\\肉欲娇宠(H) txt.txt",
+   "batch": "b1_chapter_ab",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\小说合集\\肉欲娇宠(H) txt.txt",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "0539ee45d95277a9cb919f73923c142ee1bb09df1d9afb1cfbdead798d49aa65",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 435066
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\04.实用类\\福格行为模型+-+B.J.福格.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\04.实用类\\福格行为模型+-+B.J.福格.epub",
+   "fp": {
+    "chapters": 5,
+    "title_list_hash": "6cc1a73670644433df47147a4381eeb2df77b8bd8525d0d9a9d9841c6434773a",
+    "ad_dropped": 0,
+    "merged_fragments": 5,
+    "total_chars": 181547
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\05.编程\\Python3.14官方教程.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\05.编程\\Python3.14官方教程.epub",
+   "fp": {
+    "chapters": 7,
+    "title_list_hash": "e5b4ab5d83e78f16150ae974a77da027d7ebb5e6c2d626a17d1a98f4507d92cb",
+    "ad_dropped": 17,
+    "merged_fragments": 2,
+    "total_chars": 116362
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\05.编程\\Python_Workout_Exercise21_End.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\05.编程\\Python_Workout_Exercise21_End.epub",
+   "fp": {
+    "chapters": 8,
+    "title_list_hash": "9c2a5134558550e05328446b1da09ca86b74975317580a6ba30851807ecdb801",
+    "ad_dropped": 13,
+    "merged_fragments": 6,
+    "total_chars": 114420
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\PUA反PUA 必看教程\\搭讪圣经 - 郑匡宇.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\PUA反PUA 必看教程\\搭讪圣经 - 郑匡宇.epub",
+   "fp": {
+    "chapters": 6,
+    "title_list_hash": "f6ab846e5ed16b4996d2c4b2e72e28d145545edaf61aecc4db5ab2ec06504be6",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 79042
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\Python_Workout_Exercise21_End.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\02.阅读与写作\\21.个人读物\\Python_Workout_Exercise21_End.epub",
+   "fp": {
+    "chapters": 8,
+    "title_list_hash": "9c9cb3a9ce4d54bdf14efc1247f10f3c199de4e7c9d658d360f9a36fa385bf2d",
+    "ad_dropped": 30,
+    "merged_fragments": 9,
+    "total_chars": 124804
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\41.工作\\99.临时文件\\悪徳の華 上巻 団鬼六プレミアムシリーズ (団 鬼六) (Z-Library).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\193171597\\WPS云盘\\41.工作\\99.临时文件\\悪徳の華 上巻 団鬼六プレミアムシリーズ (団 鬼六) (Z-Library).epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 155509
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\WPS Cloud Files\\.193171597\\cachedata\\6DC0034319824AF1955D139A4992F42F\\Beyond the Basic Stuff with Python (Al Sweigart) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\WPS Cloud Files\\.193171597\\cachedata\\6DC0034319824AF1955D139A4992F42F\\Beyond the Basic Stuff with Python (Al Sweigart) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+   "fp": {
+    "chapters": 24,
+    "title_list_hash": "d8953bccbab085d7c9bfbcb92869ed558b32bc0e365f2beb262dec9976d36d4a",
+    "ad_dropped": 30,
+    "merged_fragments": 28,
+    "total_chars": 691950
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\WPS Cloud Files\\.193171597\\cachedata\\84C0FD21F18E4D29B4BDE8AB5FED3207\\M-007红楼梦v2_0.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\WPS Cloud Files\\.193171597\\cachedata\\84C0FD21F18E4D29B4BDE8AB5FED3207\\M-007红楼梦v2_0.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1187177
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\WPS Cloud Files\\.193171597\\cachedata\\9994781B22474DDCB930144DF84E7D9B\\Python进阶_第12-17章_中文翻译.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\WPS Cloud Files\\.193171597\\cachedata\\9994781B22474DDCB930144DF84E7D9B\\Python进阶_第12-17章_中文翻译.epub",
+   "fp": {
+    "chapters": 10,
+    "title_list_hash": "f6d89b172a4df757e31aa988d33ff7a976f6fc9d0cdadaa619691c6c043375ce",
+    "ad_dropped": 5,
+    "merged_fragments": 0,
+    "total_chars": 140241
+   }
+  },
+  {
+   "id": "b2:D:\\WPS Cloud\\WPS云盘\\WPS Cloud Files\\.193171597\\cachedata\\E4C46F70175A4F65AD7F9E1329C7AB84\\Python_Workout_Exercise21_End.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\WPS Cloud\\WPS云盘\\WPS Cloud Files\\.193171597\\cachedata\\E4C46F70175A4F65AD7F9E1329C7AB84\\Python_Workout_Exercise21_End.epub",
+   "fp": {
+    "chapters": 8,
+    "title_list_hash": "9c2a5134558550e05328446b1da09ca86b74975317580a6ba30851807ecdb801",
+    "ad_dropped": 13,
+    "merged_fragments": 6,
+    "total_chars": 114913
+   }
+  },
+  {
+   "id": "b2:D:\\code_python\\python_learning\\scipy-companion\\Fluent_Python_2e\\book\\Fluent_Python_2e_zh_complete.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\code_python\\python_learning\\scipy-companion\\Fluent_Python_2e\\book\\Fluent_Python_2e_zh_complete.epub",
+   "fp": {
+    "chapters": 276,
+    "title_list_hash": "1495c2cc222214d68638852802727965958a3efa36189eee1e603203eb5f36cb",
+    "ad_dropped": 57,
+    "merged_fragments": 32,
+    "total_chars": 614773
+   }
+  },
+  {
+   "id": "b2:D:\\setup\\zip\\为什么精英都是时间控\\为什么精英都是时间控.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\setup\\zip\\为什么精英都是时间控\\为什么精英都是时间控.epub",
+   "fp": {
+    "chapters": 16,
+    "title_list_hash": "5cc3794dfaa65e05a59b7cebf72bba91d517c3facf3f9862ef8c832bb3e58718",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 96344
+   }
+  },
+  {
+   "id": "b2:D:\\setup\\zip\\心理学的故事\\心理学的故事：源起与演变.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\setup\\zip\\心理学的故事\\心理学的故事：源起与演变.epub",
+   "fp": {
+    "chapters": 137,
+    "title_list_hash": "5852a0919202fb0fda994bbecfc5ee873c85b6ce85e97f4f4562828333a9b28d",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 571454
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\2 君主论.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\2 君主论.epub",
+   "fp": {
+    "chapters": 26,
+    "title_list_hash": "941b91b155ad808c1159502c8adb069692a40167790b59b71e7be8f743209d29",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 66112
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\3 洞穴奇案.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\3 洞穴奇案.epub",
+   "fp": {
+    "chapters": 5,
+    "title_list_hash": "99b15c715b0d3a78ccdcfb4146b58bab2f804315c0e3850f86a7a16a74f92516",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 104175
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\4 潜规则.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\4 潜规则.epub",
+   "fp": {
+    "chapters": 32,
+    "title_list_hash": "056b518359aaffd02de04b14593a4ce3fbd2588698c82401bdb827ca6558e9fa",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 135566
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\6 血酬定律.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\6 血酬定律.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "f18ac771a61c7e68ed796e31ce3f35cff853a02b85fb3e1b3f0391cf001d6e7c",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 190717
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\8 爱的博弈.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\3556524080\\FileRecv\\MobileFile\\半佛\\8 爱的博弈.epub",
+   "fp": {
+    "chapters": 18,
+    "title_list_hash": "61dddb82667c5b8e0be7deef81721af669708538e5df2c03df092fd67a0c2e7d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 141132
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\5_6089257894711132746.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\5_6089257894711132746.epub",
+   "fp": {
+    "chapters": 1,
+    "title_list_hash": "27ad6de887495555a3a03af4c1b4ab1aae3f62796d36a9d52aa835e8b452979e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 982771
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\女性心理学.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\女性心理学.epub",
+   "fp": {
+    "chapters": 72,
+    "title_list_hash": "7afd0173e4b0b79b4c0f0751a2f43a53450ae8aff3bdef8da93462554a0bd64e",
+    "ad_dropped": 5,
+    "merged_fragments": 0,
+    "total_chars": 189723
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\女神攻略调教手册.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\女神攻略调教手册.epub",
+   "fp": {
+    "chapters": 364,
+    "title_list_hash": "f89a35b94bd386fe0ec81776dc7079d693be7a3373dfeb0f5af91791ab0470a3",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 606291
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\戒为良药.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\戒为良药.epub",
+   "fp": {
+    "chapters": 124,
+    "title_list_hash": "9b956e8b1558b25ad12549a2a998d30cec5ef35c4af5b721d1dce14a055a170a",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 2173667
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\挪威的森林（赖明珠译本）.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\挪威的森林（赖明珠译本）.epub",
+   "fp": {
+    "chapters": 13,
+    "title_list_hash": "032e2ce5ecb17a75af894bca64e964c33881a835c8f9b88bdcc6d66aa1082e6f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 206037
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\最強網路聊天術 (白鳥麻紀 [白鳥麻紀]) (z-lib.org).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\最強網路聊天術 (白鳥麻紀 [白鳥麻紀]) (z-lib.org).epub",
+   "fp": {
+    "chapters": 9,
+    "title_list_hash": "390a63a32fba6f8340cd4590f34d7e16287a3738f42c91c3997efebab24539b6",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 44908
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\洞悉社会真相高手深度思考的秘密_辉_Z_Library.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\洞悉社会真相高手深度思考的秘密_辉_Z_Library.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 524,
+    "total_chars": 53601
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\自我导向行为_第9版_Self_Directed_Behavior_9th_z_lib_org.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\自我导向行为_第9版_Self_Directed_Behavior_9th_z_lib_org.epub",
+   "fp": {
+    "chapters": 93,
+    "title_list_hash": "43f43e17c533100bde359bfbdc84bc0edb53a01a0da9c2ce12b1ddd1506391a8",
+    "ad_dropped": 19,
+    "merged_fragments": 9,
+    "total_chars": 298865
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\道诡异仙 作者：狐尾.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\MobileFile\\道诡异仙 作者：狐尾.epub",
+   "fp": {
+    "chapters": 447,
+    "title_list_hash": "b4f8877deca1d1eb8106d1fbfc8a8ae0b636542b778b95f083e816d44f75bef0",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 943446
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\是首相詹姆斯哈克阁下的日记3968938.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\390943225\\FileRecv\\是首相詹姆斯哈克阁下的日记3968938.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 341417
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\Tencent Files\\486169903\\FileRecv\\MobileFile\\菲兹杰拉德《了不起的盖茨比》（双语合集）.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\Tencent Files\\486169903\\FileRecv\\MobileFile\\菲兹杰拉德《了不起的盖茨比》（双语合集）.epub",
+   "fp": {
+    "chapters": 18,
+    "title_list_hash": "1866130ffa98ebe607c28afc36a43951068aa9d07e35065de6ab9341d76850a5",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 373929
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\leidian\\Pictures\\K-230荷马史诗·奥德赛v1_0.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\leidian\\Pictures\\K-230荷马史诗·奥德赛v1_0.epub",
+   "fp": {
+    "chapters": 24,
+    "title_list_hash": "d34199e4c33bfb4fbe75e4b8606c8e2c048d0a9ff1f21fad93875c7a4280d330",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 237564
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\leidian\\Pictures\\K-243为什么读经典v1_0.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\leidian\\Pictures\\K-243为什么读经典v1_0.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 174353
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\leidian\\Pictures\\K-288如何阅读一本书v1_0.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\leidian\\Pictures\\K-288如何阅读一本书v1_0.epub",
+   "fp": {
+    "chapters": 25,
+    "title_list_hash": "61b509de2ddbc757fd6542336a965108c2e4740bd93927fe4a3c086264ed98ef",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 204251
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\leidian\\Pictures\\K-335自指引擎v1_0.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\leidian\\Pictures\\K-335自指引擎v1_0.epub",
+   "fp": {
+    "chapters": 22,
+    "title_list_hash": "13a60c7d487baa1d2297cede456035d8bae28ef2963bc2d23dc7455d21c784b7",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 127490
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\leidian\\Pictures\\Xie Sheng Tao Xia Mian Zun Tan - Xie Sheng Tao.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\leidian\\Pictures\\Xie Sheng Tao Xia Mian Zun Tan - Xie Sheng Tao.epub",
+   "fp": {
+    "chapters": 8,
+    "title_list_hash": "ec9050778df31a7a10325e03a1954727e63ad06f126e844aa766f57cedbccb29",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 471983
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-08\\略萨作品：酒吧长谈 (马里奥·巴尔加斯·略萨) (Z-Library).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-08\\略萨作品：酒吧长谈 (马里奥·巴尔加斯·略萨) (Z-Library).epub",
+   "fp": {
+    "chapters": 35,
+    "title_list_hash": "39f20708288e02aa1aff1da2d5e99e7fb77625be9b3320bd6678c9c0350e7352",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 460404
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-08\\跳房子 (胡利奥·科塔萨尔) (Z-Library).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-08\\跳房子 (胡利奥·科塔萨尔) (Z-Library).epub",
+   "fp": {
+    "chapters": 156,
+    "title_list_hash": "78e2b008430c430c6c752cfd8d3509e0a02e293aa5d87205ae378baf1f5b0a3a",
+    "ad_dropped": 0,
+    "merged_fragments": 9,
+    "total_chars": 406721
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-10\\宰执天下.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-10\\宰执天下.epub",
+   "fp": {
+    "chapters": 627,
+    "title_list_hash": "bf2092237ea6902b6bf4f9491dc6538d56c3f2b1b0d7547330c058d2a29908ec",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 7306871
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-11\\缝隙「恐怖小說」.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-11\\缝隙「恐怖小說」.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108359
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-12\\m选集_decrypt.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2025-12\\m选集_decrypt.epub",
+   "fp": {
+    "chapters": 53,
+    "title_list_hash": "3f61716e46062615b6bbc2fcac9a9d4d4f6d3f40b3982214cbcff9b4000c367e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 905266
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2026-04\\喜：一个秦吏和他的世界（以细节讲清秦制，解剖大秦帝国的统治基础，描绘普通人而非秦始皇的世界 理想国出品） (鲁西奇) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (2)\\xwechat_files\\wxid_9771517714812_d41d\\msg\\file\\2026-04\\喜：一个秦吏和他的世界（以细节讲清秦制，解剖大秦帝国的统治基础，描绘普通人而非秦始皇的世界 理想国出品） (鲁西奇) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+   "fp": {
+    "chapters": 1,
+    "title_list_hash": "3a2211a0469522dd2d280626d57b66529e8514973b30d4157bb78efdbd8e9141",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 201860
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\epub翻译\\Grokking Algorithms 2nd：算法图解（第2版）英文版(1).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\epub翻译\\Grokking Algorithms 2nd：算法图解（第2版）英文版(1).epub",
+   "fp": {
+    "chapters": 10,
+    "title_list_hash": "3198404d700de264fa53d944a153b304bec57594b9675817dba86ac7bb0d1df9",
+    "ad_dropped": 5,
+    "merged_fragments": 0,
+    "total_chars": 275503
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\epub翻译\\Grokking Algorithms 第2版 中文版.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\epub翻译\\Grokking Algorithms 第2版 中文版.epub",
+   "fp": {
+    "chapters": 22,
+    "title_list_hash": "0c3fa420375de04691fba7c914691b7d745cc2a80075cd073e138ce2f13e662f",
+    "ad_dropped": 5,
+    "merged_fragments": 0,
+    "total_chars": 117404
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh.epub",
+   "fp": {
+    "chapters": 241,
+    "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
+    "ad_dropped": 34,
+    "merged_fragments": 32,
+    "total_chars": 528756
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh_colored.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh_colored.epub",
+   "fp": {
+    "chapters": 241,
+    "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
+    "ad_dropped": 34,
+    "merged_fragments": 32,
+    "total_chars": 528756
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh_complete.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh_complete.epub",
+   "fp": {
+    "chapters": 276,
+    "title_list_hash": "1495c2cc222214d68638852802727965958a3efa36189eee1e603203eb5f36cb",
+    "ad_dropped": 57,
+    "merged_fragments": 32,
+    "total_chars": 614773
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh_figures.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh_figures.epub",
+   "fp": {
+    "chapters": 241,
+    "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
+    "ad_dropped": 34,
+    "merged_fragments": 32,
+    "total_chars": 529503
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh_fixed.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\fluent_python\\Fluent_Python_2e_zh_fixed.epub",
+   "fp": {
+    "chapters": 241,
+    "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
+    "ad_dropped": 34,
+    "merged_fragments": 32,
+    "total_chars": 528756
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\fluent_python\\Python_Workout_zh_full_fixed.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\fluent_python\\Python_Workout_zh_full_fixed.epub",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "b6a3fd0356a98a1c6da9562bbcd3d92323546126d8f0f00baa747b5dd216050e",
+    "ad_dropped": 106,
+    "merged_fragments": 6,
+    "total_chars": 166635
+   }
+  },
+  {
+   "id": "b2:D:\\新建文件夹 (3)\\新建文件夹\\Python_Workout_Exercise21_End.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "D:\\新建文件夹 (3)\\新建文件夹\\Python_Workout_Exercise21_End.epub",
+   "fp": {
+    "chapters": 8,
+    "title_list_hash": "9c2a5134558550e05328446b1da09ca86b74975317580a6ba30851807ecdb801",
+    "ad_dropped": 13,
+    "merged_fragments": 6,
+    "total_chars": 114913
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[5228080]最难懂的女人心.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[5228080]最难懂的女人心.epub",
+   "fp": {
+    "chapters": 60,
+    "title_list_hash": "8783bf4c321a51e2149bef73e2761bf6f815f6791f925930a77e074493d15ee2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 206777
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[5228080]调教清纯老婆五年有感.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[5228080]调教清纯老婆五年有感.epub",
+   "fp": {
+    "chapters": 138,
+    "title_list_hash": "2577e292ab6575d8fe1a213f87dd42393482b25aca3a49a7634fb756854e877e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 419089
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Adamschung]圣女母亲.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Adamschung]圣女母亲.epub",
+   "fp": {
+    "chapters": 108,
+    "title_list_hash": "0bada516f3dd588cce5eb8689bed4399b065302834bd57d5f596236f4b7a1a33",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 362220
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Aijing36326258]红尘之殇.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Aijing36326258]红尘之殇.epub",
+   "fp": {
+    "chapters": 131,
+    "title_list_hash": "f50c56305ead11a3ef4b7b234211533575e02fc85ae2724d991c0fd727d3a342",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1244528
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Akb5050]爸上妻下／驯妻.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Akb5050]爸上妻下／驯妻.epub",
+   "fp": {
+    "chapters": 16,
+    "title_list_hash": "50b7effe0f28aee59aa3cdc598acafc0e50504c889de6643c88ab2146aa3401e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 156132
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Aoran518]母爱系列：熟女之殇+母爱的光辉.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Aoran518]母爱系列：熟女之殇+母爱的光辉.epub",
+   "fp": {
+    "chapters": 105,
+    "title_list_hash": "407f2fe205c1d28d821f4bce97887b78112b84e8d722d644e15b4c4f03225db0",
+    "ad_dropped": 3,
+    "merged_fragments": 0,
+    "total_chars": 1328464
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Aoran518]融爱.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Aoran518]融爱.epub",
+   "fp": {
+    "chapters": 29,
+    "title_list_hash": "6ded572213357c22965975b5ac24b7e5365664f2f78071dfbf09f634599bfda2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 614424
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Asroma791114]儿时回忆之出轨的妈妈.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Asroma791114]儿时回忆之出轨的妈妈.epub",
+   "fp": {
+    "chapters": 29,
+    "title_list_hash": "e96db7c55455363411e50034e6444dcbdf7592c5e1367bdac26a012d2862de4d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 218151
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Ben]少年阿宾.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Ben]少年阿宾.epub",
+   "fp": {
+    "chapters": 75,
+    "title_list_hash": "3528e427170aa99926241b2c59fbadf162f8774f6a483dbe66e00621579987cd",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 568145
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Biohazrd]我的美艳校长妈妈.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Biohazrd]我的美艳校长妈妈.epub",
+   "fp": {
+    "chapters": 128,
+    "title_list_hash": "634a17d005037cc403e6a37f3b022614cfaf893824f45a2e538fc4a21d905944",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1163689
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Fkmomo]DLP纨绔总裁.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Fkmomo]DLP纨绔总裁.epub",
+   "fp": {
+    "chapters": 71,
+    "title_list_hash": "5c46fdb31589e1e4aa81be9d198519daba73a712186fa3e4f9c4622df1edde1e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 945976
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Gstar111]蜜母.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Gstar111]蜜母.epub",
+   "fp": {
+    "chapters": 55,
+    "title_list_hash": "ecec7f5eab3dc4f19c83c4dd99f22099dc9d370e56e82409fb468eb38231fc03",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 517868
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Holdme1234]暴露女友.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Holdme1234]暴露女友.epub",
+   "fp": {
+    "chapters": 87,
+    "title_list_hash": "eede5b0fbb0982c441be7b02bedc7e10fd0c8a1854585dbb13169d0e788dd95e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 2043540
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Hollowforest]寄印传奇○改写版.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Hollowforest]寄印传奇○改写版.epub",
+   "fp": {
+    "chapters": 63,
+    "title_list_hash": "705e06f73bbef174384007bfa3d03f3cdf7958a3d095ed9e13c1240f677fb27d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 539606
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Jiyongjun1984]出轨之母.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Jiyongjun1984]出轨之母.epub",
+   "fp": {
+    "chapters": 93,
+    "title_list_hash": "724a07e2fff5feec8c7395a6480f39353ef3302bc8a26cabe6d9a4db5b195bf4",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 519597
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Kkk3k]女友小莎系列.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Kkk3k]女友小莎系列.epub",
+   "fp": {
+    "chapters": 115,
+    "title_list_hash": "37bb9f87ecca33bf247e9743e433de6c0c5c4730547b0471b140cdc8259c273a",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 776868
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Macooops3]妻韵.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Macooops3]妻韵.epub",
+   "fp": {
+    "chapters": 41,
+    "title_list_hash": "2da6eb2b0038668721e16eaab077036d4a2070149c89f110ac89ddf276c0957b",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 139920
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Monkey]金鳞岂是池中物.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Monkey]金鳞岂是池中物.epub",
+   "fp": {
+    "chapters": 231,
+    "title_list_hash": "74f1a1aa14d1645487e66ffddae83b87f4db1a381ceec1a09d35baa06e77b8e2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1552859
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Moonfly]淫妻罗曼史.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Moonfly]淫妻罗曼史.epub",
+   "fp": {
+    "chapters": 66,
+    "title_list_hash": "7144822526db469b30cac993ea781cca37fbd6d307fe288ed0d286092d49840c",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 335375
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Mylostlove]绿色保护着你.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Mylostlove]绿色保护着你.epub",
+   "fp": {
+    "chapters": 37,
+    "title_list_hash": "b9a96323722ecc07c7714bd89793eb75441c15658bf8e3de9a4c42781df8eb0f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1060835
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[NTR中毒者]公媳堕落之异域风情.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[NTR中毒者]公媳堕落之异域风情.epub",
+   "fp": {
+    "chapters": 200,
+    "title_list_hash": "dc3d743d69c4ab3195dcfcc42d44e2efcf4e11b170921285ba30003f68a85ebb",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 534348
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[NTR中毒者]公媳堕落之青龙白虎.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[NTR中毒者]公媳堕落之青龙白虎.epub",
+   "fp": {
+    "chapters": 82,
+    "title_list_hash": "9eb08c14ab57dfecc6626ea80c05ee4e86273c6dd3a5e6cdeceaa5a8d753d52b",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 545874
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Ouyangxue]一个17岁少年让我毫无办法.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Ouyangxue]一个17岁少年让我毫无办法.epub",
+   "fp": {
+    "chapters": 54,
+    "title_list_hash": "18333e1ddb7f6cda621321c9d43d6490605c5f3334ce5c0c1a93ca9b7baa0ed3",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 390995
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Rainy]Rainy作品合集.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Rainy]Rainy作品合集.epub",
+   "fp": {
+    "chapters": 20,
+    "title_list_hash": "3e5552a9b7ceee22409bda19c07f5f8d410ae87f392b596b16bbb6d4c31a1a35",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 326410
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[SSE]公主复国记.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[SSE]公主复国记.epub",
+   "fp": {
+    "chapters": 73,
+    "title_list_hash": "be34010d38afc31d93bcb1c0c70ed2615ef63809619e2ce780d952b752542d57",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1340279
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Shen2008]错位迷途.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Shen2008]错位迷途.epub",
+   "fp": {
+    "chapters": 70,
+    "title_list_hash": "a73777ad05faffc70a54fa3e24fc5d13a55fa981ecba8189c5736224324e5f28",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 797901
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Supercoldking]变性美妻都市缘.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Supercoldking]变性美妻都市缘.epub",
+   "fp": {
+    "chapters": 26,
+    "title_list_hash": "4a4fe54f8cbd35a32c3a109cc645d006816231c585836abdc3d2ecfe3ffd5e39",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 344529
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Tulip529]我的娇妻在楼下：108天的噩梦.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Tulip529]我的娇妻在楼下：108天的噩梦.epub",
+   "fp": {
+    "chapters": 103,
+    "title_list_hash": "cdb0253392df899858c5b62f8ad9f5f3aadc0480501aaa23c57ca94c51a23793",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 893231
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Voxcaozz]偷之三部曲：嬲+姇+嫐.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Voxcaozz]偷之三部曲：嬲+姇+嫐.epub",
+   "fp": {
+    "chapters": 273,
+    "title_list_hash": "7390031554bc878cbffb6da819f57f033e04c2c7a26ebc29d5fe260c772e889f",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 2769690
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Wansong]合租屋里的夫妻交换／四人性爱.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Wansong]合租屋里的夫妻交换／四人性爱.epub",
+   "fp": {
+    "chapters": 18,
+    "title_list_hash": "94de663badcef18b9218d32f133f3d264535d32ffbe54eb64eba4f75817ace2b",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 267782
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Woaisiwao40]俏美娇妻被淫记.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Woaisiwao40]俏美娇妻被淫记.epub",
+   "fp": {
+    "chapters": 50,
+    "title_list_hash": "0a1cc8375637a46c608f78f2581248bb03aaa99cc3f471ad5a89c3be8be388c2",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 962509
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Wolui]重生赵志敬.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Wolui]重生赵志敬.epub",
+   "fp": {
+    "chapters": 64,
+    "title_list_hash": "4eb9d0a29c69121323f99b69b5519f529c30dcb99a11f0e974098928df256493",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1081876
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Wtw1974]纹龙.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Wtw1974]纹龙.epub",
+   "fp": {
+    "chapters": 1861,
+    "title_list_hash": "56d02f03aafead6c8e93534bff251ac7fa2f8826afedb9ade363fbba78475771",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 5764648
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Xiaolingzi1994]孝儿帮母生孙子.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Xiaolingzi1994]孝儿帮母生孙子.epub",
+   "fp": {
+    "chapters": 24,
+    "title_list_hash": "32a99e2e14dbd232b25656ff48542a2d17e465f0d94d7496e6081e5cdfa5b899",
+    "ad_dropped": 2,
+    "merged_fragments": 0,
+    "total_chars": 220666
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[Xtjxtj]贞芸劫／水浒揭秘：高衙内与林娘子不为人知的故事.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[Xtjxtj]贞芸劫／水浒揭秘：高衙内与林娘子不为人知的故事.epub",
+   "fp": {
+    "chapters": 28,
+    "title_list_hash": "7336819218234aa4595b3b7ed2adce0d645b465b027d62197daf7070319f6f3a",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 883726
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]一代大侠.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]一代大侠.epub",
+   "fp": {
+    "chapters": 68,
+    "title_list_hash": "c079002b8c2e7f759dff5c2d4e5b427ea8b4c1722dbe983047f3d1b9df81c3c3",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 713517
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]彼岸山庄.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]彼岸山庄.epub",
+   "fp": {
+    "chapters": 35,
+    "title_list_hash": "013ff69f4b4d727d367a731ef8a685e3be5470e25623e1195a33498138bc95ea",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 224068
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]暮霭凝香.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]暮霭凝香.epub",
+   "fp": {
+    "chapters": 101,
+    "title_list_hash": "2b2f492b2db9db99f98250cef0167650d96c515989498f17ad4e597e916205a2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 958108
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]淫奇抄之锁情咒.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]淫奇抄之锁情咒.epub",
+   "fp": {
+    "chapters": 475,
+    "title_list_hash": "11141c6e610022bae9a08c3d9cb818bba48d16746a14a4372d478856d7348fa3",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1188311
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]淫奇系列.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]淫奇系列.epub",
+   "fp": {
+    "chapters": 121,
+    "title_list_hash": "700824cb1ee60df6bd5dc3f6ab24e018eaf0c5fdc80e12ee6ba8a72119a75cd5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 629553
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]窃玉.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]窃玉.epub",
+   "fp": {
+    "chapters": 55,
+    "title_list_hash": "400dc9d754b922965ec60b26eb4590fea1d344c59e699c3d065a88fc68ecfd04",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 567954
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]血雨沁芳.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[snow_xefd(雪凡)]血雨沁芳.epub",
+   "fp": {
+    "chapters": 71,
+    "title_list_hash": "bf1446f23de7e2221e79532eb6a50aa67cbf6e351f7ecd70f18fdba02dc77ec4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 445748
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[东风瘦]新婚.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[东风瘦]新婚.epub",
+   "fp": {
+    "chapters": 90,
+    "title_list_hash": "39bd492d230c5700287a3c0938f8dc19f2a0ca326271e68e6fce022cb845407f",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 619393
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[九千年]妻形.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[九千年]妻形.epub",
+   "fp": {
+    "chapters": 64,
+    "title_list_hash": "97a653ff75d0a5ef671ac4ba6dc84040aea199c7691aa7359767299e39217c0c",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 338856
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[云的那边]赌约：娇妻的清白.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[云的那边]赌约：娇妻的清白.epub",
+   "fp": {
+    "chapters": 196,
+    "title_list_hash": "39daf5b4ce0b01ccf7183d9492cac12fc25e1ef2d1a5836350981f14d46c9876",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 461458
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[五毒]性感的美腿女神.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[五毒]性感的美腿女神.epub",
+   "fp": {
+    "chapters": 224,
+    "title_list_hash": "b5edb2602da26725ca1e97e852c950c7694d81bead1a3cf65548f2bb66ebd669",
+    "ad_dropped": 5,
+    "merged_fragments": 0,
+    "total_chars": 1134276
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[倒悬山剑气长存]琼明神女录.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[倒悬山剑气长存]琼明神女录.epub",
+   "fp": {
+    "chapters": 109,
+    "title_list_hash": "cf276f9936893a0db88c101bc2c606d993b6653bc28094266701b6fd8d9a5fb2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 979988
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[倒悬山剑气长存]琼明神女录◇加料版.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[倒悬山剑气长存]琼明神女录◇加料版.epub",
+   "fp": {
+    "chapters": 93,
+    "title_list_hash": "943b873e124a143971ec05a75f486d4aa8701b1da16b374aaace45f9af9faf04",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 884980
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[八九不离十]淫妻准则.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[八九不离十]淫妻准则.epub",
+   "fp": {
+    "chapters": 194,
+    "title_list_hash": "b2ad865ae660b9d485baa9149b83405c0556107b769496f43fd1ffbc40b8918f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 831634
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[八九不离十]爱与欲的升华.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[八九不离十]爱与欲的升华.epub",
+   "fp": {
+    "chapters": 233,
+    "title_list_hash": "8333b99507df27e44e6c4ff6d621c1c0e7bb067d64b0ffa8e74a7331b551329d",
+    "ad_dropped": 2,
+    "merged_fragments": 0,
+    "total_chars": 1236990
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[冰封尘世]老牛吃嫩草-老汉夺我妻.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[冰封尘世]老牛吃嫩草-老汉夺我妻.epub",
+   "fp": {
+    "chapters": 146,
+    "title_list_hash": "6687720ed79f3389e241ada738833152e1391a8bdc81f6f8a2afc9b929bac7fb",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 443816
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[劉伶醉]山形依旧枕寒流.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[劉伶醉]山形依旧枕寒流.epub",
+   "fp": {
+    "chapters": 248,
+    "title_list_hash": "f0dc2a9bb51cd210b69af206ca40bab992ce12a7c08f60d7458c1d6ad99f91d4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1464415
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[合租故事]合租屋的故事／合租屋的换妻性爱.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[合租故事]合租屋的故事／合租屋的换妻性爱.epub",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "6e30a00665c4d8ed14d5fae7cdfbc006bc0174548dc5b3e95487a0847a6aefc5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 76152
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[善恶图]女人如雾1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[善恶图]女人如雾1.epub",
+   "fp": {
+    "chapters": 492,
+    "title_list_hash": "d09c8d3d16744829e3f979005403dafde781d17aa4c285ddd61a670bab92f818",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1082086
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[善恶图]女人如雾2：亵渎.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[善恶图]女人如雾2：亵渎.epub",
+   "fp": {
+    "chapters": 369,
+    "title_list_hash": "382e706f0db8bad7b60354cffabfbedf1607349c683fb7f9482300487300b490",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 712354
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[大便太零零]我的母亲柳菁英.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[大便太零零]我的母亲柳菁英.epub",
+   "fp": {
+    "chapters": 37,
+    "title_list_hash": "e5001e8665452ed9ce425b873418e5a7385882e680a42e4523d14cf87e0e9ad3",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 502911
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[奇思妙想]翁媳乱情.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[奇思妙想]翁媳乱情.epub",
+   "fp": {
+    "chapters": 404,
+    "title_list_hash": "6fcd3269cb6d596082f05c1105eee985e8e2a0ef6127c599e2aafb4181adeb2c",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 2017843
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[好色男]同学的可爱女友糖糖.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[好色男]同学的可爱女友糖糖.epub",
+   "fp": {
+    "chapters": 28,
+    "title_list_hash": "053541aacd9b57d930952216a91d7d958a5a0af457eb2fc119bef625f3937443",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 344796
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[小志的生活]爱与欲／爆乳淫奴.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[小志的生活]爱与欲／爆乳淫奴.epub",
+   "fp": {
+    "chapters": 90,
+    "title_list_hash": "f72c2f805eda5bd458aa7297ed5841c77bd5b8e4ceee72c7e18994e58354ab4d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1046176
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[小手]姐夫的荣耀第1部.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[小手]姐夫的荣耀第1部.epub",
+   "fp": {
+    "chapters": 162,
+    "title_list_hash": "c88e56b24b3465b19e1f74356a3840fdb590ffbd47d8398f50f9d289d5ecf469",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1104863
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[小手]姐夫的荣耀第2部女王归来.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[小手]姐夫的荣耀第2部女王归来.epub",
+   "fp": {
+    "chapters": 202,
+    "title_list_hash": "e41d23eac87af9fb3c630745aabc6075c4f8a0c7cfdab8849591c9cdd08dde69",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 916287
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[小手]姐夫的荣耀第3部官场险途.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[小手]姐夫的荣耀第3部官场险途.epub",
+   "fp": {
+    "chapters": 218,
+    "title_list_hash": "1c12bf9cfe60a050bc5a7806e915eb5c6dba1bde0112a219f157f3778bd233c5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1412534
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[小手]贵妇圈.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[小手]贵妇圈.epub",
+   "fp": {
+    "chapters": 41,
+    "title_list_hash": "a76814b17c210071063ecd03104672b6901d1475734f19d6279b41187c06d63b",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 344196
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]公媳柔情之精绝女王.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]公媳柔情之精绝女王.epub",
+   "fp": {
+    "chapters": 314,
+    "title_list_hash": "187e7753931d4346fefc5e9b0791e13dbeae78347bd8db94dcc53a318e635f64",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 829824
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]天使折翼1：堕落天使之恋母不归路.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]天使折翼1：堕落天使之恋母不归路.epub",
+   "fp": {
+    "chapters": 131,
+    "title_list_hash": "d58c414aee89d779d13fec40cd2a6476679c84ed47701eb3bf9a69d5fb2167be",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 352063
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]天使折翼2：绿母情节不归路.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]天使折翼2：绿母情节不归路.epub",
+   "fp": {
+    "chapters": 151,
+    "title_list_hash": "0c24cf8c3d2d4d6807b7c51d74020c1b5302adc72563996059c85d267a04ff75",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 401913
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]引狼入室之收养日记.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]引狼入室之收养日记.epub",
+   "fp": {
+    "chapters": 356,
+    "title_list_hash": "505fade7c367e9195cb003ddda2d7b3ed6be709781148264c6099cd31e2ee659",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1003791
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]我成了父亲与妻子的月老.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]我成了父亲与妻子的月老.epub",
+   "fp": {
+    "chapters": 431,
+    "title_list_hash": "08ae1e09ae0da219afe0bf3b45f5a47278cc390c59e4706a2201dd5a430a68ec",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1336325
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]荒岛公媳实验.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[性与情]荒岛公媳实验.epub",
+   "fp": {
+    "chapters": 223,
+    "title_list_hash": "b61f2d6b2e4236658a1d630d96dc1ec9fe89394eee6ef382784ee512a8a7806a",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 575341
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[性心魔]妻孝.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[性心魔]妻孝.epub",
+   "fp": {
+    "chapters": 263,
+    "title_list_hash": "04afd60060676065b3a8752ea6eae6ea7e239f8ccbd6a2a087fefc97a65bbbad",
+    "ad_dropped": 3,
+    "merged_fragments": 0,
+    "total_chars": 1260356
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[我们夫妻]说说我老婆被人肏的事.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[我们夫妻]说说我老婆被人肏的事.epub",
+   "fp": {
+    "chapters": 45,
+    "title_list_hash": "df6b6646796fd00ad14a87939cabd38812d96897a05ef6c34d8fe1ee06b2d103",
+    "ad_dropped": 3,
+    "merged_fragments": 0,
+    "total_chars": 194320
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[我并不色（廉访使）]绿妻奴.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[我并不色（廉访使）]绿妻奴.epub",
+   "fp": {
+    "chapters": 54,
+    "title_list_hash": "dd6ec873494a1a5fce80523d98dd50e97ff96d1d9c9b31318b5432e04ad75d59",
+    "ad_dropped": 0,
+    "merged_fragments": 4,
+    "total_chars": 300794
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[放逐]娇妻迷途.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[放逐]娇妻迷途.epub",
+   "fp": {
+    "chapters": 296,
+    "title_list_hash": "ff95f0da7c5c9a5ed5b00dd09a589ead3b0d3bf6910e4c06e1f208671bb9459d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 685218
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[无上清凉]心路难平.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[无上清凉]心路难平.epub",
+   "fp": {
+    "chapters": 148,
+    "title_list_hash": "4c10a295863dedeab0bcd5d3bbab9128c6ad7c71da61976b9c6cb47b81108d62",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 801060
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[林小晗]荡妇笔记.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[林小晗]荡妇笔记.epub",
+   "fp": {
+    "chapters": 91,
+    "title_list_hash": "de3667c0d62f62607307853946553303b6bfce133cb83d03800d85b2af51e51f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 745875
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[楚生狂哥]琳海雪源.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[楚生狂哥]琳海雪源.epub",
+   "fp": {
+    "chapters": 60,
+    "title_list_hash": "b88696ffc6d20783a9003f08368b491469887bbfa14db8d4143d52deba5293b3",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 775850
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[楚生狂歌]重生诡情◇2022重编全集.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[楚生狂歌]重生诡情◇2022重编全集.epub",
+   "fp": {
+    "chapters": 147,
+    "title_list_hash": "e1069a1a92a69e670ed78591afebb29ec0657c9b440d2d373a7ff109974d4e77",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 3505804
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[气功大师]寄印传奇.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[气功大师]寄印传奇.epub",
+   "fp": {
+    "chapters": 90,
+    "title_list_hash": "f92b6417bd4e3ac838a7d8469aebdbae9eb55e9f4eb430d9c6b90c1988c996b9",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 668119
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[江水蓝]娇妻温柔.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[江水蓝]娇妻温柔.epub",
+   "fp": {
+    "chapters": 238,
+    "title_list_hash": "0643029bb7769ebba4a88f64f5fcbaa38bfe1d6f997c0f876edf4951246cbed4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 304210
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[流域风]妻子的欲望.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[流域风]妻子的欲望.epub",
+   "fp": {
+    "chapters": 32,
+    "title_list_hash": "7d2655c6fc34a7522519057445b680deed4c9f2eee8f458f235cab0dc8d96cdb",
+    "ad_dropped": 2,
+    "merged_fragments": 0,
+    "total_chars": 187921
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[流域风]陈皮皮的斗争.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[流域风]陈皮皮的斗争.epub",
+   "fp": {
+    "chapters": 52,
+    "title_list_hash": "9d57c3aa438f2c1e5b74022c7701f0ba38ab73a89236134d4a97649666888e1a",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 355399
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[流金岁月]流金岁月短篇系列.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[流金岁月]流金岁月短篇系列.epub",
+   "fp": {
+    "chapters": 182,
+    "title_list_hash": "66a59c374e6d0df38bfb06b25a1f2c1a676e2137a10a5985b354cc9b26891196",
+    "ad_dropped": 0,
+    "merged_fragments": 18,
+    "total_chars": 1219494
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[漂泊旅人]云别传.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[漂泊旅人]云别传.epub",
+   "fp": {
+    "chapters": 59,
+    "title_list_hash": "af1da1872c1155f30e6b10ebb934db75152cf0924b03de20aef74a4337e09673",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 172273
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[漂泊旅人]纹面.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[漂泊旅人]纹面.epub",
+   "fp": {
+    "chapters": 202,
+    "title_list_hash": "da942c27720b6076e7e9aa35cf49e17c19aa0089701c2cfe1d00e3eed77406f7",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1753906
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[漂泊旅人]难知如阴.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[漂泊旅人]难知如阴.epub",
+   "fp": {
+    "chapters": 80,
+    "title_list_hash": "b744f163ce203b4aef4ccccf4412ae93535bd3a804500f3a4795c50031327346",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 495191
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[狼太郎]云别传○狼增版.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[狼太郎]云别传○狼增版.epub",
+   "fp": {
+    "chapters": 200,
+    "title_list_hash": "253dd6d239429f66ef3621904002db9f0508ee1d435dbde0e8772c015b6776fd",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1004609
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[砸锅饭]娇妻的呻吟.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[砸锅饭]娇妻的呻吟.epub",
+   "fp": {
+    "chapters": 48,
+    "title_list_hash": "cc1d6b2ac96de34a59b0659d1663d7e7f96f0c918efc9dbd5c6d4760acd11279",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 229785
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[磕磕绊绊]善良的美艳教师妻.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[磕磕绊绊]善良的美艳教师妻.epub",
+   "fp": {
+    "chapters": 229,
+    "title_list_hash": "3f6dff287767c46565a7a5bc67b9cdb0bed251daf3579e6a719cf10c1a646508",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 477379
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[磕磕绊绊]女友与睡在隔壁的兄弟.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[磕磕绊绊]女友与睡在隔壁的兄弟.epub",
+   "fp": {
+    "chapters": 66,
+    "title_list_hash": "0b733150303df0999107b53a1081d23337824c34a7e0f7bb3d4872019fa06dcd",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 253538
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[秦守]冰峰魔恋.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[秦守]冰峰魔恋.epub",
+   "fp": {
+    "chapters": 93,
+    "title_list_hash": "7216bcaeefe94ef775fa2ce2f674e68d2c66b1014ac6638e28060a30422a6101",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 984453
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[秦守]床道授业.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[秦守]床道授业.epub",
+   "fp": {
+    "chapters": 62,
+    "title_list_hash": "261886bdf96cf53aace3de82f973f8a1226dce25748cb304a3976a464a28d5b5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 189603
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[紫岭红山]重返乐园.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[紫岭红山]重返乐园.epub",
+   "fp": {
+    "chapters": 110,
+    "title_list_hash": "728a1fe940288fb20d663e160f4f41d77da9456066db6864ad8129a0ec11601f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 205597
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[紫狂&弄玉]六朝燕歌行 1-28.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[紫狂&弄玉]六朝燕歌行 1-28.epub",
+   "fp": {
+    "chapters": 483,
+    "title_list_hash": "ab23ef83de739b4503b86417b5f2aac7f2edfcb44bc0b23b10fd06d4bb8964de",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1686296
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[绝非韩寒]爱脸红的岳母.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[绝非韩寒]爱脸红的岳母.epub",
+   "fp": {
+    "chapters": 29,
+    "title_list_hash": "5e28fd5ad7424e8e5e8e2c9086624f26024f6f00779cb8afb26b9f22f5291413",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 230009
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[臀控]妈，您人设崩了！.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[臀控]妈，您人设崩了！.epub",
+   "fp": {
+    "chapters": 268,
+    "title_list_hash": "725dc384965f6206fe5444cccb5892ba57e96b9b131f23bdc67fca0c804ffe51",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1371130
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[艾慕]食色男女.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[艾慕]食色男女.epub",
+   "fp": {
+    "chapters": 120,
+    "title_list_hash": "4854653b5c46b1df5446720c87ea4621d630ec748aefb35c8f8cdd7cc2974f48",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 912484
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[蔡珮诗]小城情事：标枪篇.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[蔡珮诗]小城情事：标枪篇.epub",
+   "fp": {
+    "chapters": 35,
+    "title_list_hash": "29945562df640b130e0877dfc958171f5e40073db1c5d45664ad75fa8d80f6fb",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 770865
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[豺狼末日]淫荡少妇白洁.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[豺狼末日]淫荡少妇白洁.epub",
+   "fp": {
+    "chapters": 114,
+    "title_list_hash": "159faed06d50019b24dc3df52cd367b33636d134d52966cf6e9ba3320472ce48",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1229135
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[软调师]妻子配合我淫妻.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[软调师]妻子配合我淫妻.epub",
+   "fp": {
+    "chapters": 43,
+    "title_list_hash": "cddb4de91c6fcff2d6a466dc40acb09d1341c070010f130b7dcfe05edcdf9fce",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 550399
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[迷失在丛林]妻善被人骑.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[迷失在丛林]妻善被人骑.epub",
+   "fp": {
+    "chapters": 107,
+    "title_list_hash": "b427747ab88c68f00cd70cb91478e10eaaa9d3d6d8e99b087fbbbda55629c89d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 335076
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[镜欲]绿意盎然之小东的妈妈.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[镜欲]绿意盎然之小东的妈妈.epub",
+   "fp": {
+    "chapters": 44,
+    "title_list_hash": "baf84a7ef4fc65f773c0474f73e62b845a4315030583cd5bcf5461e139c0cad5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 495947
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[镜欲]都市淫狐传.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[镜欲]都市淫狐传.epub",
+   "fp": {
+    "chapters": 79,
+    "title_list_hash": "902f1609502a3ce9b6bd8ca12046625dcc31491d638fd3d648e475245cb612eb",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 736494
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[雨夜独醉]册母为后.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[雨夜独醉]册母为后.epub",
+   "fp": {
+    "chapters": 52,
+    "title_list_hash": "0938db91d2fc6737ca7716459d2918c9e39534823fd96e6b59604a9d79042b89",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 335330
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[风中枯叶]欲海沉沦：一个换妻经历者的良心忏悔.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[风中枯叶]欲海沉沦：一个换妻经历者的良心忏悔.epub",
+   "fp": {
+    "chapters": 899,
+    "title_list_hash": "77dd79a1db52428a624bc326b213cb85327c0acaba64fa034f59b06ee1038db6",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1799800
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[食色徒]记录我们夫妻群交游戏这些年.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[食色徒]记录我们夫妻群交游戏这些年.epub",
+   "fp": {
+    "chapters": 11,
+    "title_list_hash": "807df38f9b4aed9a457b50259f1cd68cf6fef934696f3668b340d36dc9e8eb3d",
+    "ad_dropped": 2,
+    "merged_fragments": 0,
+    "total_chars": 138856
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[魔师]冲喜娘妻.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[魔师]冲喜娘妻.epub",
+   "fp": {
+    "chapters": 171,
+    "title_list_hash": "85803496768583939a4cae9f60313b31eb2a5ca534e228d1c076ee47eb473b4a",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 518747
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\epub\\EPUB6_26\\[魔师]妻如针，刺我心.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\epub\\EPUB6_26\\[魔师]妻如针，刺我心.epub",
+   "fp": {
+    "chapters": 295,
+    "title_list_hash": "30d2c68d8fe395fe0c27043c35dc99f7e22e5ed276f83d5afb2e307c01d46dca",
+    "ad_dropped": 2,
+    "merged_fragments": 1,
+    "total_chars": 797426
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\凐没的光芒_gui\\书5.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\凐没的光芒_gui\\书5.epub",
+   "fp": {
+    "chapters": 32,
+    "title_list_hash": "37edb1f819d14302a473310d34cc19ca941ad00ce536930b3f213eabfa34d14b",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 450897
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\我的女警妈妈(修)_gui\\书3.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\TXT\\[0]TXT格式\\我的女警妈妈(修)_gui\\书3.epub",
+   "fp": {
+    "chapters": 27,
+    "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 254463
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\创世之子猎艳之旅_gui\\书6.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\创世之子猎艳之旅_gui\\书6.epub",
+   "fp": {
+    "chapters": 180,
+    "title_list_hash": "3385fec92d4c603f6e93f4e2c195352853891359fc2c0b96ca92d1c790650607",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 630738
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\后宫海贼王_gui\\书4.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\后宫海贼王_gui\\书4.epub",
+   "fp": {
+    "chapters": 103,
+    "title_list_hash": "92668b36b7bc8d1268b05897ef6487e164e45c8640fb0d4720a92427ce657956",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 339485
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\调教类\\淫兽调教_gui\\淫兽调教.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\调教类\\淫兽调教_gui\\淫兽调教.epub",
+   "fp": {
+    "chapters": 52,
+    "title_list_hash": "c1b1bfe0516e84982c166749d15347757bcdd98d6faca50d74389ec0bc59a442",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 151996
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡人妻\\娇妻出租_gui\\书1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡人妻\\娇妻出租_gui\\书1.epub",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 130589
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡人妻\\娇妻出租_gui\\娇妻出租.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\家庭淫乱\\淫荡人妻\\娇妻出租_gui\\娇妻出租.epub",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 130589
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\经典科幻\\人类简史.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\经典科幻\\人类简史.epub",
+   "fp": {
+    "chapters": 5,
+    "title_list_hash": "e059515c9ec20fb3b9b575d0fa4deffc70934e31d7447b5c206a3c6fe8deaf15",
+    "ad_dropped": 16,
+    "merged_fragments": 0,
+    "total_chars": 299064
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\系列\\石砚作品集\\帝国结部_gui\\帝国结部.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\系列\\石砚作品集\\帝国结部_gui\\帝国结部.epub",
+   "fp": {
+    "chapters": 52,
+    "title_list_hash": "b9be9700b854d326925bf925136c7c8bb255aab1c98553af7e911d5f63f9c40e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 149320
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\猎艳江湖_gui\\书8.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\猎艳江湖_gui\\书8.epub",
+   "fp": {
+    "chapters": 160,
+    "title_list_hash": "ed6fc205dd09f32bfee7bca620dce7d3cc8a13e8157b71eccfa034fbacd6bca2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1490966
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\绝配娇妻小秋_gui\\书7.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\绝配娇妻小秋_gui\\书7.epub",
+   "fp": {
+    "chapters": 183,
+    "title_list_hash": "4e0bf96c3ab43c6c1cdc444b2c5cd513be92204ff38d484ebe3122e0dfa022ae",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 977231
+   }
+  },
+  {
+   "id": "b2:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\辣手催花_gui\\书2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\辣手催花_gui\\书2.epub",
+   "fp": {
+    "chapters": 85,
+    "title_list_hash": "1eb00bce0ed80b4035c4a1d47c47b36f2ad3dc7d8d5f5ed81a52a405ec71c0cd",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 199743
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-07-16-20-38-08\\Grokking Algorithms 第2版 中文版.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-07-16-20-38-08\\Grokking Algorithms 第2版 中文版.epub",
+   "fp": {
+    "chapters": 22,
+    "title_list_hash": "0c3fa420375de04691fba7c914691b7d745cc2a80075cd073e138ce2f13e662f",
+    "ad_dropped": 5,
+    "merged_fragments": 0,
+    "total_chars": 117404
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-07-19-13-35-55\\Python_Tutorial_Only.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-07-19-13-35-55\\Python_Tutorial_Only.epub",
+   "fp": {
+    "chapters": 7,
+    "title_list_hash": "e5b4ab5d83e78f16150ae974a77da027d7ebb5e6c2d626a17d1a98f4507d92cb",
+    "ad_dropped": 17,
+    "merged_fragments": 2,
+    "total_chars": 116362
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-07-19-13-35-55\\Python_Tutorial_Only_fixed.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-07-19-13-35-55\\Python_Tutorial_Only_fixed.epub",
+   "fp": {
+    "chapters": 7,
+    "title_list_hash": "e5b4ab5d83e78f16150ae974a77da027d7ebb5e6c2d626a17d1a98f4507d92cb",
+    "ad_dropped": 17,
+    "merged_fragments": 2,
+    "total_chars": 116362
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-07-19-13-35-55\\python-zh-cn-source.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-07-19-13-35-55\\python-zh-cn-source.epub",
+   "fp": {
+    "chapters": 305,
+    "title_list_hash": "cfbcfa8c5b85dfef70be94e9baa75caa9aecb0d9a19652332432a86d857bb7d6",
+    "ad_dropped": 2993,
+    "merged_fragments": 612,
+    "total_chars": 8003492
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-07-28-20-50-07\\Python_Workout_Ch10-12_zh.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-07-28-20-50-07\\Python_Workout_Ch10-12_zh.epub",
+   "fp": {
+    "chapters": 5,
+    "title_list_hash": "e62fe7801443f05f54749622e17ddffcc8b8823d4ab13246f1bfe637f890a43d",
+    "ad_dropped": 21,
+    "merged_fragments": 3,
+    "total_chars": 43641
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-07-28-20-50-07\\Python_Workout_zh_full.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-07-28-20-50-07\\Python_Workout_zh_full.epub",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "b6a3fd0356a98a1c6da9562bbcd3d92323546126d8f0f00baa747b5dd216050e",
+    "ad_dropped": 106,
+    "merged_fragments": 6,
+    "total_chars": 166635
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-09-24-18-37-31\\v1\\疯癫老人日记_v1_首轮全译.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-09-24-18-37-31\\v1\\疯癫老人日记_v1_首轮全译.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 63668
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-09-24-18-37-31\\疯癫老人日记（谷崎润一郎 著·简体全译·第二版）.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-09-24-18-37-31\\疯癫老人日记（谷崎润一郎 著·简体全译·第二版）.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 66564
+   }
+  },
+  {
+   "id": "b2:G:\\agent\\workbuddy\\2026-09-24-18-37-31\\疯癫老人日记（谷崎润一郎 著·简体全译）.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\agent\\workbuddy\\2026-09-24-18-37-31\\疯癫老人日记（谷崎润一郎 著·简体全译）.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 63668
+   }
+  },
+  {
+   "id": "b2:G:\\book\\Ai Lun  B. Tang Ni  (Allen B. Downey\\Xiang Ji Suan Ji Ke Xue Jia Yi Yang (4)\\Xiang Ji Suan Ji Ke Xue Jia Yi - Ai Lun  B. Tang Ni  (Allen B. D.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\book\\Ai Lun  B. Tang Ni  (Allen B. Downey\\Xiang Ji Suan Ji Ke Xue Jia Yi Yang (4)\\Xiang Ji Suan Ji Ke Xue Jia Yi - Ai Lun  B. Tang Ni  (Allen B. D.epub",
+   "fp": {
+    "chapters": 276,
+    "title_list_hash": "7e74e4e8d9a6ad40b66909aabb5c8dbcd09d7df0b32abd71fb575cfc753325fa",
+    "ad_dropped": 103,
+    "merged_fragments": 0,
+    "total_chars": 172092
+   }
+  },
+  {
+   "id": "b2:G:\\book\\Allen B. Downey\\Xiang Ji Suan Ji Ke Xue Jia Yi Yang (5)\\Xiang Ji Suan Ji Ke Xue Jia Yi - Allen B. Downey.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\book\\Allen B. Downey\\Xiang Ji Suan Ji Ke Xue Jia Yi Yang (5)\\Xiang Ji Suan Ji Ke Xue Jia Yi - Allen B. Downey.epub",
+   "fp": {
+    "chapters": 99,
+    "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
+    "ad_dropped": 81,
+    "merged_fragments": 51,
+    "total_chars": 188838
+   }
+  },
+  {
+   "id": "b2:G:\\book\\An De Si _Ai Li Ke Sen (Anders Erics\\Ke Yi Lian Xi (2)\\Ke Yi Lian Xi - An De Si _Ai Li Ke Sen (Anders .epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\book\\An De Si _Ai Li Ke Sen (Anders Erics\\Ke Yi Lian Xi (2)\\Ke Yi Lian Xi - An De Si _Ai Li Ke Sen (Anders .epub",
+   "fp": {
+    "chapters": 20,
+    "title_list_hash": "785f649712ad3f2b99a72b860eff93a0e062469dd72286cddb61c45bf2307462",
+    "ad_dropped": 2,
+    "merged_fragments": 0,
+    "total_chars": 197115
+   }
+  },
+  {
+   "id": "b2:G:\\book\\[(Ying )] An De Lu _Dai Wei Si\\Xiang Mu Guan Li (Zhong Ying Shuang (3)\\Xiang Mu Guan Li (Zhong Ying Sh - [(Ying )] An De Lu _Dai Wei Si.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\book\\[(Ying )] An De Lu _Dai Wei Si\\Xiang Mu Guan Li (Zhong Ying Shuang (3)\\Xiang Mu Guan Li (Zhong Ying Sh - [(Ying )] An De Lu _Dai Wei Si.epub",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "b49c3014686305915617f0597ff208ecd6d8ba8555ab94c634470a1c91dda18c",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 94420
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_dbg2_2mh3q0w8\\cli\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_dbg2_2mh3q0w8\\cli\\book.epub",
+   "fp": {
+    "chapters": 27,
+    "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 254463
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_dbg3_xce1e5dh\\cli\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_dbg3_xce1e5dh\\cli\\book.epub",
+   "fp": {
+    "chapters": 27,
+    "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 254463
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_dbg_drjidntr\\cli\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_dbg_drjidntr\\cli\\book.epub",
+   "fp": {
+    "chapters": 27,
+    "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 254463
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8_2sihejzt\\cli1\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8_2sihejzt\\cli1\\book.epub",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 130589
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli1\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli1\\book.epub",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 130589
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli2\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli2\\book.epub",
+   "fp": {
+    "chapters": 85,
+    "title_list_hash": "1eb00bce0ed80b4035c4a1d47c47b36f2ad3dc7d8d5f5ed81a52a405ec71c0cd",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 199743
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli3\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli3\\book.epub",
+   "fp": {
+    "chapters": 27,
+    "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 254463
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli4\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli4\\book.epub",
+   "fp": {
+    "chapters": 103,
+    "title_list_hash": "92668b36b7bc8d1268b05897ef6487e164e45c8640fb0d4720a92427ce657956",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 339485
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli5\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli5\\book.epub",
+   "fp": {
+    "chapters": 32,
+    "title_list_hash": "37edb1f819d14302a473310d34cc19ca941ad00ce536930b3f213eabfa34d14b",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 450897
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli6\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli6\\book.epub",
+   "fp": {
+    "chapters": 180,
+    "title_list_hash": "3385fec92d4c603f6e93f4e2c195352853891359fc2c0b96ca92d1c790650607",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 630738
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli7\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli7\\book.epub",
+   "fp": {
+    "chapters": 183,
+    "title_list_hash": "4e0bf96c3ab43c6c1cdc444b2c5cd513be92204ff38d484ebe3122e0dfa022ae",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 977231
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli8\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8b_cnvmigk8\\cli8\\book.epub",
+   "fp": {
+    "chapters": 160,
+    "title_list_hash": "ed6fc205dd09f32bfee7bca620dce7d3cc8a13e8157b71eccfa034fbacd6bca2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1490966
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli1\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli1\\book.epub",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 130589
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli2\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli2\\book.epub",
+   "fp": {
+    "chapters": 85,
+    "title_list_hash": "1eb00bce0ed80b4035c4a1d47c47b36f2ad3dc7d8d5f5ed81a52a405ec71c0cd",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 199743
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli3\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli3\\book.epub",
+   "fp": {
+    "chapters": 27,
+    "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 254463
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli4\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli4\\book.epub",
+   "fp": {
+    "chapters": 103,
+    "title_list_hash": "92668b36b7bc8d1268b05897ef6487e164e45c8640fb0d4720a92427ce657956",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 339485
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli5\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli5\\book.epub",
+   "fp": {
+    "chapters": 32,
+    "title_list_hash": "37edb1f819d14302a473310d34cc19ca941ad00ce536930b3f213eabfa34d14b",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 450897
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli6\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli6\\book.epub",
+   "fp": {
+    "chapters": 180,
+    "title_list_hash": "3385fec92d4c603f6e93f4e2c195352853891359fc2c0b96ca92d1c790650607",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 630738
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli7\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli7\\book.epub",
+   "fp": {
+    "chapters": 183,
+    "title_list_hash": "4e0bf96c3ab43c6c1cdc444b2c5cd513be92204ff38d484ebe3122e0dfa022ae",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 977231
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli8\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\g1_ident8c_6usb8c_v\\cli8\\book.epub",
+   "fp": {
+    "chapters": 160,
+    "title_list_hash": "ed6fc205dd09f32bfee7bca620dce7d3cc8a13e8157b71eccfa034fbacd6bca2",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1490966
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\epub-20261024\\out_roupu.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\epub-20261024\\out_roupu.epub",
+   "fp": {
+    "chapters": 25,
+    "title_list_hash": "605ae9b7429edbd39714f3cbcdf698c376b70b6c5df8c1f5b1e73f0c116d81cb",
+    "ad_dropped": 4,
+    "merged_fragments": 0,
+    "total_chars": 92184
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\F0.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\F0.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\F1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\F1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\F2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\F2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-nofonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-nofonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\book.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\d1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\d1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\d2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\d2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\det1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\det1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\det2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\det2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-fonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-fonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-nofonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-nofonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\review-epub-20261024\\sample.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_archive\\20261024\\review-epub-20261024\\sample.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "42b0125e3b6fae8a56e05285b23846e0428bf5478d86363321409e2df96c261d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_samples\\epub\\m选集_decrypt.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_samples\\epub\\m选集_decrypt.epub",
+   "fp": {
+    "chapters": 53,
+    "title_list_hash": "3f61716e46062615b6bbc2fcac9a9d4d4f6d3f40b3982214cbcff9b4000c367e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 905266
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_samples\\epub\\宰执天下.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_samples\\epub\\宰执天下.epub",
+   "fp": {
+    "chapters": 627,
+    "title_list_hash": "bf2092237ea6902b6bf4f9491dc6538d56c3f2b1b0d7547330c058d2a29908ec",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 7306871
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_samples\\epub\\死灵之书v1.2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_samples\\epub\\死灵之书v1.2.epub",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "fa65d425f21b76d401570d079f8a82805dd40fc42a57d6cb768417c4b7d5c455",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122604
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_samples\\epub\\缝隙「恐怖小說」.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\_samples\\epub\\缝隙「恐怖小說」.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108359
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\backups\\out\\typo\\gap.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\backups\\out\\typo\\gap.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108363
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\work\\books\\2012末日狂欢_gui\\2012末日狂欢.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\work\\books\\2012末日狂欢_gui\\2012末日狂欢.epub",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "93d64d9f5b64f8d648366c0f3e1c0e26eb62972769c84acec7d01f6fedfef461",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 301306
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\work\\books\\两代风情债_gui\\两代风情债.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\work\\books\\两代风情债_gui\\两代风情债.epub",
+   "fp": {
+    "chapters": 67,
+    "title_list_hash": "a477168ff72b82bb3fb0b82eb5e55f9ecf7317803e301f263b33aecf477093ca",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 180705
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\review_gui1\\work\\books\\新编三宝局长_gui\\新编三宝局长.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\review_gui1\\work\\books\\新编三宝局长_gui\\新编三宝局长.epub",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "ec4ab15046328743642ed4817dc57bb923117929e1cc94c1f9591ba6bfcf5fe5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 383168
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\epub-20261024\\out_roupu.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\epub-20261024\\out_roupu.epub",
+   "fp": {
+    "chapters": 25,
+    "title_list_hash": "605ae9b7429edbd39714f3cbcdf698c376b70b6c5df8c1f5b1e73f0c116d81cb",
+    "ad_dropped": 4,
+    "merged_fragments": 0,
+    "total_chars": 92184
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\F0.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\F0.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\F1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\F1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\F2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\F2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-nofonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-nofonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\book.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\d1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\d1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\d2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\d2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\det1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\det1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\det2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\det2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-fonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-fonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-nofonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-nofonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\review-epub-20261024\\sample.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_archive\\20261024\\review-epub-20261024\\sample.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "42b0125e3b6fae8a56e05285b23846e0428bf5478d86363321409e2df96c261d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_samples\\epub\\m选集_decrypt.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_samples\\epub\\m选集_decrypt.epub",
+   "fp": {
+    "chapters": 53,
+    "title_list_hash": "3f61716e46062615b6bbc2fcac9a9d4d4f6d3f40b3982214cbcff9b4000c367e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 905266
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_samples\\epub\\宰执天下.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_samples\\epub\\宰执天下.epub",
+   "fp": {
+    "chapters": 627,
+    "title_list_hash": "bf2092237ea6902b6bf4f9491dc6538d56c3f2b1b0d7547330c058d2a29908ec",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 7306871
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_samples\\epub\\死灵之书v1.2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_samples\\epub\\死灵之书v1.2.epub",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "fa65d425f21b76d401570d079f8a82805dd40fc42a57d6cb768417c4b7d5c455",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122604
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_samples\\epub\\缝隙「恐怖小說」.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\_samples\\epub\\缝隙「恐怖小說」.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108359
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\out\\typo\\gap.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Local_Temp\\txt2epub_review_adjust2\\fix\\backups\\out\\typo\\gap.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108363
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mqn0i4zyob3nyu2d\\outputs\\Think_Python_3rd_Chinese.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mqn0i4zyob3nyu2d\\outputs\\Think_Python_3rd_Chinese.epub",
+   "fp": {
+    "chapters": 99,
+    "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
+    "ad_dropped": 81,
+    "merged_fragments": 51,
+    "total_chars": 188542
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mqn0i4zyob3nyu2d\\outputs\\像计算机科学家一样思考Python（第3版）.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mqn0i4zyob3nyu2d\\outputs\\像计算机科学家一样思考Python（第3版）.epub",
+   "fp": {
+    "chapters": 99,
+    "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
+    "ad_dropped": 81,
+    "merged_fragments": 51,
+    "total_chars": 188838
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mrexnhqm98dfcui6\\outputs\\Python_Workout_Exercise21_Fixed.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mrexnhqm98dfcui6\\outputs\\Python_Workout_Exercise21_Fixed.epub",
+   "fp": {
+    "chapters": 9,
+    "title_list_hash": "82e28260e1e1a476c91e8b0931b4d1f712e941205483581bcdfeef3aff1b4d13",
+    "ad_dropped": 13,
+    "merged_fragments": 7,
+    "total_chars": 114671
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mrlpfewiasgl03dd\\outputs\\算法图解_第二版.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mrlpfewiasgl03dd\\outputs\\算法图解_第二版.epub",
+   "fp": {
+    "chapters": 43,
+    "title_list_hash": "0b6ef964201924808ee75b50a004f2f809b0e31d40a434c4222395707c9f05cf",
+    "ad_dropped": 10,
+    "merged_fragments": 31,
+    "total_chars": 91713
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mrrmfe95qnihex0s\\outputs\\Python_Cookbook_3e_Python312.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\mrrmfe95qnihex0s\\outputs\\Python_Cookbook_3e_Python312.epub",
+   "fp": {
+    "chapters": 61,
+    "title_list_hash": "78dfc5d785f8f98e83e45b6542b483d5ec2264127eaec4ce4412ac2e50b81fa5",
+    "ad_dropped": 157,
+    "merged_fragments": 95,
+    "total_chars": 833245
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\ms2uaggvi3cr2jl0\\outputs\\pytest-docs-zh-CN.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\ms2uaggvi3cr2jl0\\outputs\\pytest-docs-zh-CN.epub",
+   "fp": {
+    "chapters": 39,
+    "title_list_hash": "cd2f2d8788974e6921c0e1dd795ba78f1646a0693e9a8e6a4f939e47e0873db4",
+    "ad_dropped": 658,
+    "merged_fragments": 298,
+    "total_chars": 1452814
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\ms2uaggvi3cr2jl0\\pytest_translation\\pytest-docs-zh-CN.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\ms2uaggvi3cr2jl0\\pytest_translation\\pytest-docs-zh-CN.epub",
+   "fp": {
+    "chapters": 39,
+    "title_list_hash": "cd2f2d8788974e6921c0e1dd795ba78f1646a0693e9a8e6a4f939e47e0873db4",
+    "ad_dropped": 658,
+    "merged_fragments": 298,
+    "total_chars": 1452814
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\ms7d66txm9bwuosg\\outputs\\Fluent_Python_2e_zh.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.qoderworkcn\\workspace\\ms7d66txm9bwuosg\\outputs\\Fluent_Python_2e_zh.epub",
+   "fp": {
+    "chapters": 241,
+    "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
+    "ad_dropped": 34,
+    "merged_fragments": 32,
+    "total_chars": 528756
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.workbuddy\\workspace\\sessions\\0a0c349e-a8aa-4f80-a35c-03d3edd655df\\modify_backup\\4.c7147f4f.Fluent_Python_2e_zh_colored.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.workbuddy\\workspace\\sessions\\0a0c349e-a8aa-4f80-a35c-03d3edd655df\\modify_backup\\4.c7147f4f.Fluent_Python_2e_zh_colored.epub",
+   "fp": {
+    "chapters": 241,
+    "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
+    "ad_dropped": 34,
+    "merged_fragments": 32,
+    "total_chars": 528756
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.workbuddy\\workspace\\sessions\\0a0c349e-a8aa-4f80-a35c-03d3edd655df\\modify_backup\\5.c7147f4f.Fluent_Python_2e_zh_colored.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.workbuddy\\workspace\\sessions\\0a0c349e-a8aa-4f80-a35c-03d3edd655df\\modify_backup\\5.c7147f4f.Fluent_Python_2e_zh_colored.epub",
+   "fp": {
+    "chapters": 241,
+    "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
+    "ad_dropped": 34,
+    "merged_fragments": 32,
+    "total_chars": 528756
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.workbuddy\\workspace\\sessions\\87cbf10c-baf2-4860-9688-b2b9aa1c8a0d\\modify_backup\\5.m.8e58c8c8.疯癫老人日记（谷崎润一郎 著·简体全译·第二版）.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.workbuddy\\workspace\\sessions\\87cbf10c-baf2-4860-9688-b2b9aa1c8a0d\\modify_backup\\5.m.8e58c8c8.疯癫老人日记（谷崎润一郎 著·简体全译·第二版）.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 63973
+   }
+  },
+  {
+   "id": "b2:G:\\cache\\C_Roaming_.workbuddy\\workspace\\sessions\\ca207b3f-e212-4581-9839-a447d51afa6d\\modify_backup\\4.d.0fe9c462.疯癫老人日记（谷崎润一郎 著·简体全译）.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\cache\\C_Roaming_.workbuddy\\workspace\\sessions\\ca207b3f-e212-4581-9839-a447d51afa6d\\modify_backup\\4.d.0fe9c462.疯癫老人日记（谷崎润一郎 著·简体全译）.epub",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 63611
+   }
+  },
+  {
+   "id": "b2:G:\\games\\setup\\像计算机科学家一样思考Python\\第3版原版\\Think Python How to Think Like a Computer Scientist (3rd Edition).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\games\\setup\\像计算机科学家一样思考Python\\第3版原版\\Think Python How to Think Like a Computer Scientist (3rd Edition).epub",
+   "fp": {
+    "chapters": 80,
+    "title_list_hash": "10f7e98d517dab43d199a8e0513a38f590c25831ac3d73a8aa39a9cff2885392",
+    "ad_dropped": 80,
+    "merged_fragments": 86,
+    "total_chars": 406059
+   }
+  },
+  {
+   "id": "b2:G:\\games\\setup\\像计算机科学家一样思考Python\\第3版翻译版\\像计算机科学家一样思考Python（第3版）.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\games\\setup\\像计算机科学家一样思考Python\\第3版翻译版\\像计算机科学家一样思考Python（第3版）.epub",
+   "fp": {
+    "chapters": 99,
+    "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
+    "ad_dropped": 81,
+    "merged_fragments": 51,
+    "total_chars": 188838
+   }
+  },
+  {
+   "id": "b2:G:\\games\\setup\\流畅的 Python\\Fluent_Python_2e_zh_complete.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\games\\setup\\流畅的 Python\\Fluent_Python_2e_zh_complete.epub",
+   "fp": {
+    "chapters": 276,
+    "title_list_hash": "1495c2cc222214d68638852802727965958a3efa36189eee1e603203eb5f36cb",
+    "ad_dropped": 57,
+    "merged_fragments": 32,
+    "total_chars": 614773
+   }
+  },
+  {
+   "id": "b2:G:\\project\\像计算机科学家一样思考python第三版\\Think Python How to Think Like a Computer Scientist (3rd Edition) (Allen Downey) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\project\\像计算机科学家一样思考python第三版\\Think Python How to Think Like a Computer Scientist (3rd Edition) (Allen Downey) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+   "fp": {
+    "chapters": 80,
+    "title_list_hash": "10f7e98d517dab43d199a8e0513a38f590c25831ac3d73a8aa39a9cff2885392",
+    "ad_dropped": 80,
+    "merged_fragments": 86,
+    "total_chars": 406059
+   }
+  },
+  {
+   "id": "b2:G:\\project\\像计算机科学家一样思考python第三版\\像计算机科学家一样思考Python-第三版.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\project\\像计算机科学家一样思考python第三版\\像计算机科学家一样思考Python-第三版.epub",
+   "fp": {
+    "chapters": 99,
+    "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
+    "ad_dropped": 81,
+    "merged_fragments": 51,
+    "total_chars": 188542
+   }
+  },
+  {
+   "id": "b2:G:\\project\\像计算机科学家一样思考python第三版\\像计算机科学家一样思考Python（第2版）（异步图书） ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\project\\像计算机科学家一样思考python第三版\\像计算机科学家一样思考Python（第2版）（异步图书） ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).epub",
+   "fp": {
+    "chapters": 276,
+    "title_list_hash": "7e74e4e8d9a6ad40b66909aabb5c8dbcd09d7df0b32abd71fb575cfc753325fa",
+    "ad_dropped": 103,
+    "merged_fragments": 0,
+    "total_chars": 172092
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\out\\e2e\\gap\\rebuilt.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\out\\e2e\\gap\\rebuilt.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108363
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-dn\\p1\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-dn\\p1\\out.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "f5339b52b71bac94ec09d9414ca95c498fa3dcfca41cf90ec82159b782ac70dc",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122608
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\m选集_decrypt\\p1\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\m选集_decrypt\\p1\\out.epub",
+   "fp": {
+    "chapters": 53,
+    "title_list_hash": "3f61716e46062615b6bbc2fcac9a9d4d4f6d3f40b3982214cbcff9b4000c367e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 905587
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\m选集_decrypt\\p2\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\m选集_decrypt\\p2\\out.epub",
+   "fp": {
+    "chapters": 53,
+    "title_list_hash": "3f61716e46062615b6bbc2fcac9a9d4d4f6d3f40b3982214cbcff9b4000c367e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 905587
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\宰执天下\\p1\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\宰执天下\\p1\\out.epub",
+   "fp": {
+    "chapters": 627,
+    "title_list_hash": "bf2092237ea6902b6bf4f9491dc6538d56c3f2b1b0d7547330c058d2a29908ec",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 7306871
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\宰执天下\\p2\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\宰执天下\\p2\\out.epub",
+   "fp": {
+    "chapters": 627,
+    "title_list_hash": "bf2092237ea6902b6bf4f9491dc6538d56c3f2b1b0d7547330c058d2a29908ec",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 7306871
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\死灵之书v1.2\\p1\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\死灵之书v1.2\\p1\\out.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "f5339b52b71bac94ec09d9414ca95c498fa3dcfca41cf90ec82159b782ac70dc",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122608
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\死灵之书v1.2\\p2\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\死灵之书v1.2\\p2\\out.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "f5339b52b71bac94ec09d9414ca95c498fa3dcfca41cf90ec82159b782ac70dc",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122608
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\缝隙「恐怖小說」\\p1\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\缝隙「恐怖小說」\\p1\\out.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108363
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\缝隙「恐怖小說」\\p2\\out.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\缝隙「恐怖小說」\\p2\\out.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108363
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub-gui\\backups\\gui-20261027\\tmp\\shot_book_gui\\shot_book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub-gui\\backups\\gui-20261027\\tmp\\shot_book_gui\\shot_book.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "1c657be9f9c79ede7b06158cb1084a083f72d82877099dd926373acd2df913d7",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 366
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\epub-20261024\\out_roupu.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\epub-20261024\\out_roupu.epub",
+   "fp": {
+    "chapters": 25,
+    "title_list_hash": "605ae9b7429edbd39714f3cbcdf698c376b70b6c5df8c1f5b1e73f0c116d81cb",
+    "ad_dropped": 4,
+    "merged_fragments": 0,
+    "total_chars": 92184
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\F0.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\F0.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\F1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\F1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\F2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\F2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-fonts2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-nofonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\book-nofonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\book.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\cli2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\d1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\d1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\d2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\d2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\det1.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\det1.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\det2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\det2.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "af274994f01355a76f3aa6fe1f5dbf14aa5290483913a0eb1e77af8ea2eeea78",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-fonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-fonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-nofonts.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\fonts-20261024\\out\\final-nofonts.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "190e31ce7ecefd9ff4f23243b474a4446c393c175c1fb0c0a957bb4a5e3dd478",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\review-epub-20261024\\sample.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_archive\\20261024\\review-epub-20261024\\sample.epub",
+   "fp": {
+    "chapters": 23,
+    "title_list_hash": "42b0125e3b6fae8a56e05285b23846e0428bf5478d86363321409e2df96c261d",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 92193
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_samples\\epub\\m选集_decrypt.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_samples\\epub\\m选集_decrypt.epub",
+   "fp": {
+    "chapters": 53,
+    "title_list_hash": "3f61716e46062615b6bbc2fcac9a9d4d4f6d3f40b3982214cbcff9b4000c367e",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 905266
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_samples\\epub\\宰执天下.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_samples\\epub\\宰执天下.epub",
+   "fp": {
+    "chapters": 627,
+    "title_list_hash": "bf2092237ea6902b6bf4f9491dc6538d56c3f2b1b0d7547330c058d2a29908ec",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 7306871
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_samples\\epub\\死灵之书v1.2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_samples\\epub\\死灵之书v1.2.epub",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "fa65d425f21b76d401570d079f8a82805dd40fc42a57d6cb768417c4b7d5c455",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122604
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\_samples\\epub\\缝隙「恐怖小說」.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\_samples\\epub\\缝隙「恐怖小說」.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108359
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\azw3-20261027\\tmp\\back.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\azw3-20261027\\tmp\\back.epub",
+   "fp": {
+    "chapters": 32,
+    "title_list_hash": "1896b4a93ca8118bf35ef55e0ddbe98a104c2a2ca9b8d631f626373fc32013bd",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 130589
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\azw3-20261027\\tmp\\real.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\azw3-20261027\\tmp\\real.epub",
+   "fp": {
+    "chapters": 31,
+    "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
+    "ad_dropped": 0,
+    "merged_fragments": 1,
+    "total_chars": 130589
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\g3c\\死灵之书_gui\\背景测试.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\g3c\\死灵之书_gui\\背景测试.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "f5339b52b71bac94ec09d9414ca95c498fa3dcfca41cf90ec82159b782ac70dc",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122608
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\g3c\\死灵之书v1.2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\g3c\\死灵之书v1.2.epub",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "fa65d425f21b76d401570d079f8a82805dd40fc42a57d6cb768417c4b7d5c455",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122604
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\g3c\\死灵之书v1.2_gui\\背景测试.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\g3c\\死灵之书v1.2_gui\\背景测试.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "f5339b52b71bac94ec09d9414ca95c498fa3dcfca41cf90ec82159b782ac70dc",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122608
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\shot_book_gui\\shot_book.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\shot_book_gui\\shot_book.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "1c657be9f9c79ede7b06158cb1084a083f72d82877099dd926373acd2df913d7",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 366
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\shot_epub.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\shot_epub.epub",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "fa65d425f21b76d401570d079f8a82805dd40fc42a57d6cb768417c4b7d5c455",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122604
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\shot_epub_gui\\死灵之书.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\gui-20261027\\tmp\\shot_epub_gui\\死灵之书.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "f5339b52b71bac94ec09d9414ca95c498fa3dcfca41cf90ec82159b782ac70dc",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122608
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\import-20261027\\probe\\死灵之书_gui\\死灵之书.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\import-20261027\\probe\\死灵之书_gui\\死灵之书.epub",
+   "fp": {
+    "chapters": 3,
+    "title_list_hash": "f5339b52b71bac94ec09d9414ca95c498fa3dcfca41cf90ec82159b782ac70dc",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122608
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\import-20261027\\probe\\死灵之书v1.2.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\import-20261027\\probe\\死灵之书v1.2.epub",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "fa65d425f21b76d401570d079f8a82805dd40fc42a57d6cb768417c4b7d5c455",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1122604
+   }
+  },
+  {
+   "id": "b2:G:\\wish_project\\txt2epub\\backups\\out\\typo\\gap.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\wish_project\\txt2epub\\backups\\out\\typo\\gap.epub",
+   "fp": {
+    "chapters": 12,
+    "title_list_hash": "26060b058b0842a3a5d4eb60dcf4716a426c3063ab6039c47e4d780cf7cfeae5",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 108363
+   }
+  },
+  {
+   "id": "b2:G:\\图书翻译\\Pythonworkout\\PythonWorkout_中文版.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\图书翻译\\Pythonworkout\\PythonWorkout_中文版.epub",
+   "fp": {
+    "chapters": 22,
+    "title_list_hash": "161b996f83ce2b5aaf99374116bc38fdeff1d477a9b3681a5774a38344924dbb",
+    "ad_dropped": 113,
+    "merged_fragments": 8,
+    "total_chars": 193025
+   }
+  },
+  {
+   "id": "b2:G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_Ch10-12_zh.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_Ch10-12_zh.epub",
+   "fp": {
+    "chapters": 5,
+    "title_list_hash": "e62fe7801443f05f54749622e17ddffcc8b8823d4ab13246f1bfe637f890a43d",
+    "ad_dropped": 21,
+    "merged_fragments": 3,
+    "total_chars": 43641
+   }
+  },
+  {
+   "id": "b2:G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_Exercise21_End.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_Exercise21_End.epub",
+   "fp": {
+    "chapters": 8,
+    "title_list_hash": "9c9cb3a9ce4d54bdf14efc1247f10f3c199de4e7c9d658d360f9a36fa385bf2d",
+    "ad_dropped": 30,
+    "merged_fragments": 9,
+    "total_chars": 124804
+   }
+  },
+  {
+   "id": "b2:G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_Exercise21_Fixed.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_Exercise21_Fixed.epub",
+   "fp": {
+    "chapters": 9,
+    "title_list_hash": "82e28260e1e1a476c91e8b0931b4d1f712e941205483581bcdfeef3aff1b4d13",
+    "ad_dropped": 13,
+    "merged_fragments": 7,
+    "total_chars": 114671
+   }
+  },
+  {
+   "id": "b2:G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_zh_full.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_zh_full.epub",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "b6a3fd0356a98a1c6da9562bbcd3d92323546126d8f0f00baa747b5dd216050e",
+    "ad_dropped": 106,
+    "merged_fragments": 6,
+    "total_chars": 166635
+   }
+  },
+  {
+   "id": "b2:G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_zh_full_fixed.epub",
+   "batch": "b2_epub_reflow",
+   "kind": "epub",
+   "path": "G:\\图书翻译\\Pythonworkout\\之前翻译的存在瑕疵的版本\\Python_Workout_zh_full_fixed.epub",
+   "fp": {
+    "chapters": 14,
+    "title_list_hash": "b6a3fd0356a98a1c6da9562bbcd3d92323546126d8f0f00baa747b5dd216050e",
+    "ad_dropped": 106,
+    "merged_fragments": 6,
+    "total_chars": 166635
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\小说合集\\校园·催眠\\补习班姻缘.txt",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\小说合集\\校园·催眠\\补习班姻缘.txt",
+   "fp": {
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 156287
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\乡村乱情.TXT",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\乡村乱情.TXT",
+   "fp": {
+    "chapters": 697,
+    "title_list_hash": "335f7e5666ed35e4f767bb9a9c279eeba0f22086264f56262f4d0998257adc23",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 3716954
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\大干妖女婠婠.txt",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\大干妖女婠婠.txt",
+   "fp": {
+    "chapters": 10,
+    "title_list_hash": "470ee7b490c2a3bc90c095dd7f83a1b7e8b845d8975a6bc01ea823f2f9d802c7",
+    "ad_dropped": 0,
+    "merged_fragments": 1437,
+    "total_chars": 317910
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\异世之邪龙游香海.txt",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\异世之邪龙游香海.txt",
+   "fp": {
+    "chapters": 287,
+    "title_list_hash": "3b6b4e7362e9cda60282da91c1343e566b6396b52cfe56e0521c4d485ca9da8f",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 1623283
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\历史古代\\古典\\《品花宝鉴》.txt",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\历史古代\\古典\\《品花宝鉴》.txt",
+   "fp": {
+    "chapters": 61,
+    "title_list_hash": "2c95f9571c5e60068e603d0db7f2e216dd5f528df851eb2d5df15883a046fb73",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 514432
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\妓女类\\漂亮的淫妓\\漂亮的淫妓.txt",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\妓女类\\漂亮的淫妓\\漂亮的淫妓.txt",
+   "fp": {
+    "chapters": 2,
+    "title_list_hash": "e3d9919443b022d654dbaac349a3fe7417b4f820d91c7e7f5b606494bdcc4249",
+    "ad_dropped": 0,
+    "merged_fragments": 0,
+    "total_chars": 471821
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\精選沴藏.txt",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\精選沴藏.txt",
+   "fp": {
+    "chapters": 524,
+    "title_list_hash": "48e487e2c62409ce432a97ae3da397b97080688517ce68511a2bd6ab2972dced",
+    "ad_dropped": 1,
+    "merged_fragments": 3315,
+    "total_chars": 4927368
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\火影之邪帝降临.txt",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\火影之邪帝降临.txt",
+   "fp": {
+    "chapters": 324,
+    "title_list_hash": "afbd565820fd63949ad591c801ea5888c05d8cd80d702350c8074a8e9dbb9a3c",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 628690
+   }
+  },
+  {
+   "id": "b3:E:\\文档\\txt\\小说\\名字是假的\\成人小说\\穿越之天下第一.txt",
+   "batch": "b3_oneline",
+   "kind": "txt",
+   "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\穿越之天下第一.txt",
+   "fp": {
+    "chapters": 280,
+    "title_list_hash": "e67bf3aa6a4578ac8426d0c05dae41aeda0a31be4c9951541b540279a32f9401",
+    "ad_dropped": 1,
+    "merged_fragments": 0,
+    "total_chars": 983602
+   }
+  }
+ ]
+}

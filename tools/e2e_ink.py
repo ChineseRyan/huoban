@@ -81,7 +81,7 @@ def start_bridge(tmp: Path, sample_src: Path | None = None):
 
 
 def capture(tmp: Path, port: int, sample: Path, shot_dir: Path, *,
-            target: str = "meta", mutate: bool = False) -> dict:
+            target: str = "meta", mutate: bool = False, equiv: bool = False) -> dict:
     url = f"http://127.0.0.1:{port}/ui.html"
     cmd = [
         "node", str(ROOT / "tools" / "e2e_ink_capture.js"),
@@ -89,6 +89,8 @@ def capture(tmp: Path, port: int, sample: Path, shot_dir: Path, *,
     ]
     if mutate:
         cmd.append("--mutate")
+    if equiv:
+        cmd.append("--equiv")
     print(f"→ 起浏览器截图（4 倍，target={target}{'，反证变异' if mutate else ''}）…")
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=420)
     if r.returncode != 0:
@@ -335,39 +337,42 @@ def _measure_meta(*, sample_src: Path | None = None, mutate: bool = False,
 
 
 def _measure_prefs(*, sample_src: Path | None = None, mutate: bool = False,
-                   json_out: Path | None = None) -> int:
-    """偏好页「输出到」那一行：路径文字 vs 右侧箭头，深浅各量一次。"""
+                   equiv: bool = False, json_out: Path | None = None) -> int:
+    """偏好页「输出到」那一行：文字 vs 右侧箭头，三个状态各量一次。
+
+    三个状态：未配目录（15px serif「与书稿放在一起」）、长路径浅色、长路径深色。
+    量法只有一种：4 倍截图逐像素取墨迹上下缘，不读 textContent 当字形。
+    """
     tmp = Path(tempfile.mkdtemp(prefix="huoban-e2e-ink-prefs-"))
     shot_dir = tmp / "shots"
     httpd, port, sample = start_bridge(tmp, sample_src)
     try:
-        data = capture(tmp, port, sample, shot_dir, target="prefs", mutate=mutate)
+        data = capture(tmp, port, sample, shot_dir, target="prefs", mutate=mutate, equiv=equiv)
     finally:
         httpd.shutdown()
 
-    themes = data.get("themes") or {}
+    states = data.get("states") or {}
     result: dict = {"target": "prefs", "mutate": bool(data.get("mutate")),
-                    "tolerance_px": PREFS_TOLERANCE, "themes": {}}
+                    "equiv": bool(data.get("equiv")),
+                    "tolerance_px": PREFS_TOLERANCE, "states": {}}
     bad = 0
     print("\n=== 偏好页「输出到」墨迹中线（4 倍截图逐像素）===")
-    for theme, cn in (("light", "浅色"), ("dark", "深色")):
-        info = themes.get(theme) or {}
+    for key, cn in (("empty", "未配目录"), ("light", "长路径·浅色"), ("dark", "长路径·深色")):
+        info = states.get(key) or {}
         items = info.get("items") or {}
         t_info = items.get("text")
         c_info = items.get("chev")
         if not t_info or not c_info:
-            print(f"  ✗ {cn}版：没截到 {'文字' if not t_info else '箭头'}")
-            result["themes"][theme] = {"ok": False, "error": "截图缺失"}
+            print(f"  ✗ {cn}：没截到 {'文字' if not t_info else '箭头'}")
+            result["states"][key] = {"ok": False, "error": "截图缺失", "desc": info.get("desc")}
             bad += 1
             continue
-        t_im = Image.open(t_info["file"]).convert("RGB")
-        c_im = Image.open(c_info["file"]).convert("RGB")
-        t_band = text_band(t_im)
-        # 箭头是又小又细的字形：逐像素采样、阈值降到 2，否则会被当成噪声丢光。
-        c_band = text_band(c_im, min_pixels=2, step=1)
+        t_band = text_band(Image.open(t_info["file"]).convert("RGB"))
+        # 箭头是内联 SVG、又小又细：逐像素采样、阈值降到 2，否则会被当成噪声丢光。
+        c_band = text_band(Image.open(c_info["file"]).convert("RGB"), min_pixels=2, step=1)
         if not t_band.get("ok") or not c_band.get("ok"):
-            print(f"  ✗ {cn}版：有一张图里一个墨迹像素都没找到")
-            result["themes"][theme] = {"ok": False, "error": "无墨迹像素"}
+            print(f"  ✗ {cn}：有一张图里一个墨迹像素都没找到")
+            result["states"][key] = {"ok": False, "error": "无墨迹像素", "desc": info.get("desc")}
             bad += 1
             continue
         t_mid = t_info["clip"]["y"] + t_band["mid_css"]
@@ -377,24 +382,26 @@ def _measure_prefs(*, sample_src: Path | None = None, mutate: bool = False,
         ok = abs(diff) <= PREFS_TOLERANCE
         if not ok:
             bad += 1
-        print(f"  {'ok  ' if ok else 'FAIL'} {cn}版：文字中线 {t_mid:.2f}，箭头中线 {c_mid:.2f}，"
-              f"差 {diff:+.3f}px（4 倍图 {diff_px:+.1f} 像素）")
+        print(f"  {'ok  ' if ok else 'FAIL'} {cn}：文字中线 {t_mid:.2f}，箭头中线 {c_mid:.2f}，"
+              f"差 {diff:+.3f}px（4 倍图 {diff_px:+.1f} 像素）；文字 {info.get('textContent')!r}")
         print(f"        文字像素行 {t_band['y_top_px']}–{t_band['y_bottom_px']}，"
               f"箭头像素行 {c_band['y_top_px']}–{c_band['y_bottom_px']}；"
               f"文字 {info.get('textFont')}，箭头 {info.get('chevFont')}")
-        result["themes"][theme] = {
-            "ok": ok, "text_mid": round(t_mid, 3), "chev_mid": round(c_mid, 3),
+        result["states"][key] = {
+            "ok": ok, "desc": info.get("desc"),
+            "text_mid": round(t_mid, 3), "chev_mid": round(c_mid, 3),
             "diff": round(diff, 3), "diff_px": round(diff_px, 2),
             "text_rows": [t_band["y_top_px"], t_band["y_bottom_px"]],
             "chev_rows": [c_band["y_top_px"], c_band["y_bottom_px"]],
             "text_content": info.get("textContent"), "chev_content": info.get("chevContent"),
         }
-    light = result["themes"].get("light") or {}
-    dark = result["themes"].get("dark") or {}
-    print(f"\n  浅色版中线差 = {light.get('diff')} px；深色版 = {dark.get('diff')} px"
-          f"（判据 {PREFS_TOLERANCE:g}px 以内）")
+    empty = result["states"].get("empty") or {}
+    light = result["states"].get("light") or {}
+    dark = result["states"].get("dark") or {}
+    print(f"\n  未配目录中线差 = {empty.get('diff')} px；浅色版中线差 = {light.get('diff')} px；"
+          f"深色版 = {dark.get('diff')} px（判据 {PREFS_TOLERANCE:g}px 以内）")
     result["ok"] = bad == 0
-    print("\n" + ("✓ 深浅两版都在 1px 内" if not bad else f"✗ {bad} 版超过 1px"))
+    print("\n" + ("✓ 三个状态都在 1px 内" if not bad else f"✗ {bad} 个状态超过 1px"))
     print(f"（临时目录：{tmp}）")
     if json_out:
         Path(json_out).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
@@ -410,6 +417,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sample", default="")
     ap.add_argument("--chrome", default="")
     ap.add_argument("--mutate", action="store_true", help="反证：内存里把排版弄坏")
+    ap.add_argument("--equiv", action="store_true",
+                    help="等价改写：用字面值重声明同一组计算值，结果必须不变")
     ap.add_argument("--json-out", default="")
     ns = ap.parse_args(argv)
     if ns.chrome:
@@ -417,7 +426,8 @@ def main(argv: list[str] | None = None) -> int:
     sample = Path(ns.sample) if ns.sample else None
     json_out = Path(ns.json_out) if ns.json_out else None
     if ns.target == "prefs":
-        return _measure_prefs(sample_src=sample, mutate=ns.mutate, json_out=json_out)
+        return _measure_prefs(sample_src=sample, mutate=ns.mutate, equiv=ns.equiv,
+                              json_out=json_out)
     return _measure_meta(sample_src=sample, mutate=ns.mutate, json_out=json_out)
 
 

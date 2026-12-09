@@ -21,6 +21,9 @@ const positional = args.filter((a) => !a.startsWith('--'));
 const [URL_, OUTDIR, SAMPLE] = positional;
 const TARGET = (args.find((a) => a.startsWith('--target=')) || '--target=meta').split('=')[1];
 const MUTATE = args.includes('--mutate');
+// 等价样式改写：把 var() 形式的字号/行高/字族用等价的字面值再声明一遍。
+// 渲染应当逐像素相同（验收「换等价样式写法必须绿」）。
+const EQUIV = args.includes('--equiv');
 if (!URL_ || !OUTDIR || !SAMPLE) {
   console.error('用法: node e2e_ink_capture.js <URL> <输出目录> <样本路径> [--target=meta|prefs] [--mutate]');
   process.exit(2);
@@ -82,17 +85,20 @@ const SCENARIO_META = `(async function(){
 })()`;
 
 const SCENARIO_PREFS = `(async function(){
-  var LONG = ${JSON.stringify(LONG_PATH)};
   ${HELPERS}
-  // 先给偏好配一条长路径：这样这一行显示的是「头…尾」的路径字（12.5px 档），
-  // 而不是「与书稿放在一起」（15px 档）—— 两档字号不同，墨迹中线要分开看。
-  await fetch('/api', {method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({method:'prefs_save', args:[{outdir: LONG, format: 'epub'}]})});
+  // 三个状态共用这一行：未配目录（15px serif「与书稿放在一起」）、长路径浅色、长路径深色。
+  // 每次换完都回到首页再进偏好页，让 drawPrefs 按新值重画、省略重新算。
+  window.__setOutdir = async function(v){
+    await fetch('/api', {method:'POST', headers:{'content-type':'application/json'},
+      body: JSON.stringify({method:'prefs_save', args:[{outdir: v, format: 'epub'}]})});
+    var back = document.getElementById('pf-back');
+    if (back) { back.click(); await sleep(400); }
+    document.getElementById('btn-prefs').click();
+    await until(function(){ return view() === 'prefs'; }, 15000, '偏好页');
+    await sleep(1400);
+  };
   document.documentElement.setAttribute('data-dark', '0');
-  $('btn-prefs').click();
-  await until(function(){ return view() === 'prefs'; }, 15000, '偏好页');
-  // openPrefs 会异步 prefs_load 再 drawPrefs（长路径省略在那一刻算），等它落定。
-  await sleep(1400);
+  await window.__setOutdir('');   // 一、未配目录
   return 'ok';
 })()`;
 
@@ -127,13 +133,13 @@ const MEASURE_PREFS = `(function(){
              fontSize: st.fontSize, lineHeight: st.lineHeight, paddingTop: st.paddingTop };
   }
   var v = document.querySelector('#pf-outdir-v');
-  var chev = document.querySelector('#pf-outdir .chev');
+  var arrow = document.querySelector('#pf-outdir .chev');
   return {
     vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio,
     text: rect('#pf-outdir-v'),
     chev: rect('#pf-outdir .chev'),
     textContent: v ? v.textContent : null,
-    chevContent: chev ? chev.textContent : null,
+    chevContent: arrow ? arrow.textContent : null,
     dark: document.documentElement.getAttribute('data-dark'),
     row: rect('#pf-outdir')
   };
@@ -144,6 +150,13 @@ const MUTATE_META = "(function(){var s=document.createElement('style');s.id='e2e
   + "document.head.appendChild(s);return 'ok';})()";
 const MUTATE_PREFS = "(function(){var s=document.createElement('style');s.id='e2e-mutate';"
   + "s.textContent='#pf-outdir-v{padding-top:4px !important;}';"
+  + "document.head.appendChild(s);return 'ok';})()";
+// 等价改写：用字面值重声明 var() 已经算出来的同一组值（不改任何渲染结果）。
+const EQUIV_JS = "(function(){var old=document.getElementById('e2e-equiv');if(old){old.remove();}"
+  + "var v=document.querySelector('#pf-outdir-v');if(!v){return 'no-v';}"
+  + "var st=getComputedStyle(v);var s=document.createElement('style');"
+  + "s.id='e2e-equiv';s.textContent='#pf-outdir-v{font-size:'+st.fontSize+';line-height:'+st.lineHeight"
+  + "+';font-family:'+st.fontFamily+';letter-spacing:'+st.letterSpacing+';}';"
   + "document.head.appendChild(s);return 'ok';})()";
 
 (async () => {
@@ -225,12 +238,21 @@ const MUTATE_PREFS = "(function(){var s=document.createElement('style');s.id='e2
     }
 
     if (TARGET === 'prefs') {
-      // 深浅两版各量一次、各截一组。CSS 只认 html[data-dark]，直接改属性即可。
-      const out = { target: TARGET, mutate: MUTATE, themes: {}, meta: null };
-      for (const theme of ['light', 'dark']) {
+      // 三个状态各量一次、各截一组：未配目录 / 长路径浅色 / 长路径深色。
+      // CSS 只认 html[data-dark]，直接改属性即可。
+      const LONG = JSON.stringify(LONG_PATH);
+      const plan = [
+        { name: 'empty', outdir: '', dark: false, desc: '未配目录（与书稿放在一起）' },
+        { name: 'light', outdir: LONG, dark: false, desc: '长路径·浅色' },
+        { name: 'dark', outdir: LONG, dark: true, desc: '长路径·深色' },
+      ];
+      const out = { target: TARGET, mutate: MUTATE, equiv: EQUIV, states: {}, meta: null };
+      for (const st of plan) {
+        await js('window.__setOutdir(' + JSON.stringify(st.outdir) + ')');
         await js("document.documentElement.setAttribute('data-dark','"
-          + (theme === 'dark' ? '1' : '0') + "')");
-        await sleep(320);
+          + (st.dark ? '1' : '0') + "')");
+        await sleep(320);   // 颜色有 100ms 过渡
+        if (EQUIV) { await js(EQUIV_JS); }
         const m = await js(MEASURE_PREFS);
         out.meta = { vw: m.vw, vh: m.vh, dpr: m.dpr };
         const shots = { text: { rect: m.text, pad: 3 }, chev: { rect: m.chev, pad: 4 } };
@@ -247,23 +269,25 @@ const MUTATE_PREFS = "(function(){var s=document.createElement('style');s.id='e2
             format: 'png', clip, captureBeyondViewport: false,
           });
           if (!shot || !shot.result || !shot.result.data) {
-            throw new Error('截图失败：' + theme + '-' + name);
+            throw new Error('截图失败：' + st.name + '-' + name);
           }
-          const file = path.join(OUTDIR, theme + '_' + name + '.png');
+          const file = path.join(OUTDIR, st.name + '_' + name + '.png');
           fs.writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
           items[name] = { file, clip, rect: r };
         }
-        out.themes[theme] = {
+        out.states[st.name] = {
+          desc: st.desc,
           items,
           textContent: m.textContent,
           chevContent: m.chevContent,
           textFont: m.text ? { fontSize: m.text.fontSize, lineHeight: m.text.lineHeight } : null,
           chevFont: m.chev ? { fontSize: m.chev.fontSize, lineHeight: m.chev.lineHeight } : null,
           row: m.row,
+          dark: m.dark,
         };
       }
       fs.writeFileSync(path.join(OUTDIR, 'rects.json'), JSON.stringify(out, null, 2), 'utf8');
-      console.log(JSON.stringify({ ok: true, out: OUTDIR, target: TARGET, mutate: MUTATE }, null, 2));
+      console.log(JSON.stringify({ ok: true, out: OUTDIR, target: TARGET, mutate: MUTATE, equiv: EQUIV }, null, 2));
     } else {
       const meta = await js(MEASURE_META);
       // 诊断用：整屏一张，确认页面到底长什么样

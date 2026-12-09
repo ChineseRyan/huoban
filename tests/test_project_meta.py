@@ -235,8 +235,10 @@ def case_package_asset_checker_accepts_wheel_dir() -> None:
 def case_ci_is_matrixed_locked_and_browser_tested() -> None:
     """B06/B07：版本矩阵、锁依赖、真浏览器与 tag 发布都要在 workflow 里。
 
-    2026-12-01 开发者定：CI **只保留 Windows 两档**（Python 3.10 / 3.12），
-    Mac / Linux 不再跑 —— 那两个平台不做适配，矩阵里也就不该再有它们。
+    2026-12-01 开发者定：CI 的**测试矩阵只保留 Windows 两档**（Python 3.10 / 3.12），
+    不做多 OS 矩阵。0.5.0 另加**一个**轻量 `ubuntu-latest` 跨平台护栏 job：
+    只跑纯标准库 CLI import、`tests/test_cli.py` 与硬路径扫描，不装 GUI 依赖、
+    不跑浏览器。Mac 仍不跑。
 
     同一轮定：**CI 不自动建 Release**。发版必须由开发者说过「发版」之后手动做，
     上传的包必须是本地已经验过的那一份；CI 只负责「从干净环境能构建、自检能过」。
@@ -244,8 +246,23 @@ def case_ci_is_matrixed_locked_and_browser_tested() -> None:
     text = _read(ROOT / ".github" / "workflows" / "windows.yml")
     assert "matrix:" in text, "没有 Python 版本矩阵"
     assert "windows-latest" in text, "没有 Windows runner"
-    for gone in ("ubuntu-latest", "macos-latest"):
-        assert gone not in text, f"CI 里还有非 Windows runner：{gone}"
+    assert "macos" not in text.lower(), "CI 里还有 macOS runner"
+    assert text.count("ubuntu-latest") == 1, (
+        f"ubuntu-latest 必须恰好一个轻量 job，实际出现 {text.count('ubuntu-latest')} 次"
+    )
+    cross = re.search(
+        r"\n  cross-platform:\n(.*?)(?=\n  [a-z][a-z0-9-]*:\n)", text, re.S,
+    )
+    assert cross, "找不到 cross-platform 的 ubuntu job"
+    block = cross.group(1)
+    assert "runs-on: ubuntu-latest" in block, "cross-platform 不是 ubuntu runner"
+    for forbidden in ("pywebview", "Pillow", "pip install", "e2e_ui.py", "chrome"):
+        assert forbidden.lower() not in block.lower(), (
+            f"轻量 ubuntu job 里出现了 {forbidden}（它不是 GUI/浏览器 job）"
+        )
+    for command in ("import huoban.cli", "tests/test_cli.py", "tools/check_portable_paths.py"):
+        assert command in block, f"轻量 ubuntu job 缺命令：{command}"
+    assert "windows-latest" not in block, "ubuntu job 里混进了 Windows runner"
     assert '"3.10"' in text and '"3.12"' in text, "Python 矩阵不是 3.10 + 3.12"
     assert "requirements-ci.lock" in text, "CI 没按锁文件安装"
     lock = ROOT / "requirements-ci.lock"

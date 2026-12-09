@@ -180,15 +180,39 @@ def case_convert_wraps_corrupt_member_data():
 
 
 def case_module_no_longer_shells_out_to_calibre():
-    """代码里不许再有子进程 / Calibre 环境变量（防回退到委派）。
+    """子进程不可用、旧 Calibre 环境变量还在时，转换仍成功（防回退到委派）。
 
-    模块文档里会提到 `ebook-convert` 作为历史说明，那是允许的；禁的是
-    **可执行代码**里的子进程调用与环境变量。
+    原断言守的是「代码里没有子进程 / Calibre 环境变量」。改成行为：
+    把 `subprocess.Popen/run` 换成一律失败，并把 `HUOBAN_EBOOK_CONVERT`
+    指向不存在的程序；`convert()` 仍须产出可被 `kf8.parse_header` 读出的
+    KF8 v8。谁把委派逻辑加回来，子进程调用会先炸，这条立即红。
     """
-    src = (ROOT / "huoban" / "azw3.py").read_text(encoding="utf-8")
-    for banned in ("subprocess", "CREATE_NO_WINDOW", "HUOBAN_EBOOK_CONVERT"):
-        assert banned not in src, f"azw3.py 里还有 {banned}（Calibre 委派未删干净）"
-    assert "kf8" in src, "azw3.py 没走自研 KF8"
+    import os
+    import subprocess
+
+    tmp = _tmpdir()
+    src = _make_epub(tmp)
+    dst = tmp / "book.azw3"
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("convert() 试图起子进程（Calibre 委派回退）")
+
+    saved = (subprocess.Popen, subprocess.run, os.environ.get("HUOBAN_EBOOK_CONVERT"))
+    subprocess.Popen = refuse
+    subprocess.run = refuse
+    os.environ["HUOBAN_EBOOK_CONVERT"] = str(tmp / "missing-ebook-convert")
+    try:
+        azw3.convert(src, dst)
+    finally:
+        subprocess.Popen, subprocess.run = saved[0], saved[1]
+        if saved[2] is None:
+            os.environ.pop("HUOBAN_EBOOK_CONVERT", None)
+        else:
+            os.environ["HUOBAN_EBOOK_CONVERT"] = saved[2]
+
+    assert dst.is_file(), "产物没出现"
+    info = kf8.parse_header(dst.read_bytes())
+    assert info["mobi"]["file_version"] == 8, info["mobi"]["file_version"]
 
 
 # ---------------------------------------------------------------------------

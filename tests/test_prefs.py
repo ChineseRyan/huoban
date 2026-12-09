@@ -224,7 +224,10 @@ def case_save_then_load_roundtrips():
     ok = P.save(want, p)
     assert ok is True, "写成功必须返回 True"
     got = P.load(p)
-    assert got == want, got
+    assert all(got.get(k) == v for k, v in want.items()), got
+    # 加字段必须有界：只允许 W208 的 theme 与既有 version，不能悄悄多出别的字段。
+    assert set(got) - set(want) <= {"theme", "version"}, got
+    assert got["theme"] in {"system", "light", "dark"}, got
     # 文件里必须带 version
     raw = json.loads(p.read_text(encoding="utf-8"))
     assert raw.get("version") == P.VERSION, raw
@@ -302,13 +305,24 @@ def case_resolve_delete_source_is_never_true_unless_explicit_true():
 
 def case_resolve_is_the_only_place_with_the_priority():
     """优先级只许出现在 resolve 里 —— 不许别处各自解释。"""
-    src = (ROOT / "gui" / "prefs.py").read_text(encoding="utf-8")
-    # 除了 resolve 自己的文档/实现，函数体内不该出现第二处"比大小"式的链式取值
-    assert "def resolve(" in src, "缺少唯一的优先级实现 resolve"
-    # 五项必须在 resolve 的返回里都覆盖到
-    got = P.resolve({}, {})
-    for k in P.DEFAULTS:
-        assert k in got, f"resolve 漏了 {k}"
+    # 逐项验三层：单本 > 偏好 > 默认；坏的单本值 = 没表态，不覆盖偏好。
+    per_key = {
+        "delete_source": (True, False),
+        "outdir": ("D:/book", "D:/prefs"),
+        "format": ("azw3", "epub+azw3"),
+        "fonts": (False, True),
+        "single_file": (False, True),
+        "theme": ("dark", "light"),
+    }
+    base = P.resolve({}, {})
+    for key, default in P.DEFAULTS.items():
+        assert key in base, f"resolve 漏了 {key}"
+        assert base[key] == default, (key, base[key], default)
+    for key, (book_value, pref_value) in per_key.items():
+        assert P.resolve({key: book_value}, {key: pref_value})[key] == book_value, key
+        assert P.resolve({}, {key: pref_value})[key] == pref_value, key
+        bad_book = 123 if key == "outdir" else "bad"
+        assert P.resolve({key: bad_book}, {key: pref_value})[key] == pref_value, key
 
 
 def case_outputs_table_follows_the_agreed_matrix():

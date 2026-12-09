@@ -1,0 +1,827 @@
+{
+  "version": 1,
+  "policy": "Only shrink; never add exemptions. C901/PLR0912 apply to new code. Remove entries as functions are simplified.",
+  "baseline_total": 117,
+  "max_exemptions": 117,
+  "entries": [
+    {
+      "file": "gui/review.py",
+      "function": "_chapter_rows",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "_cover_for_build",
+      "rule": "C901",
+      "observed": "21 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "_cover_for_build",
+      "rule": "PLR0912",
+      "observed": "20 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/review.py",
+      "function": "_detail_chap",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/workspace.py",
+      "function": "_publish_intermediates",
+      "rule": "C901",
+      "observed": "16 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/workspace.py",
+      "function": "_publish_intermediates",
+      "rule": "PLR0912",
+      "observed": "15 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "_run_build",
+      "rule": "C901",
+      "observed": "54 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "_run_build",
+      "rule": "PLR0912",
+      "observed": "50 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "_run_import",
+      "rule": "C901",
+      "observed": "20 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "_run_import",
+      "rule": "PLR0912",
+      "observed": "16 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "_run_import_epub",
+      "rule": "C901",
+      "observed": "16 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "_run_import_epub",
+      "rule": "PLR0912",
+      "observed": "15 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "build_epub",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "discard",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "import_excerpt",
+      "rule": "C901",
+      "observed": "19 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "import_excerpt",
+      "rule": "PLR0912",
+      "observed": "16 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/jobs.py",
+      "function": "preview_cover",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/app.py",
+      "function": "_register_drop",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/cover.py",
+      "function": "make_cover",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/launcher.py",
+      "function": "_redact_selftest",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/launcher.py",
+      "function": "_selftest",
+      "rule": "C901",
+      "observed": "27 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/launcher.py",
+      "function": "s_pipeline",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "gui/launcher.py",
+      "function": "s_pipeline",
+      "rule": "PLR0912",
+      "observed": "13 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_build_book",
+      "rule": "C901",
+      "observed": "25 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_build_book",
+      "rule": "PLR0912",
+      "observed": "25 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_build_report",
+      "rule": "C901",
+      "observed": "16 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_build_report",
+      "rule": "PLR0912",
+      "observed": "15 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_expand_toc_region",
+      "rule": "C901",
+      "observed": "12 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_guess_metadata",
+      "rule": "C901",
+      "observed": "16 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_guess_metadata",
+      "rule": "PLR0912",
+      "observed": "15 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_heading_of",
+      "rule": "C901",
+      "observed": "14 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_heading_of",
+      "rule": "PLR0912",
+      "observed": "14 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_local_hard_info",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_looks_like_sentence",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_mark_verse",
+      "rule": "C901",
+      "observed": "14 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_mark_verse",
+      "rule": "PLR0912",
+      "observed": "13 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_numbered_section_is_structure",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_parse_adjust",
+      "rule": "C901",
+      "observed": "28 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_parse_adjust",
+      "rule": "PLR0912",
+      "observed": "15 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_plan_reprint_toc_drop",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_plan_toc_drop",
+      "rule": "C901",
+      "observed": "21 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_plan_toc_drop",
+      "rule": "PLR0912",
+      "observed": "21 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_scan",
+      "rule": "C901",
+      "observed": "44 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_scan",
+      "rule": "PLR0912",
+      "observed": "45 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_story_title_lines",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_strip_note_marks",
+      "rule": "C901",
+      "observed": "27 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_strip_note_marks",
+      "rule": "PLR0912",
+      "observed": "26 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "_strip_site_prefix",
+      "rule": "C901",
+      "observed": "12 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "clean_text",
+      "rule": "C901",
+      "observed": "19 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/clean.py",
+      "function": "clean_text",
+      "rule": "PLR0912",
+      "observed": "16 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/cleanreport.py",
+      "function": "render_clean_markdown",
+      "rule": "C901",
+      "observed": "21 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/cleanreport.py",
+      "function": "render_clean_markdown",
+      "rule": "PLR0912",
+      "observed": "20 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/cli.py",
+      "function": "main",
+      "rule": "C901",
+      "observed": "52 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/cli.py",
+      "function": "main",
+      "rule": "PLR0912",
+      "observed": "59 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/diagnose.py",
+      "function": "_judge_whole_line",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/diagnose.py",
+      "function": "_suggest",
+      "rule": "C901",
+      "observed": "14 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/diagnose.py",
+      "function": "_suggest",
+      "rule": "PLR0912",
+      "observed": "13 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/diagnose.py",
+      "function": "detect_toc",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/encoding.py",
+      "function": "detect",
+      "rule": "C901",
+      "observed": "15 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/encoding.py",
+      "function": "detect",
+      "rule": "PLR0912",
+      "observed": "14 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epub.py",
+      "function": "_collect_font_chars",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epub.py",
+      "function": "_load_chapter_images",
+      "rule": "C901",
+      "observed": "20 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epub.py",
+      "function": "_load_chapter_images",
+      "rule": "PLR0912",
+      "observed": "20 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epub.py",
+      "function": "_opf_doc",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epub.py",
+      "function": "_render_chapters",
+      "rule": "C901",
+      "observed": "21 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epub.py",
+      "function": "_render_chapters",
+      "rule": "PLR0912",
+      "observed": "15 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epub.py",
+      "function": "_render_paragraphs",
+      "rule": "C901",
+      "observed": "26 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epub.py",
+      "function": "_render_paragraphs",
+      "rule": "PLR0912",
+      "observed": "27 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_check_drm",
+      "rule": "C901",
+      "observed": "15 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_check_drm",
+      "rule": "PLR0912",
+      "observed": "14 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_close_frame",
+      "rule": "C901",
+      "observed": "29 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_close_frame",
+      "rule": "PLR0912",
+      "observed": "25 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_finalize_refs",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_import",
+      "rule": "C901",
+      "observed": "107 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_import",
+      "rule": "PLR0912",
+      "observed": "85 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_parse_ncx",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_parse_opf",
+      "rule": "C901",
+      "observed": "21 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_parse_opf",
+      "rule": "PLR0912",
+      "observed": "19 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "_split_positions",
+      "rule": "C901",
+      "observed": "12 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "handle_endtag",
+      "rule": "C901",
+      "observed": "16 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "handle_endtag",
+      "rule": "PLR0912",
+      "observed": "16 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "handle_starttag",
+      "rule": "C901",
+      "observed": "19 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/epubread.py",
+      "function": "handle_starttag",
+      "rule": "PLR0912",
+      "observed": "18 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/fonts.py",
+      "function": "plan_fonts",
+      "rule": "C901",
+      "observed": "19 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/fonts.py",
+      "function": "plan_fonts",
+      "rule": "PLR0912",
+      "observed": "19 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/kf8.py",
+      "function": "_parse_header_body",
+      "rule": "C901",
+      "observed": "16 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/kf8.py",
+      "function": "_read_epub_raw",
+      "rule": "C901",
+      "observed": "46 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/kf8.py",
+      "function": "_read_epub_raw",
+      "rule": "PLR0912",
+      "observed": "46 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/kf8.py",
+      "function": "_read_toc",
+      "rule": "C901",
+      "observed": "14 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/kf8.py",
+      "function": "_read_toc",
+      "rule": "PLR0912",
+      "observed": "13 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/kf8.py",
+      "function": "build",
+      "rule": "C901",
+      "observed": "19 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/kf8.py",
+      "function": "build",
+      "rule": "PLR0912",
+      "observed": "20 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/kf8.py",
+      "function": "parse_indices",
+      "rule": "C901",
+      "observed": "12 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/model.py",
+      "function": "_check_paragraph",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/model.py",
+      "function": "parse_heading",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/model.py",
+      "function": "parse_heading",
+      "rule": "PLR0912",
+      "observed": "13 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/model.py",
+      "function": "validate_items",
+      "rule": "C901",
+      "observed": "29 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/model.py",
+      "function": "validate_items",
+      "rule": "PLR0912",
+      "observed": "17 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/redact.py",
+      "function": "redact_diagnose",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/redact.py",
+      "function": "redact_report",
+      "rule": "C901",
+      "observed": "24 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "huoban/redact.py",
+      "function": "redact_report",
+      "rule": "PLR0912",
+      "observed": "20 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tests/test_kf8.py",
+      "function": "_make_epub",
+      "rule": "C901",
+      "observed": "14 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tests/test_kf8.py",
+      "function": "_make_epub",
+      "rule": "PLR0912",
+      "observed": "13 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/batch_check.py",
+      "function": "flags_of",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/check_remote_ci.py",
+      "function": "check_remote_ci",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/check_version.py",
+      "function": "main",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/cut_tag.py",
+      "function": "main",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/e2e_atoms.py",
+      "function": "main",
+      "rule": "C901",
+      "observed": "24 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/e2e_atoms.py",
+      "function": "main",
+      "rule": "PLR0912",
+      "observed": "23 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/e2e_audit_042.py",
+      "function": "case_p2_23_workdir",
+      "rule": "PLR0912",
+      "observed": "13 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/e2e_ink.py",
+      "function": "_measure_meta",
+      "rule": "C901",
+      "observed": "19 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/e2e_ink.py",
+      "function": "_measure_meta",
+      "rule": "PLR0912",
+      "observed": "14 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/e2e_kai.py",
+      "function": "main",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/e2e_lf.py",
+      "function": "main",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/e2e_shots_ui.py",
+      "function": "main",
+      "rule": "C901",
+      "observed": "11 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/mask.py",
+      "function": "cmd_batch",
+      "rule": "C901",
+      "observed": "13 > 10",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    },
+    {
+      "file": "tools/mask.py",
+      "function": "cmd_batch",
+      "rule": "PLR0912",
+      "observed": "14 > 12",
+      "reason": "W212 baseline; remove this entry after reducing complexity; never add new entries."
+    }
+  ]
+}

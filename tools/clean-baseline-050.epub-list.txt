@@ -1,0 +1,319 @@
+# 0.5.0 基线批次2：真 EPUB 清单（从 backups/epub-corpus-20261028/epubs-readable.txt 重新落盘）
+# 源 G:\wish_project\txt2epub\backups\epub-corpus-20261028\epubs-readable.txt 共 349 行；排除 $RECYCLE.BIN 30；不存在 1；is_file 318；可读 zip 317；剩 317 本；BadZipFile 1。**不写成 351**。
+D:\WPS Cloud\WPS云盘\193171597\WPS云盘\02.阅读与写作\21.个人读物\04.实用类\福格行为模型+-+B.J.福格.epub
+D:\WPS Cloud\WPS云盘\193171597\WPS云盘\02.阅读与写作\21.个人读物\05.编程\Python3.14官方教程.epub
+D:\WPS Cloud\WPS云盘\193171597\WPS云盘\02.阅读与写作\21.个人读物\05.编程\Python_Workout_Exercise21_End.epub
+D:\WPS Cloud\WPS云盘\193171597\WPS云盘\02.阅读与写作\21.个人读物\PUA反PUA 必看教程\搭讪圣经 - 郑匡宇.epub
+D:\WPS Cloud\WPS云盘\193171597\WPS云盘\02.阅读与写作\21.个人读物\Python_Workout_Exercise21_End.epub
+D:\WPS Cloud\WPS云盘\193171597\WPS云盘\41.工作\99.临时文件\悪徳の華 上巻 団鬼六プレミアムシリーズ (団 鬼六) (Z-Library).epub
+D:\WPS Cloud\WPS云盘\WPS Cloud Files\.193171597\cachedata\6DC0034319824AF1955D139A4992F42F\Beyond the Basic Stuff with Python (Al Sweigart) (z-library.sk, 1lib.sk, z-lib.sk).epub
+D:\WPS Cloud\WPS云盘\WPS Cloud Files\.193171597\cachedata\84C0FD21F18E4D29B4BDE8AB5FED3207\M-007红楼梦v2_0.epub
+D:\WPS Cloud\WPS云盘\WPS Cloud Files\.193171597\cachedata\9994781B22474DDCB930144DF84E7D9B\Python进阶_第12-17章_中文翻译.epub
+D:\WPS Cloud\WPS云盘\WPS Cloud Files\.193171597\cachedata\E4C46F70175A4F65AD7F9E1329C7AB84\Python_Workout_Exercise21_End.epub
+D:\code_python\python_learning\scipy-companion\Fluent_Python_2e\book\Fluent_Python_2e_zh_complete.epub
+D:\setup\zip\为什么精英都是时间控\为什么精英都是时间控.epub
+D:\setup\zip\心理学的故事\心理学的故事：源起与演变.epub
+D:\新建文件夹 (2)\Tencent Files\3556524080\FileRecv\MobileFile\半佛\2 君主论.epub
+D:\新建文件夹 (2)\Tencent Files\3556524080\FileRecv\MobileFile\半佛\3 洞穴奇案.epub
+D:\新建文件夹 (2)\Tencent Files\3556524080\FileRecv\MobileFile\半佛\4 潜规则.epub
+D:\新建文件夹 (2)\Tencent Files\3556524080\FileRecv\MobileFile\半佛\6 血酬定律.epub
+D:\新建文件夹 (2)\Tencent Files\3556524080\FileRecv\MobileFile\半佛\8 爱的博弈.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\061481e5f1384dde945ee5a5d13d1721.20150225.1.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\5_6089257894711132746.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\MobileFile\女性心理学.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\MobileFile\女神攻略调教手册.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\MobileFile\戒为良药.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\MobileFile\挪威的森林（赖明珠译本）.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\MobileFile\最強網路聊天術 (白鳥麻紀 [白鳥麻紀]) (z-lib.org).epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\MobileFile\洞悉社会真相高手深度思考的秘密_辉_Z_Library.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\MobileFile\自我导向行为_第9版_Self_Directed_Behavior_9th_z_lib_org.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\MobileFile\道诡异仙 作者：狐尾.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\f18baac8814d4d75b69ac328357dfcb1.20151130.1.epub
+D:\新建文件夹 (2)\Tencent Files\390943225\FileRecv\是首相詹姆斯哈克阁下的日记3968938.epub
+D:\新建文件夹 (2)\Tencent Files\486169903\FileRecv\MobileFile\菲兹杰拉德《了不起的盖茨比》（双语合集）.epub
+D:\新建文件夹 (2)\leidian\Pictures\K-230荷马史诗·奥德赛v1_0.epub
+D:\新建文件夹 (2)\leidian\Pictures\K-243为什么读经典v1_0.epub
+D:\新建文件夹 (2)\leidian\Pictures\K-288如何阅读一本书v1_0.epub
+D:\新建文件夹 (2)\leidian\Pictures\K-335自指引擎v1_0.epub
+D:\新建文件夹 (2)\leidian\Pictures\Xie Sheng Tao Xia Mian Zun Tan - Xie Sheng Tao.epub
+D:\新建文件夹 (2)\xwechat_files\wxid_9771517714812_d41d\msg\file\2025-08\略萨作品：酒吧长谈 (马里奥·巴尔加斯·略萨) (Z-Library).epub
+D:\新建文件夹 (2)\xwechat_files\wxid_9771517714812_d41d\msg\file\2025-08\跳房子 (胡利奥·科塔萨尔) (Z-Library).epub
+D:\新建文件夹 (2)\xwechat_files\wxid_9771517714812_d41d\msg\file\2025-10\宰执天下.epub
+D:\新建文件夹 (2)\xwechat_files\wxid_9771517714812_d41d\msg\file\2025-11\缝隙「恐怖小說」.epub
+D:\新建文件夹 (2)\xwechat_files\wxid_9771517714812_d41d\msg\file\2025-12\m选集_decrypt.epub
+D:\新建文件夹 (2)\xwechat_files\wxid_9771517714812_d41d\msg\file\2026-04\喜：一个秦吏和他的世界（以细节讲清秦制，解剖大秦帝国的统治基础，描绘普通人而非秦始皇的世界 理想国出品） (鲁西奇) (z-library.sk, 1lib.sk, z-lib.sk).epub
+D:\新建文件夹 (3)\epub翻译\Grokking Algorithms 2nd：算法图解（第2版）英文版(1).epub
+D:\新建文件夹 (3)\epub翻译\Grokking Algorithms 第2版 中文版.epub
+D:\新建文件夹 (3)\fluent_python\Fluent_Python_2e_zh.epub
+D:\新建文件夹 (3)\fluent_python\Fluent_Python_2e_zh_colored.epub
+D:\新建文件夹 (3)\fluent_python\Fluent_Python_2e_zh_complete.epub
+D:\新建文件夹 (3)\fluent_python\Fluent_Python_2e_zh_figures.epub
+D:\新建文件夹 (3)\fluent_python\Fluent_Python_2e_zh_fixed.epub
+D:\新建文件夹 (3)\fluent_python\Python_Workout_zh_full_fixed.epub
+D:\新建文件夹 (3)\新建文件夹\Python_Workout_Exercise21_End.epub
+E:\文档\txt\epub\EPUB6_26\[5228080]最难懂的女人心.epub
+E:\文档\txt\epub\EPUB6_26\[5228080]调教清纯老婆五年有感.epub
+E:\文档\txt\epub\EPUB6_26\[Adamschung]圣女母亲.epub
+E:\文档\txt\epub\EPUB6_26\[Aijing36326258]红尘之殇.epub
+E:\文档\txt\epub\EPUB6_26\[Akb5050]爸上妻下／驯妻.epub
+E:\文档\txt\epub\EPUB6_26\[Aoran518]母爱系列：熟女之殇+母爱的光辉.epub
+E:\文档\txt\epub\EPUB6_26\[Aoran518]融爱.epub
+E:\文档\txt\epub\EPUB6_26\[Asroma791114]儿时回忆之出轨的妈妈.epub
+E:\文档\txt\epub\EPUB6_26\[Ben]少年阿宾.epub
+E:\文档\txt\epub\EPUB6_26\[Biohazrd]我的美艳校长妈妈.epub
+E:\文档\txt\epub\EPUB6_26\[Fkmomo]DLP纨绔总裁.epub
+E:\文档\txt\epub\EPUB6_26\[Gstar111]蜜母.epub
+E:\文档\txt\epub\EPUB6_26\[Holdme1234]暴露女友.epub
+E:\文档\txt\epub\EPUB6_26\[Hollowforest]寄印传奇○改写版.epub
+E:\文档\txt\epub\EPUB6_26\[Jiyongjun1984]出轨之母.epub
+E:\文档\txt\epub\EPUB6_26\[Kkk3k]女友小莎系列.epub
+E:\文档\txt\epub\EPUB6_26\[Macooops3]妻韵.epub
+E:\文档\txt\epub\EPUB6_26\[Monkey]金鳞岂是池中物.epub
+E:\文档\txt\epub\EPUB6_26\[Moonfly]淫妻罗曼史.epub
+E:\文档\txt\epub\EPUB6_26\[Mylostlove]绿色保护着你.epub
+E:\文档\txt\epub\EPUB6_26\[NTR中毒者]公媳堕落之异域风情.epub
+E:\文档\txt\epub\EPUB6_26\[NTR中毒者]公媳堕落之青龙白虎.epub
+E:\文档\txt\epub\EPUB6_26\[Ouyangxue]一个17岁少年让我毫无办法.epub
+E:\文档\txt\epub\EPUB6_26\[Rainy]Rainy作品合集.epub
+E:\文档\txt\epub\EPUB6_26\[SSE]公主复国记.epub
+E:\文档\txt\epub\EPUB6_26\[Shen2008]错位迷途.epub
+E:\文档\txt\epub\EPUB6_26\[Supercoldking]变性美妻都市缘.epub
+E:\文档\txt\epub\EPUB6_26\[Tulip529]我的娇妻在楼下：108天的噩梦.epub
+E:\文档\txt\epub\EPUB6_26\[Voxcaozz]偷之三部曲：嬲+姇+嫐.epub
+E:\文档\txt\epub\EPUB6_26\[Wansong]合租屋里的夫妻交换／四人性爱.epub
+E:\文档\txt\epub\EPUB6_26\[Woaisiwao40]俏美娇妻被淫记.epub
+E:\文档\txt\epub\EPUB6_26\[Wolui]重生赵志敬.epub
+E:\文档\txt\epub\EPUB6_26\[Wtw1974]纹龙.epub
+E:\文档\txt\epub\EPUB6_26\[Xiaolingzi1994]孝儿帮母生孙子.epub
+E:\文档\txt\epub\EPUB6_26\[Xtjxtj]贞芸劫／水浒揭秘：高衙内与林娘子不为人知的故事.epub
+E:\文档\txt\epub\EPUB6_26\[snow_xefd(雪凡)]一代大侠.epub
+E:\文档\txt\epub\EPUB6_26\[snow_xefd(雪凡)]彼岸山庄.epub
+E:\文档\txt\epub\EPUB6_26\[snow_xefd(雪凡)]暮霭凝香.epub
+E:\文档\txt\epub\EPUB6_26\[snow_xefd(雪凡)]淫奇抄之锁情咒.epub
+E:\文档\txt\epub\EPUB6_26\[snow_xefd(雪凡)]淫奇系列.epub
+E:\文档\txt\epub\EPUB6_26\[snow_xefd(雪凡)]窃玉.epub
+E:\文档\txt\epub\EPUB6_26\[snow_xefd(雪凡)]血雨沁芳.epub
+E:\文档\txt\epub\EPUB6_26\[东风瘦]新婚.epub
+E:\文档\txt\epub\EPUB6_26\[九千年]妻形.epub
+E:\文档\txt\epub\EPUB6_26\[云的那边]赌约：娇妻的清白.epub
+E:\文档\txt\epub\EPUB6_26\[五毒]性感的美腿女神.epub
+E:\文档\txt\epub\EPUB6_26\[倒悬山剑气长存]琼明神女录.epub
+E:\文档\txt\epub\EPUB6_26\[倒悬山剑气长存]琼明神女录◇加料版.epub
+E:\文档\txt\epub\EPUB6_26\[八九不离十]淫妻准则.epub
+E:\文档\txt\epub\EPUB6_26\[八九不离十]爱与欲的升华.epub
+E:\文档\txt\epub\EPUB6_26\[冰封尘世]老牛吃嫩草-老汉夺我妻.epub
+E:\文档\txt\epub\EPUB6_26\[劉伶醉]山形依旧枕寒流.epub
+E:\文档\txt\epub\EPUB6_26\[合租故事]合租屋的故事／合租屋的换妻性爱.epub
+E:\文档\txt\epub\EPUB6_26\[善恶图]女人如雾1.epub
+E:\文档\txt\epub\EPUB6_26\[善恶图]女人如雾2：亵渎.epub
+E:\文档\txt\epub\EPUB6_26\[大便太零零]我的母亲柳菁英.epub
+E:\文档\txt\epub\EPUB6_26\[奇思妙想]翁媳乱情.epub
+E:\文档\txt\epub\EPUB6_26\[好色男]同学的可爱女友糖糖.epub
+E:\文档\txt\epub\EPUB6_26\[小志的生活]爱与欲／爆乳淫奴.epub
+E:\文档\txt\epub\EPUB6_26\[小手]姐夫的荣耀第1部.epub
+E:\文档\txt\epub\EPUB6_26\[小手]姐夫的荣耀第2部女王归来.epub
+E:\文档\txt\epub\EPUB6_26\[小手]姐夫的荣耀第3部官场险途.epub
+E:\文档\txt\epub\EPUB6_26\[小手]贵妇圈.epub
+E:\文档\txt\epub\EPUB6_26\[性与情]公媳柔情之精绝女王.epub
+E:\文档\txt\epub\EPUB6_26\[性与情]天使折翼1：堕落天使之恋母不归路.epub
+E:\文档\txt\epub\EPUB6_26\[性与情]天使折翼2：绿母情节不归路.epub
+E:\文档\txt\epub\EPUB6_26\[性与情]引狼入室之收养日记.epub
+E:\文档\txt\epub\EPUB6_26\[性与情]我成了父亲与妻子的月老.epub
+E:\文档\txt\epub\EPUB6_26\[性与情]荒岛公媳实验.epub
+E:\文档\txt\epub\EPUB6_26\[性心魔]妻孝.epub
+E:\文档\txt\epub\EPUB6_26\[我们夫妻]说说我老婆被人肏的事.epub
+E:\文档\txt\epub\EPUB6_26\[我并不色（廉访使）]绿妻奴.epub
+E:\文档\txt\epub\EPUB6_26\[放逐]娇妻迷途.epub
+E:\文档\txt\epub\EPUB6_26\[无上清凉]心路难平.epub
+E:\文档\txt\epub\EPUB6_26\[林小晗]荡妇笔记.epub
+E:\文档\txt\epub\EPUB6_26\[楚生狂哥]琳海雪源.epub
+E:\文档\txt\epub\EPUB6_26\[楚生狂歌]重生诡情◇2022重编全集.epub
+E:\文档\txt\epub\EPUB6_26\[气功大师]寄印传奇.epub
+E:\文档\txt\epub\EPUB6_26\[江水蓝]娇妻温柔.epub
+E:\文档\txt\epub\EPUB6_26\[流域风]妻子的欲望.epub
+E:\文档\txt\epub\EPUB6_26\[流域风]陈皮皮的斗争.epub
+E:\文档\txt\epub\EPUB6_26\[流金岁月]流金岁月短篇系列.epub
+E:\文档\txt\epub\EPUB6_26\[漂泊旅人]云别传.epub
+E:\文档\txt\epub\EPUB6_26\[漂泊旅人]纹面.epub
+E:\文档\txt\epub\EPUB6_26\[漂泊旅人]难知如阴.epub
+E:\文档\txt\epub\EPUB6_26\[狼太郎]云别传○狼增版.epub
+E:\文档\txt\epub\EPUB6_26\[砸锅饭]娇妻的呻吟.epub
+E:\文档\txt\epub\EPUB6_26\[磕磕绊绊]善良的美艳教师妻.epub
+E:\文档\txt\epub\EPUB6_26\[磕磕绊绊]女友与睡在隔壁的兄弟.epub
+E:\文档\txt\epub\EPUB6_26\[秦守]冰峰魔恋.epub
+E:\文档\txt\epub\EPUB6_26\[秦守]床道授业.epub
+E:\文档\txt\epub\EPUB6_26\[紫岭红山]重返乐园.epub
+E:\文档\txt\epub\EPUB6_26\[紫狂&弄玉]六朝燕歌行 1-28.epub
+E:\文档\txt\epub\EPUB6_26\[绝非韩寒]爱脸红的岳母.epub
+E:\文档\txt\epub\EPUB6_26\[臀控]妈，您人设崩了！.epub
+E:\文档\txt\epub\EPUB6_26\[艾慕]食色男女.epub
+E:\文档\txt\epub\EPUB6_26\[蔡珮诗]小城情事：标枪篇.epub
+E:\文档\txt\epub\EPUB6_26\[豺狼末日]淫荡少妇白洁.epub
+E:\文档\txt\epub\EPUB6_26\[软调师]妻子配合我淫妻.epub
+E:\文档\txt\epub\EPUB6_26\[迷失在丛林]妻善被人骑.epub
+E:\文档\txt\epub\EPUB6_26\[镜欲]绿意盎然之小东的妈妈.epub
+E:\文档\txt\epub\EPUB6_26\[镜欲]都市淫狐传.epub
+E:\文档\txt\epub\EPUB6_26\[雨夜独醉]册母为后.epub
+E:\文档\txt\epub\EPUB6_26\[风中枯叶]欲海沉沦：一个换妻经历者的良心忏悔.epub
+E:\文档\txt\epub\EPUB6_26\[食色徒]记录我们夫妻群交游戏这些年.epub
+E:\文档\txt\epub\EPUB6_26\[魔师]冲喜娘妻.epub
+E:\文档\txt\epub\EPUB6_26\[魔师]妻如针，刺我心.epub
+E:\文档\txt\小说\TXT\[0]TXT格式\凐没的光芒_gui\书5.epub
+E:\文档\txt\小说\TXT\[0]TXT格式\我的女警妈妈(修)_gui\书3.epub
+E:\文档\txt\小说\名字是假的\成人小说\创世之子猎艳之旅_gui\书6.epub
+E:\文档\txt\小说\名字是假的\成人小说\后宫海贼王_gui\书4.epub
+E:\文档\txt\小说\名字是假的\成人小说\最嘿嘿的小说\小说全集\另类其他\调教类\淫兽调教_gui\淫兽调教.epub
+E:\文档\txt\小说\名字是假的\成人小说\最嘿嘿的小说\小说全集\家庭淫乱\淫荡人妻\娇妻出租_gui\书1.epub
+E:\文档\txt\小说\名字是假的\成人小说\最嘿嘿的小说\小说全集\家庭淫乱\淫荡人妻\娇妻出租_gui\娇妻出租.epub
+E:\文档\txt\小说\名字是假的\成人小说\最嘿嘿的小说\小说全集\经典科幻\人类简史.epub
+E:\文档\txt\小说\名字是假的\成人小说\最嘿嘿的小说\系列\石砚作品集\帝国结部_gui\帝国结部.epub
+E:\文档\txt\小说\名字是假的\成人小说\猎艳江湖_gui\书8.epub
+E:\文档\txt\小说\名字是假的\成人小说\绝配娇妻小秋_gui\书7.epub
+E:\文档\txt\小说\名字是假的\成人小说\辣手催花_gui\书2.epub
+G:\agent\workbuddy\2026-07-16-20-38-08\Grokking Algorithms 第2版 中文版.epub
+G:\agent\workbuddy\2026-07-19-13-35-55\Python_Tutorial_Only.epub
+G:\agent\workbuddy\2026-07-19-13-35-55\Python_Tutorial_Only_fixed.epub
+G:\agent\workbuddy\2026-07-19-13-35-55\python-zh-cn-source.epub
+G:\agent\workbuddy\2026-07-28-20-50-07\Python_Workout_Ch10-12_zh.epub
+G:\agent\workbuddy\2026-07-28-20-50-07\Python_Workout_zh_full.epub
+G:\agent\workbuddy\2026-09-24-18-37-31\v1\疯癫老人日记_v1_首轮全译.epub
+G:\agent\workbuddy\2026-09-24-18-37-31\疯癫老人日记（谷崎润一郎 著·简体全译·第二版）.epub
+G:\agent\workbuddy\2026-09-24-18-37-31\疯癫老人日记（谷崎润一郎 著·简体全译）.epub
+G:\book\Ai Lun  B. Tang Ni  (Allen B. Downey\Xiang Ji Suan Ji Ke Xue Jia Yi Yang (4)\Xiang Ji Suan Ji Ke Xue Jia Yi - Ai Lun  B. Tang Ni  (Allen B. D.epub
+G:\book\Allen B. Downey\Xiang Ji Suan Ji Ke Xue Jia Yi Yang (5)\Xiang Ji Suan Ji Ke Xue Jia Yi - Allen B. Downey.epub
+G:\book\An De Si _Ai Li Ke Sen (Anders Erics\Ke Yi Lian Xi (2)\Ke Yi Lian Xi - An De Si _Ai Li Ke Sen (Anders .epub
+G:\book\[(Ying )] An De Lu _Dai Wei Si\Xiang Mu Guan Li (Zhong Ying Shuang (3)\Xiang Mu Guan Li (Zhong Ying Sh - [(Ying )] An De Lu _Dai Wei Si.epub
+G:\cache\C_Local_Temp\g1_dbg2_2mh3q0w8\cli\book.epub
+G:\cache\C_Local_Temp\g1_dbg3_xce1e5dh\cli\book.epub
+G:\cache\C_Local_Temp\g1_dbg_drjidntr\cli\book.epub
+G:\cache\C_Local_Temp\g1_ident8_2sihejzt\cli1\book.epub
+G:\cache\C_Local_Temp\g1_ident8b_cnvmigk8\cli1\book.epub
+G:\cache\C_Local_Temp\g1_ident8b_cnvmigk8\cli2\book.epub
+G:\cache\C_Local_Temp\g1_ident8b_cnvmigk8\cli3\book.epub
+G:\cache\C_Local_Temp\g1_ident8b_cnvmigk8\cli4\book.epub
+G:\cache\C_Local_Temp\g1_ident8b_cnvmigk8\cli5\book.epub
+G:\cache\C_Local_Temp\g1_ident8b_cnvmigk8\cli6\book.epub
+G:\cache\C_Local_Temp\g1_ident8b_cnvmigk8\cli7\book.epub
+G:\cache\C_Local_Temp\g1_ident8b_cnvmigk8\cli8\book.epub
+G:\cache\C_Local_Temp\g1_ident8c_6usb8c_v\cli1\book.epub
+G:\cache\C_Local_Temp\g1_ident8c_6usb8c_v\cli2\book.epub
+G:\cache\C_Local_Temp\g1_ident8c_6usb8c_v\cli3\book.epub
+G:\cache\C_Local_Temp\g1_ident8c_6usb8c_v\cli4\book.epub
+G:\cache\C_Local_Temp\g1_ident8c_6usb8c_v\cli5\book.epub
+G:\cache\C_Local_Temp\g1_ident8c_6usb8c_v\cli6\book.epub
+G:\cache\C_Local_Temp\g1_ident8c_6usb8c_v\cli7\book.epub
+G:\cache\C_Local_Temp\g1_ident8c_6usb8c_v\cli8\book.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\epub-20261024\out_roupu.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\F0.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\F1.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\F2.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\book-fonts.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\book-fonts2.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\book-nofonts.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\book.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\cli1.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\cli2.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\d1.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\d2.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\det1.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\det2.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\final-fonts.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\fonts-20261024\out\final-nofonts.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_archive\20261024\review-epub-20261024\sample.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_samples\epub\m选集_decrypt.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_samples\epub\宰执天下.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_samples\epub\死灵之书v1.2.epub
+G:\cache\C_Local_Temp\review_gui1\backups\_samples\epub\缝隙「恐怖小說」.epub
+G:\cache\C_Local_Temp\review_gui1\backups\out\typo\gap.epub
+G:\cache\C_Local_Temp\review_gui1\work\books\2012末日狂欢_gui\2012末日狂欢.epub
+G:\cache\C_Local_Temp\review_gui1\work\books\两代风情债_gui\两代风情债.epub
+G:\cache\C_Local_Temp\review_gui1\work\books\新编三宝局长_gui\新编三宝局长.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\epub-20261024\out_roupu.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\F0.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\F1.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\F2.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\book-fonts.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\book-fonts2.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\book-nofonts.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\book.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\cli1.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\cli2.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\d1.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\d2.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\det1.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\det2.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\final-fonts.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\fonts-20261024\out\final-nofonts.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_archive\20261024\review-epub-20261024\sample.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_samples\epub\m选集_decrypt.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_samples\epub\宰执天下.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_samples\epub\死灵之书v1.2.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\_samples\epub\缝隙「恐怖小說」.epub
+G:\cache\C_Local_Temp\txt2epub_review_adjust2\fix\backups\out\typo\gap.epub
+G:\cache\C_Roaming_.qoderworkcn\workspace\mqn0i4zyob3nyu2d\outputs\Think_Python_3rd_Chinese.epub
+G:\cache\C_Roaming_.qoderworkcn\workspace\mqn0i4zyob3nyu2d\outputs\像计算机科学家一样思考Python（第3版）.epub
+G:\cache\C_Roaming_.qoderworkcn\workspace\mrexnhqm98dfcui6\outputs\Python_Workout_Exercise21_Fixed.epub
+G:\cache\C_Roaming_.qoderworkcn\workspace\mrlpfewiasgl03dd\outputs\算法图解_第二版.epub
+G:\cache\C_Roaming_.qoderworkcn\workspace\mrrmfe95qnihex0s\outputs\Python_Cookbook_3e_Python312.epub
+G:\cache\C_Roaming_.qoderworkcn\workspace\ms2uaggvi3cr2jl0\outputs\pytest-docs-zh-CN.epub
+G:\cache\C_Roaming_.qoderworkcn\workspace\ms2uaggvi3cr2jl0\pytest_translation\pytest-docs-zh-CN.epub
+G:\cache\C_Roaming_.qoderworkcn\workspace\ms7d66txm9bwuosg\outputs\Fluent_Python_2e_zh.epub
+G:\cache\C_Roaming_.workbuddy\workspace\sessions\0a0c349e-a8aa-4f80-a35c-03d3edd655df\modify_backup\4.c7147f4f.Fluent_Python_2e_zh_colored.epub
+G:\cache\C_Roaming_.workbuddy\workspace\sessions\0a0c349e-a8aa-4f80-a35c-03d3edd655df\modify_backup\5.c7147f4f.Fluent_Python_2e_zh_colored.epub
+G:\cache\C_Roaming_.workbuddy\workspace\sessions\87cbf10c-baf2-4860-9688-b2b9aa1c8a0d\modify_backup\5.m.8e58c8c8.疯癫老人日记（谷崎润一郎 著·简体全译·第二版）.epub
+G:\cache\C_Roaming_.workbuddy\workspace\sessions\ca207b3f-e212-4581-9839-a447d51afa6d\modify_backup\4.d.0fe9c462.疯癫老人日记（谷崎润一郎 著·简体全译）.epub
+G:\games\setup\像计算机科学家一样思考Python\第3版原版\Think Python How to Think Like a Computer Scientist (3rd Edition).epub
+G:\games\setup\像计算机科学家一样思考Python\第3版翻译版\像计算机科学家一样思考Python（第3版）.epub
+G:\games\setup\流畅的 Python\Fluent_Python_2e_zh_complete.epub
+G:\project\像计算机科学家一样思考python第三版\Think Python How to Think Like a Computer Scientist (3rd Edition) (Allen Downey) (z-library.sk, 1lib.sk, z-lib.sk).epub
+G:\project\像计算机科学家一样思考python第三版\像计算机科学家一样思考Python-第三版.epub
+G:\project\像计算机科学家一样思考python第三版\像计算机科学家一样思考Python（第2版）（异步图书） ( etc.) (z-library.sk, 1lib.sk, z-lib.sk).epub
+G:\wish_project\txt2epub-epubread\backups\out\e2e\gap\rebuilt.epub
+G:\wish_project\txt2epub-epubread\backups\rt-dn\p1\out.epub
+G:\wish_project\txt2epub-epubread\backups\rt-samples\m选集_decrypt\p1\out.epub
+G:\wish_project\txt2epub-epubread\backups\rt-samples\m选集_decrypt\p2\out.epub
+G:\wish_project\txt2epub-epubread\backups\rt-samples\宰执天下\p1\out.epub
+G:\wish_project\txt2epub-epubread\backups\rt-samples\宰执天下\p2\out.epub
+G:\wish_project\txt2epub-epubread\backups\rt-samples\死灵之书v1.2\p1\out.epub
+G:\wish_project\txt2epub-epubread\backups\rt-samples\死灵之书v1.2\p2\out.epub
+G:\wish_project\txt2epub-epubread\backups\rt-samples\缝隙「恐怖小說」\p1\out.epub
+G:\wish_project\txt2epub-epubread\backups\rt-samples\缝隙「恐怖小說」\p2\out.epub
+G:\wish_project\txt2epub-gui\backups\gui-20261027\tmp\shot_book_gui\shot_book.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\epub-20261024\out_roupu.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\F0.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\F1.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\F2.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\book-fonts.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\book-fonts2.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\book-nofonts.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\book.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\cli1.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\cli2.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\d1.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\d2.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\det1.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\det2.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\final-fonts.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\fonts-20261024\out\final-nofonts.epub
+G:\wish_project\txt2epub\backups\_archive\20261024\review-epub-20261024\sample.epub
+G:\wish_project\txt2epub\backups\_samples\epub\m选集_decrypt.epub
+G:\wish_project\txt2epub\backups\_samples\epub\宰执天下.epub
+G:\wish_project\txt2epub\backups\_samples\epub\死灵之书v1.2.epub
+G:\wish_project\txt2epub\backups\_samples\epub\缝隙「恐怖小說」.epub
+G:\wish_project\txt2epub\backups\azw3-20261027\tmp\back.epub
+G:\wish_project\txt2epub\backups\azw3-20261027\tmp\real.epub
+G:\wish_project\txt2epub\backups\gui-20261027\tmp\g3c\死灵之书_gui\背景测试.epub
+G:\wish_project\txt2epub\backups\gui-20261027\tmp\g3c\死灵之书v1.2.epub
+G:\wish_project\txt2epub\backups\gui-20261027\tmp\g3c\死灵之书v1.2_gui\背景测试.epub
+G:\wish_project\txt2epub\backups\gui-20261027\tmp\shot_book_gui\shot_book.epub
+G:\wish_project\txt2epub\backups\gui-20261027\tmp\shot_epub.epub
+G:\wish_project\txt2epub\backups\gui-20261027\tmp\shot_epub_gui\死灵之书.epub
+G:\wish_project\txt2epub\backups\import-20261027\probe\死灵之书_gui\死灵之书.epub
+G:\wish_project\txt2epub\backups\import-20261027\probe\死灵之书v1.2.epub
+G:\wish_project\txt2epub\backups\out\typo\gap.epub
+G:\图书翻译\Pythonworkout\PythonWorkout_中文版.epub
+G:\图书翻译\Pythonworkout\之前翻译的存在瑕疵的版本\Python_Workout_Ch10-12_zh.epub
+G:\图书翻译\Pythonworkout\之前翻译的存在瑕疵的版本\Python_Workout_Exercise21_End.epub
+G:\图书翻译\Pythonworkout\之前翻译的存在瑕疵的版本\Python_Workout_Exercise21_Fixed.epub
+G:\图书翻译\Pythonworkout\之前翻译的存在瑕疵的版本\Python_Workout_zh_full.epub
+G:\图书翻译\Pythonworkout\之前翻译的存在瑕疵的版本\Python_Workout_zh_full_fixed.epub

@@ -308,43 +308,6 @@ _COMMON = r"""
     await sleep(150);
     return tickState();
   }
-  // 墨迹中线：canvas 度量字形（ascent/descent）+ 行盒内基线位置。
-  //
-  // 两种口径都算，是为了能对着比：
-  //   new —— 行高取真实值（line-height 为 normal 时用 fontBoundingBox 的上下界，
-  //           这正是浏览器算 normal 行高的依据），文本取节点真实的 textContent；
-  //   legacy —— 复刻 backups/fonts-outdir-20261128/measure_chev.js 的算法：
-  //           行高按 fs*1.2、文本另给一句固定文案。旧报告的数字就是这套算出来的。
-  function inkMid(node, opts){
-    opts = opts || {};
-    var st = getComputedStyle(node);
-    var text = opts.text || node.textContent || '';
-    var fs = parseFloat(st.fontSize);
-    var cv = document.createElement('canvas').getContext('2d');
-    cv.font = (st.fontStyle || 'normal') + ' ' + (st.fontWeight || '400') + ' '
-      + fs + 'px ' + st.fontFamily;
-    var m = cv.measureText(text);
-    var asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
-    var fbA = m.fontBoundingBoxAscent, fbD = m.fontBoundingBoxDescent;
-    var lh;
-    if (opts.legacy){
-      lh = parseFloat(st.lineHeight) || fs * 1.2;
-    } else {
-      lh = (st.lineHeight === 'normal') ? (fbA + fbD) : parseFloat(st.lineHeight);
-      if (!isFinite(lh) || lh <= 0) { lh = fs * 1.2; }
-    }
-    var baseline = (lh - (asc + desc)) / 2 + asc;   // 行盒内基线
-    var mid = baseline - (asc - desc) / 2;          // 墨迹中线（相对行盒顶）
-    var box = node.getBoundingClientRect();
-    var bt = parseFloat(st.borderTopWidth) || 0;
-    var pt = parseFloat(st.paddingTop) || 0;
-    return {
-      text: text, fs: fs, lh: lh, asc: asc, desc: desc,
-      mid: box.top + bt + pt + mid,
-      boxTop: box.top, boxH: box.height,
-      boxMid: box.top + box.height / 2
-    };
-  }
   async function post(res){
     await fetch('/result', {method:'POST', body: JSON.stringify(res)});
   }
@@ -457,7 +420,7 @@ SCENARIO_OUTDIR = _COMMON + r"""
   (async function(){
     try {
       // 第一趟：偏好配了目录，④ 页一个字不填。
-      await api('prefs_save', [{format: 'epub', outdir: E.prefdir}]);
+      await api('prefs_save', [{format: 'epub+azw3', outdir: E.prefdir}]);
       await importBook(E.sample);
       await gotoMeta();
       var firstEmpty = $('m-outdir').value;
@@ -470,7 +433,7 @@ SCENARIO_OUTDIR = _COMMON + r"""
       };
 
       // 第二趟：④ 页手动填另一个目录，偏好仍指第一趟那个。
-      await api('prefs_save', [{format: 'epub', outdir: E.prefdir}]);
+      await api('prefs_save', [{format: 'epub+azw3', outdir: E.prefdir}]);
       await importBook(E.sample);
       await gotoMeta();
       $('m-outdir').value = E.bookdir;
@@ -502,63 +465,28 @@ SCENARIO_OUTDIR = _COMMON + r"""
 
 
 SCENARIO_CHEV = _COMMON + r"""
-  // 四种组合都量：文案有/无长路径 × 箭头 top 用 CSS 的 -2px / 临时改 0。
-  // 「临时改 0」只在内存里改内联样式，不写盘、不改产品文件，用来复现改前基线。
-  async function measureAll(){
-    var v = $('pf-outdir-v');
-    var chev = document.querySelector('#pf-outdir .chev');
-    var pick = document.querySelector('#pf-outdir');
-    var out = {pickAlign: getComputedStyle(pick).alignItems,
-               pickDisplay: getComputedStyle(pick).display,
-               pathShown: v.textContent, states: {}};
-    function one(mode){
-      var t = inkMid(v);
-      var c = inkMid(chev);
-      var tl = inkMid(v, {legacy: true, text: t.text});
-      var cl = inkMid(chev, {legacy: true, text: '\u2039'});
-      return {
-        text: t, chev: c,
-        inkDiff: c.mid - t.mid,
-        boxDiff: c.boxMid - t.boxMid,
-        legacyInkDiff: cl.mid - tl.mid,
-        legacyTextLh: tl.lh, legacyChevLh: cl.lh
-      };
-    }
-    chev.style.top = '';            // 用 CSS 里那一条（当前是 -2px）
-    await sleep(120);
-    out.states.css = one();
-    chev.style.top = '0px';         // 复现没有那一条时的位置
-    await sleep(120);
-    out.states.zero = one();
-    chev.style.top = '';            // 还给 CSS，别把页面留在改过的状态
-    await sleep(120);
-    return out;
-  }
-
+  // 只验「这一行显示的文字」：长路径是否按甲方案省略、未配目录是否是那句文案。
+  // 箭头与文字的墨迹对齐**不在这里量**：这里只能用 canvas measureText 猜墨迹，
+  // 而箭头已经是内联 SVG（没有字），算出来恒为同一个数、不随样式变。
+  // 对齐由 --only inkchev（tools/e2e_ink.py --target prefs，4 倍截图逐像素）覆盖
+  // 三个状态：未配目录 / 长路径浅色 / 长路径深色。
   (async function(){
     try {
       var out = {empty: null, long: null};
-      // 一、偏好没配目录：显示「与书稿放在一起」（15px、serif）。
+      // 一、偏好没配目录：显示「与书稿放在一起」。
       await api('prefs_save', [{format: 'epub', outdir: ''}]);
       if (view() !== 'prefs'){ $('btn-prefs').click(); }
       await until(function(){ return view() === 'prefs'; }, 10000, '偏好页');
       await sleep(900);
-      out.empty = await measureAll();
-      out.empty.expectedText = $('pf-outdir-v').textContent;
-      // 二、偏好配了长路径：显示省略版（12.5px、sans）。
+      out.empty = {shown: $('pf-outdir-v').textContent};
+      // 二、偏好配了长路径：显示省略版。
       await api('prefs_save', [{format: 'epub', outdir: E.longpath}]);
       $('pf-back').click();
       await until(function(){ return view() === 'drop'; }, 8000, '退出偏好页');
       $('btn-prefs').click();
       await until(function(){ return view() === 'prefs'; }, 10000, '重新进偏好页');
       await sleep(900);
-      for (var i = 0; i < 2; i++){
-        var theme = i === 0 ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-dark', theme === 'dark' ? '1' : '0');
-        await sleep(260);
-        if (theme === 'light'){ out.long = await measureAll(); }
-        else { out.long_dark = await measureAll(); }
-      }
+      out.long = {shown: $('pf-outdir-v').textContent};
       await post({__ok: true, data: out});
     } catch (e) {
       await post({__ok: false, error: String((e && e.stack) || e)});
@@ -1047,34 +975,41 @@ SCENARIO_PREFSFONTS = _COMMON + r"""
       var aria = function(){ var b = chk(); return b ? b.getAttribute('aria-checked') : null; };
       var disk = async function(){ var r = await api('prefs_load', []); return (r && r.prefs) ? r.prefs.fonts : null; };
 
-      // 进偏好页
+      // 进偏好页：等异步的 prefs_load 真正把开关画出来，不靠固定 sleep。
       document.getElementById('btn-prefs').click();
-      await sleep(800);
+      await until(function(){ return chk() && aria() !== null; }, 5000, '偏好页字体开关就绪');
 
-      var before = aria();
       var diskBefore = await disk();
+      await until(function(){ return aria() === String(diskBefore); }, 5000, '字体开关落到磁盘值');
+      var before = aria();
 
-      // 1 能改：点一下 aria-checked 翻、再点回原值
-      chk().click(); await sleep(400);
+      // 1 能改：点一下 aria-checked 翻、再点回原值（等状态，不等时间）
+      chk().click();
+      await until(function(){ return aria() !== before; }, 5000, '点一下 aria 翻转');
       var afterFirst = aria();
-      chk().click(); await sleep(400);
+      chk().click();
+      await until(function(){ return aria() === before; }, 5000, '再点回原值');
       var afterSecond = aria();
 
-      // 终值 + 落盘
-      chk().click(); await sleep(500);
+      // 终值 + 落盘：显式检查 prefs_save 的 ok，并紧接着 prefs_load。
+      var target = before === 'true' ? false : true;
+      var saveRes = await api('prefs_save', [{format: 'epub', fonts: target, outdir: ''}]);
+      var savedOk = !!(saveRes && saveRes.ok);
+      var immediateDisk = await disk();
+      chk().click();
+      await until(function(){ return aria() === String(target); }, 5000, '终值');
       var finalAria = aria();
-      await sleep(200);
       var diskAfter = await disk();   // 2 能落盘：读回 prefs.json 的 fonts
 
       // 3 重开仍是该值：从磁盘重读
       var diskReopened = await disk();
-      await sleep(200);
       var reopenedAria = aria();
 
       await post({__ok: true, data: {
         before: before, afterFirst: afterFirst, afterSecond: afterSecond,
         finalAria: finalAria, reopenedAria: reopenedAria,
         diskBefore: diskBefore, diskAfter: diskAfter, diskReopened: diskReopened,
+        savedOk: savedOk, immediateDisk: immediateDisk, target: target,
         isButton: !!chk() && chk().tagName === 'BUTTON',
         role: chk() ? chk().getAttribute('role') : null
       }});
@@ -1754,6 +1689,12 @@ def judge_outdir(res: dict, dirs: dict) -> list[dict]:
         "第一趟落进偏好目录",
         f"{dirs['prefdir']} 下 .epub={[p.name for p in pref_epubs]}",
     ))
+    pref_azw3 = _files_with_suffix(Path(dirs["prefdir"]), ".azw3")
+    checks.append(_pass(
+        len(pref_azw3) == 1,
+        "第一趟产出 .azw3",
+        f"{dirs['prefdir']} 下 .azw3={[p.name for p in pref_azw3]}",
+    ))
     # 书稿旁边那个 `_gui` 是会话自己的目录，存在是预期；**成品不该落进去**。
     beside = []
     for d in sorted(Path(dirs.get("sample_dir", ".")).glob("*_gui")):
@@ -1781,68 +1722,33 @@ def judge_outdir(res: dict, dirs: dict) -> list[dict]:
         "第二趟落进单本填的目录",
         f"{dirs['bookdir']} 下 .epub={[p.name for p in book_epubs]}",
     ))
+    book_azw3 = _files_with_suffix(Path(dirs["bookdir"]), ".azw3")
+    checks.append(_pass(
+        len(book_azw3) == 1,
+        "第二趟产出 .azw3",
+        f"{dirs['bookdir']} 下 .azw3={[p.name for p in book_azw3]}",
+    ))
     return checks
 
 
 def judge_chev(res: dict) -> list[dict]:
+    """只判文字显示（对齐在 --only inkchev 里用像素量）。"""
     checks: list[dict] = []
     data = res.get("data") or {}
-
-    def fmt(bundle: dict, key: str) -> str:
-        states = (bundle or {}).get("states") or {}
-        m = states.get(key) or {}
-        if not m:
-            return "没量到"
-        return (f"墨迹中线 文字 {m['text']['mid']:.2f} / 箭头 {m['chev']['mid']:.2f}，"
-                f"差 {m['inkDiff']:+.2f}px；盒中心差 {m['boxDiff']:+.2f}px；"
-                f"旧口径差 {m['legacyInkDiff']:+.2f}px（它把行高当 "
-                f"{m['legacyTextLh']:.1f}，真实是 {m['text']['lh']:.1f}）")
-
-    def one(label: str, bundle: dict, theme: str = "") -> None:
-        states = (bundle or {}).get("states") or {}
-        css = states.get("css") or {}
-        tag = f"（{theme}）" if theme else ""
-        if not css:
-            checks.append(_pass(False, label + tag, "没量到"))
-            return
-        ok = abs(css.get("inkDiff", 99)) < 0.5
-        checks.append(_pass(
-            ok,
-            label + tag,
-            ("CSS 现值：" + fmt(bundle, "css")
-             + " ｜ 把它临时改成 top:0 后：" + fmt(bundle, "zero")),
-        ))
-
-    empty = data.get("empty") or {}
     long_ = data.get("long") or {}
-    long_dark = data.get("long_dark") or {}
+    empty = data.get("empty") or {}
 
-    shown = (long_.get("pathShown") or "")
+    shown = long_.get("shown") or ""
     checks.append(_pass(
         ("…" in shown) and bool(shown),
         "长路径按甲方案省略显示",
         f"实测 {shown!r}（原路径 {len(LONG_PATH)} 字）",
     ))
     checks.append(_pass(
-        (empty.get("expectedText") or "") == "与书稿放在一起",
+        (empty.get("shown") or "") == "与书稿放在一起",
         "偏好没配目录时文案是「与书稿放在一起」",
-        f"实测 {empty.get('expectedText')!r}",
+        f"实测 {empty.get('shown')!r}",
     ))
-
-    one("箭头垂直居中（偏好未配目录）", empty)
-    one("箭头垂直居中（长路径·浅色）", long_, "light")
-    one("箭头垂直居中（长路径·深色）", long_dark, "dark")
-
-    # 位置结论单独列一条：两套口径谁站得住，看「盒中心差」——
-    # 两个元素的行盒都在各自盒子里居中时，盒中心差就是「该不该挪」的答案。
-    for label, bundle in (("浅色", long_), ("深色", long_dark)):
-        states = (bundle or {}).get("states") or {}
-        zero = states.get("zero") or {}
-        checks.append(_pass(
-            abs(zero.get("inkDiff", 99)) < 0.5,
-            f"去掉 top:-2px 后是否就对齐了（长路径·{label}）",
-            fmt(bundle, "zero") if zero else "没量到",
-        ))
     return checks
 
 
@@ -1935,21 +1841,25 @@ def run_ink_measure(
         return res, checks
 
     if name == "inkchev":
-        themes = data.get("themes") or {}
-        light = themes.get("light") or {}
-        dark = themes.get("dark") or {}
-        ok = bool(data.get("ok")) and bool(light.get("ok")) and bool(dark.get("ok"))
+        states = data.get("states") or {}
+        empty = states.get("empty") or {}
+        light = states.get("light") or {}
+        dark = states.get("dark") or {}
+        ok = (bool(data.get("ok")) and bool(empty.get("ok"))
+              and bool(light.get("ok")) and bool(dark.get("ok")))
         detail = (
+            f"未配目录中线差 = {empty.get('diff', '未量到')} px；"
             f"浅色版中线差 = {light.get('diff', '未量到')} px；"
             f"深色版 = {dark.get('diff', '未量到')} px"
-            f"（判据 1px 以内；4 倍图 {light.get('diff_px', '—')} / {dark.get('diff_px', '—')} 像素）"
+            f"（判据 1px 以内；4 倍图 {empty.get('diff_px', '—')} / "
+            f"{light.get('diff_px', '—')} / {dark.get('diff_px', '—')} 像素）"
         )
         checks.append(_pass(ok, spec["label"], detail))
-        # 再单列一条「两版都真的量到了」，免得 0/缺失被当成通过。
+        # 再单列一条「三个状态都真的量到了」，免得 0/缺失被当成通过。
         checks.append(_pass(
-            bool(light) and bool(dark),
-            "深浅两版都量到了墨迹",
-            f"light={bool(light)}，dark={bool(dark)}；临时目录 {tmp}",
+            bool(empty) and bool(light) and bool(dark),
+            "深浅两版都量到了墨迹（未配目录也量了）",
+            f"未配目录={bool(empty)}，light={bool(light)}，dark={bool(dark)}；临时目录 {tmp}",
         ))
     else:
         pairs = data.get("pairs") or {}
@@ -2045,6 +1955,9 @@ def judge_prefsfonts(res: dict) -> list[dict]:
               and d.get("afterSecond") == d.get("before"),
               "① 能改：点一下 aria-checked 翻、再点回原值",
               f"before={d.get('before')!r} → {d.get('afterFirst')!r} → {d.get('afterSecond')!r}；终值 {d.get('finalAria')!r}"),
+        _pass(d.get("savedOk") is True and d.get("immediateDisk") is d.get("target"),
+              "② prefs_save 返回 ok，紧接着 prefs_load 就读到新值",
+              f"ok={d.get('savedOk')!r}；目标 {d.get('target')!r}；紧接着读到 {d.get('immediateDisk')!r}"),
         _pass(d.get("diskAfter") is final_bool,
               "② 能落盘：prefs.json 的 fonts 跟着改变",
               f"改前 {d.get('diskBefore')!r} → 改后磁盘 {d.get('diskAfter')!r}；界面 {d.get('finalAria')!r}"),

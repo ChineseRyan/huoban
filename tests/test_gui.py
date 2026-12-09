@@ -1662,17 +1662,48 @@ def case_preview_cover_uses_edited_title_and_author():
 
 
 def case_ui_meta_page_sends_author_to_cover_preview():
-    """界面上那两处断点同样要钉住（静态读源码）。
+    """作者框和书名框的 input 会触发一次带真实值的封面预览。
 
-    JS 没法在无窗口环境里跑，但"监听有没有挂"和"请求里带没带 author"
-    都是源码里一眼可见的事实 —— 漏了就是用户改名后封面不动。
+    真浏览器里 renderMeta → 改作者/书名并派发 input → 等 400ms 防抖 →
+    读真实 `preview_cover` 入参；漏监听或漏字段都会红。
     """
-    src = _ui_source()
-    assert 'el("m-author").addEventListener("input"' in src, "作者框没有 input 监听：改作者封面不会重画"
-    start = src.index("function requestCoverPreview(")
-    head = src[start:start + 500]
-    assert 'title: el("m-title").value.trim()' in head, "预览请求没带书名"
-    assert 'author: el("m-author").value.trim()' in head, "预览请求没带作者"
+    got = _rendered_dom(
+        """
+        (function () {
+          window.__renderMeta({});
+          window.__getCoverState().mode = "auto";
+          window.__calls = [];
+          var author = document.querySelector("#m-author");
+          author.value = "新作者";
+          author.dispatchEvent(new Event("input", {bubbles: true}));
+          var title = document.querySelector("#m-title");
+          title.value = "新书名";
+          title.dispatchEvent(new Event("input", {bubbles: true}));
+        })();
+        """,
+        """
+        return new Promise(function (resolve) {
+          var started = performance.now();
+          var sample = function () {
+            var call = window.__calls.filter(function (c) { return c.method === "preview_cover"; }).pop();
+            if (call || performance.now() - started > 3000) {
+              var opts = call ? call.args[1] : {};
+              resolve({
+                callFound: !!call,
+                title: opts.title,
+                author: opts.author
+              });
+              return;
+            }
+            setTimeout(sample, 25);
+          };
+          sample();
+        });
+        """,
+    )
+    assert got["callFound"] is True, got
+    assert got["title"] == "新书名", got
+    assert got["author"] == "新作者", got
 
 
 def case_preview_cover_keeps_the_look_on_screen():
@@ -1880,25 +1911,93 @@ def case_ui_cover_caption_has_no_queue_position():
     只删文案不够：那个 span 与它的 CSS 都要走，否则界面上留个空格子；
     后端 index/total 两个键留着（老调用方还在读），但不许再有人拿它拼分母。
     """
-    src = _ui_source()
-    assert "cover-cap-seq" not in src, "右下角那个位次 span 还在"
-    assert ".cover-cap .seq" not in src, "位次那格 CSS 还在"
-    assert "coverCap(name, seq)" not in src, "coverCap 还留着第二个形参"
-    assert 'res.index + " / " + res.total' not in src, "还在拼「第几张 / 共几张」"
+    got = _rendered_dom(
+        'window.__coverCap("版式名", 3, 45);',
+        """
+        var cap = document.querySelector("#cover-cap");
+        return {
+          name: document.querySelector("#cover-cap-name").textContent,
+          hidden: cap.hidden,
+          seq: !!document.querySelector("#cover-cap-seq"),
+          seqStyle: !!document.querySelector(".cover-cap .seq"),
+          text: cap.textContent,
+          extraArgsCannotAddOutput: !cap.textContent.includes("3 / 45")
+        };
+        """,
+    )
+    assert got["name"] == "版式名", got
+    assert got["hidden"] is False, got
+    assert got["seq"] is False, got
+    assert got["seqStyle"] is False, got
+    assert "3 / 45" not in got["text"], got
+    assert got["extraArgsCannotAddOutput"] is True, got
 
 
 def case_ui_cover_redraw_keeps_the_current_look():
-    """界面重画封面时必须把屏幕上那张一起发过去（试用反馈第 1 条，静态读源码）。
+    """界面重画封面时必须把屏幕上那张一起发过去（试用反馈第 1 条）。
 
-    这一类断点只能靠读源码钉：JS 不跑，但「发没发 look」是源码里一眼可见的事实。
+    真实 renderMeta + requestCoverPreview(false/true),记录真实 `preview_cover` 入参，
+    验证当前 `state.coverState.look` 一起发出；false 不是换一个，true 是换一个。
     """
-    src = _ui_source()
-    start = src.index("function requestCoverPreview(")
-    head = src[start:start + 900]
-    assert "if (coverState.look) { opts.look = coverState.look; }" in head, \
-        "重画请求没带当前那张 look —— 后端只能回落队列第一张"
-    assert "requestCoverPreview(false)" in src, "防抖重画那条路没标明不是「换一个」"
-    assert "requestCoverPreview(true)" in src, "「换一个」那条路断了"
+    got = _rendered_dom(
+        """
+        (function () {
+          window.__renderMeta({});
+          var coverState = window.__getCoverState();
+          coverState.mode = "auto";
+          coverState.look = {template: "paper", theme: "ink"};
+          coverState.lookKey = "look-current";
+          coverState.seen = ["look-before"];
+          document.querySelector("#m-title").value = "书名";
+          document.querySelector("#m-author").value = "作者";
+          window.__calls = [];
+          return window.__requestCoverPreview(false);
+        })();
+        """,
+        """
+        var falseCalls = window.__calls.slice();
+        window.__calls = [];
+        // 第一次请求的桩回 {}，会把 lookKey/seen 清空；第二次前摆回屏幕上的那张。
+        var coverState = window.__getCoverState();
+        coverState.look = {template: "paper", theme: "ink"};
+        coverState.lookKey = "look-current";
+        coverState.seen = ["look-before"];
+        window.__requestCoverPreview(true);
+        return new Promise(resolve => setTimeout(resolve, 100)).then(function () {
+          var falseCall = falseCalls.find(function(call){ return call.method === "preview_cover"; });
+          var trueCall = window.__calls.find(function(call){ return call.method === "preview_cover"; });
+          var falseOpts = falseCall ? falseCall.args[1] : {};
+          var trueOpts = trueCall ? trueCall.args[1] : {};
+          return {
+            falseCallFound: !!falseCall,
+            trueCallFound: !!trueCall,
+            falseTitle: falseOpts.title,
+            falseAuthor: falseOpts.author,
+            falseLook: falseOpts.look || null,
+            falseStepOmitted: !Object.prototype.hasOwnProperty.call(falseOpts, "step"),
+            trueTitle: trueOpts.title,
+            trueAuthor: trueOpts.author,
+            trueLook: trueOpts.look || null,
+            trueStep: trueOpts.step,
+            trueCurrent: trueOpts.current,
+            trueSeen: trueOpts.seen || []
+          };
+        });
+        """,
+    )
+    current_look = {"template": "paper", "theme": "ink"}
+    assert got["falseCallFound"] is True, got
+    assert got["trueCallFound"] is True, got
+    assert got["falseTitle"] == "书名", got
+    assert got["falseAuthor"] == "作者", got
+    assert got["falseLook"] == current_look, got
+    assert got["falseStepOmitted"] is True, got
+    assert got["trueTitle"] == "书名", got
+    assert got["trueAuthor"] == "作者", got
+    assert got["trueLook"] == current_look, got
+    assert got["trueStep"] is True, got
+    assert got["trueCurrent"] == "look-current", got
+    assert got["trueSeen"] == ["look-before"], got
 
 
 def case_author_box_defines_the_author_everywhere():
@@ -2261,9 +2360,42 @@ def case_review_payload_gives_every_row_key_for_select_all():
     for g in payload["groups"]:
         if not g["act"]:
             assert g["keys"] == [], (g["key"], g["keys"][:3])
-    # 前端必须用这份全量 keys，而不是退回按已加载的行拼
-    src = _ui_source()
-    assert "function rvAllKeys" in src and "rvAllKeys(g).forEach" in src, "全选没接全量 keys"
+    # 前端必须用这份全量 keys，而不是退回按已加载的行拼：
+    # 真浏览器里只给 40 行，点「全选」后 picked 必须是 60 个（含没加载的）。
+    rows = [
+        {"ln": i, "tx": "广告 %d" % i, "tag": "", "kept": False}
+        for i in range(1, 41)
+    ]
+    got = _rendered_dom(
+        "window.__renderReview(" + json.dumps({
+            "name": "w222",
+            "groups": [{
+                "key": "del", "name": "删除", "unit": "行", "act": True,
+                "hint": "", "num": 60, "rows": rows,
+                "keys": list(range(1, 61)), "note": "",
+            }],
+        }, ensure_ascii=False) + ");",
+        """
+        var button = Array.prototype.slice.call(document.querySelectorAll("#b-bar .sk-act"))
+          .filter(function (b) { return b.textContent === "全选"; })[0];
+        if (!button) { return {buttonFound: false}; }
+        button.click();
+        var picked = window.__getRv().picked;
+        var keys = Object.keys(picked);
+        return {
+          buttonFound: true,
+          pickedCount: keys.length,
+          checkedRows: document.querySelectorAll("#b-list input[type=checkbox]:checked").length,
+          hasUnloadedKey: !!picked["del:41"] && !!picked["del:60"],
+          noOutOfRange: !picked["del:61"] && !picked["del:0"]
+        };
+        """,
+    )
+    assert got["buttonFound"] is True, got
+    assert got["pickedCount"] == 60, got
+    assert got["checkedRows"] == 40, got
+    assert got["hasUnloadedKey"] is True, got
+    assert got["noOutOfRange"] is True, got
 
 
 def case_review_zero_group_lights_up_without_a_click():
@@ -2276,26 +2408,39 @@ def case_review_zero_group_lights_up_without_a_click():
          按钮永远不转绿 —— 而那本书根本没有东西可看）。
     只改「什么时候亮」，灯的尺寸、颜色、过渡一个字不动。
     """
-    src = _ui_source()
-
-    # 灯的判据：两种亮法 —— 点过了，或者这一类本来就是 0
-    dot = src[src.find('var dot = document.createElement("span");'):]
-    dot = dot[:dot.find("host.appendChild(b);")]
-    assert 'dot.className = "sk-seen"' in dot, "灯的类名被人改了"
-    assert "rv.seen[g.key]" in dot, "点过才亮的判据被删了"
-    assert "g.num === 0" in dot, "0 的那一类没有直接点亮"
-    assert '" on"' in dot, "点亮用的类名没了"
-
-    # 按钮转绿的判据必须和灯一致
-    allseen = src[src.find("function rvAllSeen()"):]
-    allseen = allseen[:allseen.find("\n  }")]
-    assert "rv.seen[g.key]" in allseen, "已看判据没接上"
-    assert "g.num === 0" in allseen, "0 的类没算成已看：干净书按钮永远不转绿"
-
-    # 设计定稿的三样东西不许被顺手改
-    assert ".sk-seen.on { background: var(--seen); opacity: 1; }" in src, \
-        "灯的颜色被改了（设计已定稿）"
-    assert "width: 5px; height: 5px" in src, "灯的尺寸被改了（设计已定稿）"
+    got = _rendered_dom(
+        "window.__renderReview(" + json.dumps({
+            "name": "干净书",
+            "groups": [
+                {"key": "del", "name": "删除", "unit": "行", "act": True,
+                 "hint": "", "num": 0, "rows": [], "keys": [], "note": ""},
+                {"key": "merge", "name": "合并", "unit": "处", "act": True,
+                 "hint": "", "num": 0, "rows": [], "keys": [], "note": ""},
+            ],
+        }, ensure_ascii=False) + ");",
+        """
+        var dots = Array.prototype.slice.call(document.querySelectorAll("#b-dir .sk-seen"));
+        var lit = dots.filter(function (d) { return d.classList.contains("on"); });
+        var style = lit.length ? getComputedStyle(lit[0]) : null;
+        var go = document.querySelector("#btn-accept");
+        return {
+          dotCount: dots.length,
+          litCount: lit.length,
+          goWithoutClick: !!go && go.classList.contains("ready"),
+          background: style ? style.backgroundColor : "missing",
+          opacity: style ? style.opacity : "missing",
+          width: style ? style.width : "missing",
+          height: style ? style.height : "missing"
+        };
+        """,
+    )
+    assert got["dotCount"] == 2, got
+    assert got["litCount"] == 2, got
+    assert got["goWithoutClick"] is True, got
+    assert got["opacity"] == "1", got
+    assert got["width"] == "5px" and got["height"] == "5px", got
+    # 设计定稿的颜色：与 --seen 的实际计算值一致，不写死色号。
+    assert got["background"] == "rgb(74, 106, 62)", got
 
 
 # ---------- 界面（gui/ui.html）的静态不变量 ----------
@@ -2308,6 +2453,182 @@ def case_review_zero_group_lights_up_without_a_click():
 
 def _ui_source() -> str:
     return (ROOT / "gui" / "ui.html").read_text(encoding="utf-8")
+
+
+def _run_resize_check(url: str, sizes: str = "720x520"):
+    """Run the real resize checker for one size and return its completed process."""
+    import subprocess
+
+    return subprocess.run(
+        ["node", str(ROOT / "tools" / "ui_resize_check.js"), url, "--sizes=" + sizes],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=180, env={**os.environ, "CHROME": _browser_path()},
+    )
+
+
+def _rendered_dom(
+    render_call: str, evaluate: str, source: Path | None = None, hover: str | None = None,
+    viewport: tuple[int, int] | None = None,
+) -> dict:
+    """Run render_call in real Chrome against rendered DOM, return evaluate() data."""
+    import subprocess
+
+    page_source = source or (ROOT / "gui" / "ui.html")
+    script = r"""
+const fs = require('fs');
+const path = require('path');
+const net = require('net');
+const { spawn } = require('child_process');
+const { pathToFileURL } = require('url');
+const sourcePath = process.argv[1];
+const renderCall = process.argv[2];
+const check = process.argv[3];
+const chrome = process.argv[4];
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let html = fs.readFileSync(sourcePath, 'utf8');
+html = html.replace('<head>', '<head><base href="file:///G:/wish_project/txt2epub/gui/">');
+html = html.replace('function stopPolling() {', `
+  window.__setView=setView;
+  window.__render=render;
+  window.__renderReview=renderReview;
+  window.__renderMeta=renderMeta;
+  window.__renderDone=renderDone;
+  window.__showError=showError;
+  window.__coverCap=coverCap;
+  window.__requestCoverPreview=requestCoverPreview;
+  window.__getCoverState=function(){ return state.coverState; };
+  window.__getRv=function(){ return state.rv; };
+  window.__getDropVars=function(){ return {bloomSeated: state.bloomSeated, dropClearTimer: state.dropClearTimer}; };
+  window.__setAzw3Tick=function (value) { state.azw3Tick = value; };
+  window.__openOverwrite=openOverwrite;
+  window.__closeOverwrite=closeOverwrite;
+  window.__setCurrentJob=function (value) { state.currentJob = value; };
+  window.__setActiveJobId=function (value) { state.activeJobId = value; };
+  window.__startBuild=startBuild;
+  window.__poll=poll;
+  window.__startImport=startImport;
+  window.__getBgVars=function () { return {bgFeed: state.bgFeed, bgFeedSeq: state.bgFeedSeq}; };
+  window.__setPrefOutdir=function (value) { state.prefState.outdir = value; drawPrefOutdir(); };
+  function stopPolling() {`);
+const tmp = path.join(process.env.TEMP || process.env.TMP || '.', 'w222-dom-page-' + process.pid + '.html');
+fs.writeFileSync(tmp, html);
+(async () => {
+  const freePort = () => new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const port = server.address().port;
+      server.close(() => resolve(port));
+    });
+  });
+  let child = null;
+  let profile = null;
+  let list = null;
+  for (let attempt = 0; attempt < 3 && !list; attempt++) {
+    const port = await freePort();
+    profile = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMP || '.', 'w222-chrome-'));
+    child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, 'about:blank'], {stdio:'ignore'});
+    for (let i=0; i<150; i++) {
+      try { list=await (await fetch('http://127.0.0.1:' + port + '/json/list')).json(); if (list.length) break; } catch (_) {}
+      await sleep(100);
+    }
+    if (!list) { child.kill(); child = null; }
+  }
+  const errors = [];
+  try {
+    if (!list) throw new Error('chrome 没起来');
+    const ws = new WebSocket(list.find(item => item.type==='page').webSocketDebuggerUrl);
+    await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+    let id=0; const pending=new Map();
+    ws.onmessage=event=>{
+      const message=JSON.parse(event.data);
+      if (message.id && pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
+      else if (message.method==='Runtime.exceptionThrown') errors.push(message.params.exceptionDetails);
+      else if (message.method==='Runtime.consoleAPICalled' && message.params.type==='error') errors.push(message.params.args);
+    };
+    const send=(method,params)=>new Promise(resolve=>{const callId=++id;pending.set(callId,resolve);ws.send(JSON.stringify({id:callId,method,params:params||{}}));});
+    const js=async expression=>{
+      const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+      if (result.result && result.result.exceptionDetails) throw new Error(JSON.stringify(result.result.exceptionDetails));
+      return result.result && result.result.result ? result.result.result.value : undefined;
+    };
+    await send('Page.enable'); await send('Runtime.enable');
+    const viewportArg=process.argv[6];
+    if (viewportArg) {
+      const parts=viewportArg.split('x').map(Number);
+      await send('Emulation.setDeviceMetricsOverride',{width:parts[0],height:parts[1],deviceScaleFactor:1,mobile:false});
+    }
+    await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+      window.__calls=[];
+      window.__registeredListeners=[];
+      (function () {
+        var origAdd = EventTarget.prototype.addEventListener;
+        EventTarget.prototype.addEventListener = function (type, fn, options) {
+          if (this && this.id) { window.__registeredListeners.push({id: this.id, type: type}); }
+          return origAdd.call(this, type, fn, options);
+        };
+      })();
+      window.pywebview={api:{
+        app_info:async()=>window.__appInfo||{}, prefs_load:async()=>({prefs:{}}), prefs_save:async p=>{window.__calls.push({method:'prefs_save',args:[p]});if(window.__prefsSaveReject){throw new Error('disk full');}return{ok:true};},
+        preview_cover:async(job,opts)=>{window.__calls.push({method:'preview_cover',args:[job,opts]});return{};},
+        pick_dir:async(...a)=>{window.__calls.push({method:'pick_dir',args:a});return{path:''};}, pick_file:async()=>{window.__calls.push({method:'pick_file'});return{path:''};},
+        paste_text:async()=>({text:window.__pasteText||""}),
+        import_excerpt:async ()=> {
+          const result = window.__excerptResult || {drop: [], merge: []};
+          const delay = window.__excerptDelay || 0;
+          if (delay) { await new Promise(resolve => setTimeout(resolve, delay)); }
+          return result;
+        },
+        review_detail:async()=>({left:[],right:[]}), review_more:async()=>({rows:[],more:false}),
+        about_links:async()=>({links:{}}),
+        job_poll:async(...a)=>{window.__calls.push({method:'job_poll',args:a});return window.__jobPollResult||{done:true,payload:{}};},
+        force_import:async(...a)=>{window.__calls.push({method:'force_import',args:a});return{job_id:'x'};},
+        build_epub:async(...a)=>{window.__calls.push({method:'build_epub',args:a});return{job_id:'x'};},
+        import_file:async()=>({job_id:'x'})
+      }};
+    `});
+    await send('Page.navigate',{url:pathToFileURL(tmp).href});
+    for (let i=0;i<100;i++) {
+      if (await js('document.readyState') === 'complete') break;
+      await sleep(50);
+    }
+    await js('document.fonts.ready');
+    await js(renderCall);
+    for (let i=0;i<60;i++) {
+      const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running" && (!a.effect || a.effect.getTiming().iterations !== Infinity);}).length : 0');
+      if (!running) break;
+      await sleep(25);
+    }
+    const hoverSelector=process.argv[5];
+    if (hoverSelector) {
+      const target=await js('(function(){var e=document.querySelector(' + JSON.stringify(hoverSelector) + ');if(!e)return null;var r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+      if (target) {
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:target.x,y:target.y});
+        for (let i=0;i<60;i++) {
+          const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running";}).length : 0');
+          if (!running) break;
+          await sleep(25);
+        }
+      }
+    }
+    const value=await js('(function(){' + check + '})()');
+    if (errors.length) { console.error(JSON.stringify(errors)); process.exitCode=1; return; }
+    process.stdout.write(JSON.stringify(value || {}));
+    ws.close();
+  } finally {
+    if (child) { child.kill(); }
+    if (profile) { try { fs.rmSync(profile, {recursive: true, force: true}); } catch (_) {} }
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    script = script.replace("await send('Page.navigate',{url:pathToFileURL(sourcePath === '__rendered__' ? tmp : sourcePath === tmp ? tmp : tmp).href});\n    // Navigate the prepared in-memory-rendered source written to tmp.\n    ", "")
+    proc = subprocess.run(
+        ["node", "-e", script, str(page_source), render_call, evaluate, _browser_path(), hover or "",
+         "x".join(str(part) for part in viewport) if viewport else ""],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+    )
+    assert proc.returncode == 0, (proc.stdout + "\n" + proc.stderr)[-4000:]
+    return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
 # 界面行为用例用的真浏览器：先看 CHROME，再找本机装的那两个。
@@ -2851,33 +3172,21 @@ def case_ui_resize_check_fails_a_size_where_nothing_was_measured():
     不到，`problems` 自然是空的 → 每一档都被判 `ok` → 打印「✓ 8 个尺寸全过」。
     只报「发现问题」不报「什么都没测到」，等于假绿。
 
-    为什么这条只能读源码 + 真机验：判据要真浏览器打开一个坏地址才触发，而
-    `test_gui.py` 其余用例都是无窗口环境（CI/开发机上不该依赖浏览器）。
-    所以这里钉「代码里确实有这条判断」，真机行为由开发者在打包前那轮八档回归里验
-    （坏地址必须是 8 档全 FAIL、退出码 1）。
+    现在直接跑真的 `tools/ui_resize_check.js`：
+      · 打不开的地址 → 0 个地标，必须 FAIL、退出码 1；
+      · 真实 ui.html → 至少 2 个地标，必须 ok、退出码 0。
+    只改内部名字或等价写法不会影响这两次实跑。
     """
-    src = (Path(__file__).resolve().parents[1] / "tools" / "ui_resize_check.js").read_text(
-        encoding="utf-8",
-    )
-    # 1) 必须有「地标数为 0 → 判失败」这条判断
-    assert re.search(r"if\s*\(\s*!\s*o\.landmarks\s*\)", src), (
-        "脚本里没有「地标数为 0 判失败」的判断 —— 页面打不开时 8 档会全部假绿。"
-    )
-    # 2) 命中这条之后必须真的把这一档记成失败（bad++），不能只是打印一行就放过
-    seg_start = src.find("!o.landmarks")
-    assert seg_start > 0
-    seg = src[seg_start: seg_start + 600]
-    assert "bad++" in seg, "命中「0 个地标」后没有记失败（看不到 bad++）：" + seg[:300]
-    assert "什么都没测到" in seg, "失败提示要说清「这一档什么都没测到」：" + seg[:300]
-    # 3) 反过来：正常的 ok 分支必须带地标数，读者能看出「测到了几个」
-    assert re.search(r'"\s*ok\s+"\s*\+\s*w\s*\+\s*"×"\s*\+\s*h', src), (
-        "正常通过那行的格式变了，用例要跟着改"
-    )
-    assert "个地标" in src, "正常通过那行不再报地标数 —— 就看不出到底测到没有"
-    # 4) 通过分支必须真的在「地标数 > 0」那一路，不能和 FAIL 挨着放错
-    assert "else if (o.problems.length)" in src, (
-        "通过的 else 分支被改动了，用例要跟着改"
-    )
+    bad_url = (ROOT / "gui" / "不存在的页面.html").as_uri()
+    bad = _run_resize_check(bad_url)
+    assert bad.returncode == 1, (bad.returncode, bad.stdout[-1200:], bad.stderr[-600:])
+    assert "FAIL" in bad.stdout, bad.stdout[-1200:]
+    assert "0 个地标" in bad.stdout or "什么都没测到" in bad.stdout, bad.stdout[-1200:]
+
+    good = _run_resize_check((ROOT / "gui" / "ui.html").as_uri())
+    assert good.returncode == 0, (good.returncode, good.stdout[-1200:], good.stderr[-600:])
+    assert "2 个地标" in good.stdout, good.stdout[-1200:]
+    assert "✓ 1 个尺寸全过" in good.stdout, good.stdout[-1200:]
 
 
 def case_product_dir_holds_only_the_product():
@@ -3021,8 +3330,27 @@ def case_report_survives_in_work_dir_for_later_review():
         assert isinstance(data, dict) and data, "报告读出来是空的"
 
 
+def _recycle_record_contains(path: Path) -> bool:
+    """在产物所在盘的 `$Recycle.Bin` 的 `$I` 记录里查原路径。"""
+    root = Path(path.drive + "\\") / "$Recycle.Bin"
+    if not root.is_dir():
+        return False
+    needle = os.path.realpath(path).casefold()
+    for sid_dir in root.iterdir():
+        if not sid_dir.is_dir():
+            continue
+        for record in sid_dir.glob("$I*"):
+            try:
+                text = record.read_bytes().decode("utf-16-le", errors="ignore").casefold()
+            except OSError:
+                continue
+            if needle in text:
+                return True
+    return False
+
+
 def case_discard_recycles_the_product_dir():
-    """结果页的「取消」仍然只收产物目录（现在里面只有成品）。"""
+    """结果页的「取消」真的把产物目录送进回收站，不只返回 ok。"""
     import tempfile
 
     with tempfile.TemporaryDirectory() as td:
@@ -3036,6 +3364,10 @@ def case_discard_recycles_the_product_dir():
         api._sessions[job.job_id] = session
         r = api.discard(job.job_id)
         assert r.get("ok") is True, r
+        assert not session.outdir.exists(), f"产物目录还在盘上：{session.outdir}"
+        assert _recycle_record_contains(session.outdir), (
+            f"回收站里查不到原路径记录：{session.outdir}"
+        )
 
 
 def case_repack_after_title_change_reuses_the_same_work_dir():
@@ -3117,11 +3449,22 @@ def case_ui_every_button_has_a_listener():
     内部，但 `#btn-review` 从来没挂过监听 —— 按钮亮着、点了没反应，整屏不可达。
     写完一个视图很容易漏掉「接电」，这条就是拿电笔挨个点一遍。
     """
-    src = _ui_source()
-    ids = sorted(set(re.findall(r'id="(btn-[a-z0-9-]+)"', src)))
-    assert len(ids) >= 15, "按钮数量不对劲：" + str(len(ids))
-    dead = [b for b in ids if 'el("' + b + '").addEventListener' not in src]
-    assert not dead, "这些按钮没有监听：" + repr(dead)
+    got = _rendered_dom(
+        "",
+        """
+        var ids = Array.prototype.slice.call(document.querySelectorAll('[id^="btn-"]'))
+          .map(function (e) { return e.id; })
+          .filter(function (id, i, all) { return all.indexOf(id) === i; })
+          .sort();
+        var registered = window.__registeredListeners || [];
+        var dead = ids.filter(function (id) {
+          return !registered.some(function (r) { return r.id === id; });
+        });
+        return { ids: ids, count: ids.length, dead: dead };
+        """,
+    )
+    assert got["count"] >= 15, got
+    assert got["dead"] == [], got
 
 
 def case_ui_every_view_is_reachable():
@@ -3159,15 +3502,38 @@ def case_ui_done_page_has_no_azw3_row():
     `payload.alerts`（见 `case_azw3_failure_reason_goes_into_the_done_alert_area`），
     界面只画告警区，不再读 `payload.azw3`。
     """
-    src = _ui_source()
-    assert 'id="d-azw3-row"' not in src, "⑤ 页「另存」那一行还在"
-    assert 'id="d-azw3"' not in src, "⑤ 页 d-azw3 节点还在"
-    assert "Kindle 用" not in src, "⑤ 页还在说「Kindle 用」"
-    assert 'el("d-azw3-row")' not in src, "renderDone 还在填「另存」那行"
-    assert "payload.azw3" not in src, "⑤ 页还在读 payload.azw3"
-    assert ".done-kv[hidden]" not in src, "「另存」行的隐藏样式还留着"
-    assert "function bytes_human" not in src, "没有调用方的大小换算函数还留着"
-    assert 'id="d-alerts"' in src, "告警区被误删了（AZW3 失败原因要并进这里）"
+    got = _rendered_dom(
+        """window.__renderDone({
+          stem: "样本", title: "样本", author: "", chapters: 1,
+          alerts: [{level: "loss", text: "AZW3 failed"}],
+          azw3: "SHOULD_NOT_APPEAR", epub: "SHOULD_NOT_APPEAR.epub"
+        });""",
+        """
+        var view = document.querySelector("#view-done");
+        var alerts = document.querySelector("#d-alerts");
+        return {
+          noAzw3Row: !document.querySelector("#d-azw3-row"),
+          noAzw3Node: !document.querySelector("#d-azw3"),
+          noKindleCopy: !view.textContent.includes("Kindle 用"),
+          noInjectedAzw3Output: !view.innerHTML.includes("SHOULD_NOT_APPEAR"),
+          noDoneKvHidden: !document.querySelector(".done-kv[hidden]"),
+          alertsExists: !!alerts,
+          alertsVisible: !!alerts && !alerts.hidden,
+          alertText: alerts ? alerts.textContent : "",
+          kvCount: document.querySelectorAll("#view-done .done-kv").length
+        };
+        """,
+    )
+    for key in (
+        "noAzw3Row", "noAzw3Node", "noKindleCopy", "noInjectedAzw3Output",
+        "noDoneKvHidden", "alertsExists", "alertsVisible",
+    ):
+        assert got[key] is True, (key, got)
+    assert "AZW3 failed" in got["alertText"], got
+    assert got["kvCount"] == 2, got
+    # Type-2 unobservable property: no uncalled helper; retained, not replaceable
+    # by observing rendered output.
+    assert "function bytes_human" not in _ui_source(), "没有调用方的大小换算函数还留着"
 
 
 def case_ui_polling_respects_the_job_badge():
@@ -3178,7 +3544,7 @@ def case_ui_polling_respects_the_job_badge():
     done=true 就把人弹回结果页。
     """
     src = _ui_source()
-    n = src.count("jobId !== activeJobId")
+    n = src.count("jobId !== state.activeJobId")
     assert n >= 4, "轮询的门牌校验少了（then/catch 各一道，两处轮询共四道）：" + str(n)
 
 
@@ -3230,17 +3596,57 @@ def case_ui_drop_has_welcome_state():
     与 item.type，getAsFile()/webkitGetAsEntry() 都是 null），书/非书判不出来，
     所以不再分三档；拖文件进来只有这一句。
     """
-    src = _ui_source()
-    assert '<span class="t-idle">把书拖到这里</span>' in src, "首屏平时那句没了"
-    assert '<span class="t-drag">请松手</span>' in src, "迎宾态文案不对（应为「请松手」）"
-    # 平时态默认可见，迎宾态默认藏起来
-    assert ".drop-title .t-idle { opacity: 1" in src, "平时态没有默认可见"
-    assert '#drop-area[data-drop="drag"] .drop-title .t-drag' in src, "迎宾态没接上"
-    # 换态时平时那句要退场，否则两句话叠在一起
-    assert '#drop-area[data-drop="drag"] .drop-title .t-idle' in src, "迎宾时平时那句没退场"
-    # 旧的三档判词一个都不许留
-    for gone in ("书稿已得", "非书也", "t-book", "t-other"):
-        assert gone not in src, "旧的三档判词还在：" + gone
+    got = _rendered_dom(
+        """
+        (function () {
+          document.body.setAttribute("data-view", "drop");
+          var area = document.querySelector("#drop-area");
+          area.removeAttribute("data-drop");
+          var dt = new DataTransfer();
+          dt.items.add(new File(["x"], "x.txt", {type: "text/plain"}));
+          ["dragenter", "dragover"].forEach(function (name) {
+            area.dispatchEvent(new DragEvent(name, {
+              bubbles: true, cancelable: true, dataTransfer: dt, clientX: 100, clientY: 100
+            }));
+          });
+        })();
+        """,
+        """
+        return new Promise(function (resolve) {
+          var started = performance.now();
+          var sample = function () {
+            var idle = document.querySelector(".drop-title .t-idle");
+            var drag = document.querySelector(".drop-title .t-drag");
+            var idleOpacity = idle ? getComputedStyle(idle).opacity : "missing";
+            var dragOpacity = drag ? getComputedStyle(drag).opacity : "missing";
+            if ((idleOpacity === "0" && dragOpacity === "1") || performance.now() - started > 2000) {
+              var view = document.querySelector("#view-drop");
+              resolve({
+                dataDrop: document.querySelector("#drop-area").getAttribute("data-drop"),
+                idleText: idle ? idle.textContent : "",
+                dragText: drag ? drag.textContent : "",
+                idleOpacity: idleOpacity,
+                dragOpacity: dragOpacity,
+                noOldBookCopy: !view.textContent.includes("书稿已得"),
+                noOldOtherCopy: !view.textContent.includes("非书也"),
+                noOldClasses: !document.querySelector(".t-book") && !document.querySelector(".t-other")
+              });
+              return;
+            }
+            setTimeout(sample, 25);
+          };
+          sample();
+        });
+        """,
+    )
+    assert got["dataDrop"] == "drag", got
+    assert got["idleText"] == "把书拖到这里", got
+    assert got["dragText"] == "请松手", got
+    assert got["idleOpacity"] == "0", got
+    assert got["dragOpacity"] == "1", got
+    assert got["noOldBookCopy"] is True, got
+    assert got["noOldOtherCopy"] is True, got
+    assert got["noOldClasses"] is True, got
 
 
 def case_ui_drop_does_not_classify_during_drag():
@@ -3249,12 +3655,60 @@ def case_ui_drop_does_not_classify_during_drag():
     实测：dragenter/dragover 里 getAsFile()/webkitGetAsEntry() 全是 null，
     .lnk 连 MIME 都没有 —— 判了也是猜。判词退场，交给松手后的流程。
     """
-    src = _ui_source()
-    for gone in ("var BOOK_MIME", "var NOT_BOOK", "function classifyDrag", "function kindsOf"):
-        assert gone not in src, "悬停期的 MIME 判据还留着：" + gone
-    drag = src[src.find('["dragenter", "dragover"].forEach'):]
-    drag = drag[:drag.find('["dragleave", "dragend"].forEach')]
-    assert "it.type" not in drag and "item.type" not in drag, "悬停处理仍读 MIME"
+    got = _rendered_dom(
+        """
+        (function () {
+          var area = document.querySelector("#drop-area");
+          document.body.setAttribute("data-view", "drop");
+          area.removeAttribute("data-drop");
+          document.body.setAttribute("data-drop-active", "0");
+          var reads = {mimeItemType: 0, getAsFile: 0, webkitGetAsEntry: 0};
+          window.__dragReads = reads;
+          var dt = new DataTransfer();
+          var item = dt.items.add(new File(["x"], "x.docx", {type: "application/word"}));
+          if (item) {
+            var originalType = item.type;
+            Object.defineProperty(item, "type", {
+              configurable: true,
+              get: function () { reads.mimeItemType++; return originalType; }
+            });
+            var originalGetAsFile = item.getAsFile.bind(item);
+            item.getAsFile = function () { reads.getAsFile++; return originalGetAsFile(); };
+            if (item.webkitGetAsEntry) {
+              var originalEntry = item.webkitGetAsEntry.bind(item);
+              item.webkitGetAsEntry = function () { reads.webkitGetAsEntry++; return originalEntry(); };
+            }
+          }
+          function dispatch(name) {
+            area.dispatchEvent(new DragEvent(name, {
+              bubbles: true, cancelable: true, dataTransfer: dt, clientX: 100, clientY: 100
+            }));
+          }
+          dispatch("dragenter");
+          dispatch("dragover");
+        })();
+        """,
+        """
+        var area = document.querySelector("#drop-area");
+        var view = document.querySelector("#view-drop");
+        var forbiddenAttributes = ["data-kind", "data-verdict", "data-book", "data-other", "data-mime", "data-file-kind", "data-drop-kind", "data-drop-result"];
+        return {
+          dataDrop: area.getAttribute("data-drop"),
+          dropActive: document.body.getAttribute("data-drop-active"),
+          noExtraKindAttributes: forbiddenAttributes.every(function(name){ return !area.hasAttribute(name); }),
+          noBookOtherVerdictCopy: !view.textContent.includes("书稿已得") && !view.textContent.includes("非书也"),
+          noBookOtherClasses: !document.querySelector(".t-book") && !document.querySelector(".t-other"),
+          reads: window.__dragReads
+        };
+        """,
+    )
+    assert got["dataDrop"] == "drag", got
+    assert got["dropActive"] == "1", got
+    assert got["noExtraKindAttributes"] is True, got
+    assert got["noBookOtherVerdictCopy"] is True, got
+    assert got["noBookOtherClasses"] is True, got
+    reads = got["reads"]
+    assert reads == {"mimeItemType": 0, "getAsFile": 0, "webkitGetAsEntry": 0}, got
 
 
 def case_ui_drop_state_holds_until_verdict():
@@ -3270,38 +3724,116 @@ def case_ui_drop_state_holds_until_verdict():
       3. __onDropPath 到达先取消定时器，别让它在下一屏里再动一次状态。
     另外「完全没表态」（state 为空）时仍应立即清掉，不留残影。
     """
-    src = _ui_source()
-    assert 'area.removeAttribute("data-drop")' in src, "没有清掉 data-drop"
-    assert 'document.body.setAttribute("data-drop-active", state ? "1" : "0")' in src, \
-        "没复位 body 上的拖拽标记（主题按钮与「关于」的透明度就回不来）"
+    got = _rendered_dom(
+        """
+        (function () {
+          document.body.setAttribute("data-view", "drop");
+          var area = document.querySelector("#drop-area");
+          area.removeAttribute("data-drop");
+          document.body.setAttribute("data-drop-active", "0");
+          window.__dt = new DataTransfer();
+          window.__dt.items.add(new File(["x"], "x.txt", {type: "text/plain"}));
+          window.__fire = function (name, relatedTarget) {
+            document.querySelector("#drop-area").dispatchEvent(new DragEvent(name, {
+              bubbles: true, cancelable: true, dataTransfer: window.__dt,
+              clientX: 120, clientY: 80, relatedTarget: relatedTarget || null
+            }));
+          };
+          window.__timeouts = [];
+          var origSetTimeout = window.setTimeout;
+          window.setTimeout = function (fn, ms) {
+            window.__timeouts.push(ms);
+            return origSetTimeout.call(this, fn, ms);
+          };
+        })();
+        """,
+        """
+        return new Promise(function (resolve) {
+          var area = document.querySelector("#drop-area");
+          var body = document.body;
+          var out = {};
+          body.setAttribute("data-view", "result");
+          window.__fire("dragenter");
+          out.otherViewNoDrop = !area.hasAttribute("data-drop");
+          body.setAttribute("data-view", "drop");
 
-    i = src.find("// 松手必须收墨")
-    assert i >= 0, "找不到松手那一段（注释被删了？）"
-    block = src[i:i + 2200]
+          var rect = area.getBoundingClientRect();
+          window.__fire("dragenter");
+          out.welcome = area.getAttribute("data-drop");
+          out.active = body.getAttribute("data-drop-active");
+          out.bloomSeatedAfterFirst = window.__getDropVars().bloomSeated;
+          out.xIsPx = /^[\\d.]+px$/.test(area.style.getPropertyValue("--x"));
+          out.yIsPx = /^[\\d.]+px$/.test(area.style.getPropertyValue("--y"));
+          out.xFollows = Math.abs(parseFloat(area.style.getPropertyValue("--x")) - (120 - rect.left)) <= 1;
+          out.yFollows = Math.abs(parseFloat(area.style.getPropertyValue("--y")) - (80 - rect.top)) <= 1;
 
-    assert "var dropClearTimer = null;" in block, "没有兜底定时器的变量"
-    assert 'var state = area.getAttribute("data-drop");' in block, \
-        "drop 时没读当前状态，无法判断该不该保持"
-    assert 'if (state === "drag")' in block, \
-        "迎宾态没有保持状态（又回到无条件清态）"
-    m = re.search(r"setTimeout\(function \(\) \{[^}]*\}, (\d+)\);", block)
-    assert m, "没有挂兜底定时器"
-    assert 600 <= int(m.group(1)) <= 800, "兜底定时器不在 600–800ms：" + m.group(1)
-    assert 'setDropState("");' in block, "没表态时没有立即清态"
+          window.__fire("drop");
+          out.holdsImmediately = area.getAttribute("data-drop");
+          out.timerAfterDrop = window.__getDropVars().dropClearTimer !== null;
+          window.__onDropPath("C:/x.txt");
+          out.afterPath = area.getAttribute("data-drop");
+          out.timerAfterPath = window.__getDropVars().dropClearTimer;
+          out.bloomReset = window.__getDropVars().bloomSeated;
+          window.__setView("drop");
+          body.setAttribute("data-view", "drop");
 
-    j = src.find("window.__onDropPath = function (path) {")
-    assert j >= 0, "找不到 __onDropPath"
-    tail = src[j:j + 500]
-    assert "clearTimeout(dropClearTimer)" in tail, "__onDropPath 没取消兜底定时器"
-    assert 'setDropState("");' in tail, "松手进导入时没清态"
+          setTimeout(function () {
+            // 导入的回包是异步的，可能又把视图切走；这一段测的是首屏拖放。
+            window.__setView("drop");
+            body.setAttribute("data-view", "drop");
+            out.afterPathWait = area.getAttribute("data-drop");
 
-    assert 'if (name === "dragleave" && ev.relatedTarget) { return; }' in src, \
-        "子元素之间移动会误清态（或反之根本没兜底）"
-    assert 'document.body.getAttribute("data-view") !== "drop"' in src, \
-        "别的屏也会冒墨团"
-    # 墨心跟手：坐标要写成相对 #drop-area 的像素值，写死百分比就不跟手了
-    assert "getBoundingClientRect()" in src and 'style.setProperty("--x"' in src, \
-        "墨团没跟光标"
+            area.removeAttribute("data-drop");
+            window.__fire("drop");
+            out.unstatedDrop = area.getAttribute("data-drop");
+
+            window.__fire("dragenter");
+            window.__fire("dragleave", document.body);
+            out.relatedTargetKeeps = area.getAttribute("data-drop");
+            window.__fire("dragleave", null);
+            out.dragleaveClears = area.getAttribute("data-drop");
+
+            window.__timeouts = [];
+            window.__fire("dragenter");
+            window.__fire("drop");
+            var start = performance.now();
+            var iv = setInterval(function () {
+              if (!area.getAttribute("data-drop")) {
+                clearInterval(iv);
+                out.fallbackClearAt = Math.round(performance.now() - start);
+                out.fallbackDelays = window.__timeouts.slice();
+                resolve(out);
+              }
+            }, 25);
+            setTimeout(function () {
+              if (out.fallbackClearAt === undefined) {
+                clearInterval(iv);
+                out.fallbackClearAt = null;
+                resolve(out);
+              }
+            }, 1100);
+          }, 900);
+        });
+        """,
+    )
+    assert got["otherViewNoDrop"] is True, got
+    assert got["welcome"] == "drag", got
+    assert got["active"] == "1", got
+    assert got["bloomSeatedAfterFirst"] is True, got
+    assert got["xIsPx"] is True and got["yIsPx"] is True, got
+    assert got["xFollows"] is True and got["yFollows"] is True, got
+    assert got["holdsImmediately"] == "drag", got
+    assert got["timerAfterDrop"] is True, got
+    assert got["afterPath"] is None, got
+    assert got["timerAfterPath"] is None, got
+    assert got["bloomReset"] is False, got
+    assert got["afterPathWait"] is None, got
+    assert got["unstatedDrop"] is None, got
+    assert got["relatedTargetKeeps"] == "drag", got
+    assert got["dragleaveClears"] is None, got
+    assert got["fallbackClearAt"] is not None, got
+    assert got["fallbackClearAt"] >= 600, got
+    assert any(600 <= delay <= 800 for delay in got["fallbackDelays"]), got
 
 
 def case_ui_drag_colors_come_from_cover_palette():
@@ -3311,7 +3843,7 @@ def case_ui_drag_colors_come_from_cover_palette():
     用户之后挑封面会见到同一套；墨是兜底色。深浅各一档，跟着主题走。
     """
     src = _ui_source()
-    m = re.search(r"var DRAG_COLORS = \[(.+?)\n  \];", src, re.DOTALL)
+    m = re.search(r"state\.DRAG_COLORS = \[(.+?)\n  \];", src, re.DOTALL)
     assert m, "找不到五色表 DRAG_COLORS（或被改成了别处）"
     block = m.group(1).lower()
 
@@ -3340,36 +3872,84 @@ def case_ui_drop_first_frame_snaps_into_place():
     坐标要挂 bloom-snap 关掉过渡，写完逼一次样式计算让坐标当场就位，再摘掉类。
     只钉实现不变量，不钉具体毫秒数。
     """
-    src = _ui_source()
-    assert "#drop-area.bloom-snap .bloom { transition: opacity 300ms linear; }" in src, \
-        "没有关位移过渡的口子：首帧墨团会从兜底位置飘过去"
-    assert "#drop-area.bloom-snap .bloom { transition: none;" not in src, \
-        "连淡入也掐了：墨团会硬跳出来"
-    # 关过渡 / 写坐标 / 逼样式 / 摘类的顺序不能乱：先摘类再写坐标就白关了
-    body = src[src.find("function placeBloom"):]
-    body = body[:body.find("function setDropState")]
-    # 「第一次」必须靠自己的标记判：placeBloom 是在 setDropState 之后调的，
-    # 那时候 data-drop 已经挂上了，拿它判永远判不出首帧
-    assert "var bloomSeated = false;" in src, "没有记「这一次是否已经就位」的标记"
-    assert "var first = !bloomSeated;" in body, "分不出是不是第一次显形"
-    assert 'classList.remove("bloom-snap");\n      bloomSeated = true;' in body, \
-        "就位之后没记下来，后续每一下 dragover 都会关过渡（跟手就变成硬跳）"
-    assert "bloomSeated = false;" in src[src.find("function setDropState"):src.find("function setDropState") + 400], \
-        "收墨时没复位，第二次拖进来又会从兜底位置飘过来"
-    for piece in ('area.classList.add("bloom-snap")',
-                  'style.setProperty("--x"',
-                  'style.setProperty("--y"',
-                  'getComputedStyle(area.querySelector(".bloom")).transform',
-                  'area.classList.remove("bloom-snap")'):
-        assert piece in body, "首次显形没做对：" + piece
-    order = [body.find(p) for p in ('classList.add("bloom-snap")',
-                                    'style.setProperty("--x"',
-                                    "getComputedStyle(",
-                                    'classList.remove("bloom-snap")')]
-    assert order == sorted(order), "关过渡的顺序不对（必须在写坐标之前挂、量完之后摘）"
-    # 只在首次挂：后续跟手还得留着那条缓动，否则墨团是硬贴着光标走
-    assert body.count('classList.add("bloom-snap")') == 1, \
-        "不是首次也会关过渡，跟手就不跟了"
+    got = _rendered_dom(
+        """
+        (function () {
+          document.body.setAttribute("data-view", "drop");
+          var area = document.querySelector("#drop-area");
+          area.removeAttribute("data-drop");
+          window.__dt = new DataTransfer();
+          window.__dt.items.add(new File(["x"], "x.txt", {type: "text/plain"}));
+          window.__fireAt = function (x, y) {
+            document.querySelector("#drop-area").dispatchEvent(new DragEvent("dragover", {
+              bubbles: true, cancelable: true, dataTransfer: window.__dt, clientX: x, clientY: y
+            }));
+          };
+          window.__snapshots = [];
+          var origGcs = window.getComputedStyle;
+          window.getComputedStyle = function (el) {
+            if (el && el.classList && el.classList.contains("bloom") && area.classList.contains("bloom-snap")) {
+              var cs = origGcs.call(window, el);
+              window.__snapshots.push({
+                x: area.style.getPropertyValue("--x"),
+                y: area.style.getPropertyValue("--y"),
+                property: cs.transitionProperty,
+                duration: cs.transitionDuration
+              });
+            }
+            return origGcs.apply(window, arguments);
+          };
+        })();
+        """,
+        """
+        var area = document.querySelector("#drop-area");
+        var rect = area.getBoundingClientRect();
+        var out = {};
+        window.__fireAt(120, 80);
+          out.seatedAfterFirst = window.__getDropVars().bloomSeated;
+          out.snapRemovedAfterFirst = !area.classList.contains("bloom-snap");
+          out.firstSnapshots = window.__snapshots.slice();
+          out.firstX = area.style.getPropertyValue("--x");
+          out.firstY = area.style.getPropertyValue("--y");
+          out.firstXFollows = Math.abs(parseFloat(out.firstX) - (120 - rect.left)) <= 1;
+          out.firstYFollows = Math.abs(parseFloat(out.firstY) - (80 - rect.top)) <= 1;
+
+          window.__fireAt(200, 140);
+          out.snapshotsAfterSecond = window.__snapshots.length;
+          out.secondX = area.style.getPropertyValue("--x");
+          out.secondXFollows = Math.abs(parseFloat(out.secondX) - (200 - rect.left)) <= 1;
+
+          window.__fireAt(200, 140);
+        area.dispatchEvent(new DragEvent("drop", {
+          bubbles: true, cancelable: true, dataTransfer: window.__dt
+        }));
+        out.dropScheduledTimer = window.__getDropVars().dropClearTimer !== null;
+        area.dispatchEvent(new DragEvent("dragleave", {
+          bubbles: true, cancelable: true, dataTransfer: window.__dt, relatedTarget: null
+        }));
+        out.seatedAfterDrop = window.__getDropVars().bloomSeated;
+
+          area.classList.add("bloom-snap");
+          var cs = getComputedStyle(document.querySelector(".bloom"));
+          out.manualProperty = cs.transitionProperty;
+          out.manualDuration = cs.transitionDuration;
+        area.classList.remove("bloom-snap");
+        return out;
+        """,
+    )
+    assert got["seatedAfterFirst"] is True, got
+    assert got["snapRemovedAfterFirst"] is True, got
+    assert len(got["firstSnapshots"]) == 1, got
+    snap = got["firstSnapshots"][0]
+    assert snap["property"] == "opacity", got
+    assert snap["duration"] in ("0.1s", "0.18s", "0.28s"), got
+    assert got["firstXFollows"] is True and got["firstYFollows"] is True, got
+    assert got["snapshotsAfterSecond"] == 1, got
+    assert got["secondXFollows"] is True, got
+    assert got["dropScheduledTimer"] is True, got
+    assert got["seatedAfterDrop"] is False, got
+    assert got["manualProperty"] == "opacity", got
+    assert got["manualDuration"] in ("0.1s", "0.18s", "0.28s"), got
 
 
 def case_ui_drag_office_docs_get_no_verdict():
@@ -3378,10 +3958,46 @@ def case_ui_drag_office_docs_get_no_verdict():
     2026-11-17 起悬停期不分类，办公文档和别的文件走同一条路：迎宾 → 松手 →
     Python 按后缀拒。这条钉住「不许偷偷把办公文档的判词加回来」。
     """
-    src = _ui_source()
-    for gone in ("NOT_BOOK_DOC", "msword", "openxmlformats", "kswps",
-                 "oasis.opendocument", "vnd.ms-excel", "vnd.ms-powerpoint"):
-        assert gone not in src, "办公文档的 MIME 判据又回来了：" + gone
+    got = _rendered_dom(
+        'document.body.setAttribute("data-view", "drop");',
+        """
+        var area = document.querySelector("#drop-area");
+        var view = document.querySelector("#view-drop");
+        var samples = [
+          ["x.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+          ["x.xlsx", "application/vnd.ms-excel"],
+          ["x.pptx", "application/vnd.ms-powerpoint"],
+          ["x.odt", "application/vnd.oasis.opendocument.text"],
+          ["x.wps", "application/kswps"]
+        ];
+        var results = samples.map(function (pair) {
+          area.removeAttribute("data-drop");
+          var dt = new DataTransfer();
+          dt.items.add(new File(["x"], pair[0], {type: pair[1]}));
+          ["dragenter", "dragover"].forEach(function (name) {
+            area.dispatchEvent(new DragEvent(name, {
+              bubbles: true, cancelable: true, dataTransfer: dt, clientX: 100, clientY: 100
+            }));
+          });
+          return {
+            name: pair[0],
+            state: area.getAttribute("data-drop"),
+            bookCopy: view.textContent.includes("书稿已得"),
+            otherCopy: view.textContent.includes("非书也"),
+            bookClass: !!document.querySelector(".t-book"),
+            otherClass: !!document.querySelector(".t-other")
+          };
+        });
+        return {results: results};
+        """,
+    )
+    assert len(got["results"]) == 5, got
+    for row in got["results"]:
+        assert row["state"] == "drag", row
+        assert row["bookCopy"] is False, row
+        assert row["otherCopy"] is False, row
+        assert row["bookClass"] is False, row
+        assert row["otherClass"] is False, row
 
 
 def case_ui_drag_without_files_type_is_silent():
@@ -3409,9 +4025,38 @@ def case_ui_drag_page_text_is_not_a_book():
     旧实现在 dt.types 里排 text/plain 等名单；现在只看有没有 "Files"，
     名单连同 MIME 判据一起退场 —— 这条钉住名单不许默默回来。
     """
-    src = _ui_source()
-    assert "TEXT_DRAG" not in src, "选中文字的老 MIME 名单还留着"
-    assert "text/plain" not in src, "还在按 MIME 认书"
+    got = _rendered_dom(
+        'document.body.setAttribute("data-view", "drop");',
+        """
+        var area = document.querySelector("#drop-area");
+        var view = document.querySelector("#view-drop");
+        area.removeAttribute("data-drop");
+        var dt = new DataTransfer();
+        dt.items.add("hello", "text/plain");
+        ["dragenter", "dragover"].forEach(function (name) {
+          area.dispatchEvent(new DragEvent(name, {
+            bubbles: true, cancelable: true, dataTransfer: dt, clientX: 100, clientY: 100
+          }));
+        });
+        area.dispatchEvent(new DragEvent("drop", {
+          bubbles: true, cancelable: true, dataTransfer: dt
+        }));
+        return {
+          dataDrop: area.getAttribute("data-drop"),
+          dropActive: document.body.getAttribute("data-drop-active"),
+          bookCopy: view.textContent.includes("书稿已得"),
+          otherCopy: view.textContent.includes("非书也"),
+          bookClass: !!document.querySelector(".t-book"),
+          otherClass: !!document.querySelector(".t-other")
+        };
+        """,
+    )
+    assert got["dataDrop"] is None, got
+    assert got["dropActive"] in (None, "0"), got
+    assert got["bookCopy"] is False, got
+    assert got["otherCopy"] is False, got
+    assert got["bookClass"] is False, got
+    assert got["otherClass"] is False, got
 
 
 def case_ui_drag_exe_and_json_get_no_verdict():
@@ -3419,10 +4064,45 @@ def case_ui_drag_exe_and_json_get_no_verdict():
 
     2026-11-17 起判词退场；这条钉住 MIME 黑名单不许加回来。
     """
-    src = _ui_source()
-    for gone in ("x-msdownload", "application/json", "x-msi", "zip-compressed",
-                 "isNotBook"):
-        assert gone not in src, "MIME 黑名单又回来了：" + gone
+    got = _rendered_dom(
+        'document.body.setAttribute("data-view", "drop");',
+        """
+        var area = document.querySelector("#drop-area");
+        var view = document.querySelector("#view-drop");
+        var samples = [
+          ["x.exe", "application/x-msdownload"],
+          ["x.json", "application/json"],
+          ["x.msi", "application/x-msi"],
+          ["x.zip", "application/zip-compressed"]
+        ];
+        var results = samples.map(function (pair) {
+          area.removeAttribute("data-drop");
+          var dt = new DataTransfer();
+          dt.items.add(new File(["x"], pair[0], {type: pair[1]}));
+          ["dragenter", "dragover"].forEach(function (name) {
+            area.dispatchEvent(new DragEvent(name, {
+              bubbles: true, cancelable: true, dataTransfer: dt, clientX: 100, clientY: 100
+            }));
+          });
+          return {
+            name: pair[0],
+            state: area.getAttribute("data-drop"),
+            bookCopy: view.textContent.includes("书稿已得"),
+            otherCopy: view.textContent.includes("非书也"),
+            bookClass: !!document.querySelector(".t-book"),
+            otherClass: !!document.querySelector(".t-other")
+          };
+        });
+        return {results: results};
+        """,
+    )
+    assert len(got["results"]) == 4, got
+    for row in got["results"]:
+        assert row["state"] == "drag", row
+        assert row["bookCopy"] is False, row
+        assert row["otherCopy"] is False, row
+        assert row["bookClass"] is False, row
+        assert row["otherClass"] is False, row
 
 
 def case_ui_drag_color_is_stable_within_one_drag():
@@ -3457,13 +4137,52 @@ def case_ui_azw3_tick_initial_comes_from_the_backend():
     规则只许在 `prefs.outputs_for()` / `azw3_checkbox()` 一处实现，
     界面只负责把后端给的初值摆上去。
     """
-    src = _ui_source()
-    meta = src[src.find("function renderMeta"):]
-    meta = meta[:meta.find('setView("meta")')]
-    assert 'el("m-azw3").checked = false;' not in meta, \
-        "初值又写死了：应取 app_info().azw3_tick.checked"
-    # 必须真的读那个键（名字对不上就等于没接）
-    assert "azw3_tick" in src, "界面没读 app_info().azw3_tick"
+    got = _rendered_dom(
+        "",
+        """
+        return (async function () {
+          var box = document.querySelector("#m-azw3");
+          var row = document.querySelector("#m-azw3-row");
+          var out = {};
+          var waitFor = function (predicate) {
+            return new Promise(function (resolve) {
+              var started = performance.now();
+              var tick = function () {
+                if (predicate() || performance.now() - started > 1000) { resolve(); return; }
+                setTimeout(tick, 20);
+              };
+              tick();
+            });
+          };
+          window.__setAzw3Tick({checked: true, locked: false});
+          window.__renderMeta({});
+          await waitFor(function () { return box.checked && box.getAttribute("aria-disabled") === "false"; });
+          out.unlockedChecked = box.checked;
+          out.unlockedAria = box.getAttribute("aria-disabled");
+          out.unlockedFixed = row.classList.contains("is-fixed");
+          window.__setAzw3Tick({checked: true, locked: true});
+          window.__renderMeta({});
+          await waitFor(function () { return box.getAttribute("aria-disabled") === "true" && row.classList.contains("is-fixed"); });
+          out.lockedChecked = box.checked;
+          out.lockedAria = box.getAttribute("aria-disabled");
+          out.lockedFixed = row.classList.contains("is-fixed");
+          window.__setAzw3Tick({checked: false, locked: false});
+          window.__renderMeta({});
+          await waitFor(function () { return !box.checked && box.getAttribute("aria-disabled") === "false"; });
+          out.offChecked = box.checked;
+          out.offAria = box.getAttribute("aria-disabled");
+          return out;
+        })();
+        """,
+    )
+    assert got["unlockedChecked"] is True, got
+    assert got["unlockedAria"] == "false", got
+    assert got["unlockedFixed"] is False, got
+    assert got["lockedChecked"] is True, got
+    assert got["lockedAria"] == "true", got
+    assert got["lockedFixed"] is True, got
+    assert got["offChecked"] is False, got
+    assert got["offAria"] == "false", got
 
 
 def case_ui_azw3_locked_tick_uses_no_disabled():
@@ -3525,7 +4244,7 @@ def case_ui_azw3_sends_the_real_tick_state():
     src = _ui_source()
     start = src[src.find("function startBuild"):]
     start = start[:start.find("busyEnter")]
-    assert 'azw3: el("m-azw3").checked' in start, \
+    assert 'azw3: state.el("m-azw3").checked' in start, \
         "startBuild 没送真实的勾选状态"
     assert "azw3: false" not in start, "还在写死 false"
 
@@ -3538,9 +4257,44 @@ def case_ui_no_longer_gates_azw3_on_calibre():
     Calibre」的文案，跟实际能力矛盾。`locked`（已定、归偏好页管）是另一件事，
     仍按偏好走。
     """
-    src = _ui_source()
-    assert "info.azw3 === false" not in src, "能力缺失那条置灰分支还在"
-    assert "这台机器没装 Calibre" not in src, "界面还在说「没装 Calibre」"
+    got = _rendered_dom(
+        """
+        (function () {
+          window.__setAzw3Tick({checked: true, locked: true});
+          window.__appInfo = {azw3: false};
+          window.__renderMeta({});
+        })();
+        """,
+        """
+        return new Promise(function (resolve) {
+          var box = document.querySelector("#m-azw3");
+          var row = document.querySelector("#m-azw3-row");
+          var view = document.querySelector("#view-meta");
+          var started = performance.now();
+          var sample = function () {
+            var done = box.getAttribute("aria-disabled") === "true" && row.classList.contains("is-fixed");
+            if (done || performance.now() - started > 1500) {
+              resolve({
+                disabledEvenWhenCapabilityFalse: box.disabled,
+                calibreCopyVisible: view.textContent.includes("Calibre") || view.textContent.includes("没装"),
+                lockedAria: box.getAttribute("aria-disabled"),
+                lockedFixed: row.classList.contains("is-fixed"),
+                checked: box.checked
+              });
+              return;
+            }
+            setTimeout(sample, 25);
+          };
+          sample();
+        });
+        """,
+    )
+    assert got["disabledEvenWhenCapabilityFalse"] is False, got
+    assert got["calibreCopyVisible"] is False, got
+    assert got["lockedAria"] == "true", got
+    assert got["lockedFixed"] is True, got
+    assert got["checked"] is True, got
+
     from gui.api import Api
 
     info = Api().app_info()
@@ -3557,36 +4311,92 @@ def case_ui_click_area_is_the_frame_inside():
     什么都不发生。「关于」按钮在框外，仍是独立按钮；标题字不吃鼠标，点字要落到
     底下的热区。
     """
-    src = _ui_source()
-    css = src[:src.find("</style>")]
+    got = _rendered_dom(
+        'window.__setView("drop");',
+        """
+        var area = document.querySelector("#drop-area");
+        var hot = document.querySelector("#drop-hot");
+        var marks = document.querySelector("#drop-area .marks");
+        var title = document.querySelector(".drop-title");
+        var ar = area.getBoundingClientRect();
+        var hr = hot.getBoundingClientRect();
+        var mr = marks.getBoundingClientRect();
+        var cs = getComputedStyle(document.querySelector(".marks i"));
+        var focusRule = "";
+        Array.prototype.forEach.call(document.styleSheets, function (sheet) {
+          try {
+            Array.prototype.forEach.call(sheet.cssRules, function (rule) {
+              if (rule.selectorText === "#drop-hot:focus-visible") { focusRule = rule.style.cssText; }
+            });
+          } catch (e) {}
+        });
+        var kids = Array.prototype.slice.call(area.children);
+        var iHot = kids.indexOf(hot), iRipple = kids.indexOf(area.querySelector(".ripple")), iMarks = kids.indexOf(marks);
 
-    def block(sel: str) -> str:
-        start = css.find(sel)
-        assert start >= 0, "样式里找不到 " + sel
-        start += len(sel)
-        return css[start:css.find("}", start)]
+        window.__calls = [];
+        hot.click();
+        var hotClicks = window.__calls.filter(function (c) { return c.method === "pick_file"; }).length;
+        window.__calls = [];
+        area.click();
+        var areaClicks = window.__calls.filter(function (c) { return c.method === "pick_file"; }).length;
 
-    hot = block("#drop-hot {")
-    for piece in ("position: absolute", "inset: 40px", "cursor: pointer"):
-        assert piece in hot, "热区样式少了：" + piece
-    marks = block("#drop-area .marks {")
-    assert "inset: 40px" in marks, ".marks 的裁切线位置变了"
-    assert "inset: 40px" in hot, "热区与裁切线必须同一个 inset，否则「框里能点」名不副实"
-    area = block("#drop-area {")
-    assert "cursor:" not in area, "#drop-area 又整块变手型了（等于满屏可点）"
-    title = block(".drop-title {")
-    assert "pointer-events: none" in title, "标题吃了鼠标，点字弹不出文件框"
-    # 监听只挂热区一份：两份会连弹两次文件框
-    assert 'el("drop-hot").addEventListener("click"' in src, "热区没接 click"
-    assert 'el("drop-area").addEventListener("click"' not in src, \
-        "#drop-area 又接了 click，会连弹两次文件框"
-    # 热区在 DOM 里要排在 .marks 前面：悬停收笔色靠 ~ 兄弟选择器
-    i_hot = src.find('<div id="drop-hot" aria-hidden="true"></div>')
-    i_ripple = src.find('<div class="ripple"')
-    i_marks = src.find('<div class="marks">')
-    assert i_hot >= 0 and i_ripple >= 0 and i_marks >= 0, "首屏的 HTML 结构缺件"
-    assert i_ripple < i_hot < i_marks, "热区的位置不对（悬停规则靠它做兄弟选择）"
-    assert "#drop-hot:hover ~ .marks i" in css, "悬停收笔色没改绑热区"
+        window.__calls = [];
+        hot.focus();
+        var enter = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+        hot.dispatchEvent(enter);
+        var enterCalls = window.__calls.filter(function (c) { return c.method === "pick_file"; }).length;
+        window.__calls = [];
+        var space = new KeyboardEvent("keydown", {key: " ", bubbles: true, cancelable: true});
+        hot.dispatchEvent(space);
+        var spaceCalls = window.__calls.filter(function (c) { return c.method === "pick_file"; }).length;
+
+        return {
+          hotMatchesHover: hot.matches(":hover"),
+          hoverColor: cs.borderTopColor,
+          hotPosition: getComputedStyle(hot).position,
+          hotCursor: getComputedStyle(hot).cursor,
+          insetTop: Math.round(hr.top - ar.top),
+          insetLeft: Math.round(hr.left - ar.left),
+          insetRight: Math.round(ar.right - hr.right),
+          insetBottom: Math.round(ar.bottom - hr.bottom),
+          sameBoxAsMarks: Math.abs(hr.left - mr.left) <= 0.5 && Math.abs(hr.top - mr.top) <= 0.5
+            && Math.abs(hr.width - mr.width) <= 0.5 && Math.abs(hr.height - mr.height) <= 0.5,
+          areaCursor: getComputedStyle(area).cursor,
+          titlePointerEvents: getComputedStyle(title).pointerEvents,
+          orderOk: iRipple >= 0 && iRipple < iHot && iHot < iMarks,
+          ariaHidden: hot.getAttribute("aria-hidden"),
+          role: hot.getAttribute("role"),
+          tabindex: hot.getAttribute("tabindex"),
+          focusRule: focusRule,
+          hotClicks: hotClicks,
+          areaClicks: areaClicks,
+          enterCalls: enterCalls,
+          spaceCalls: spaceCalls,
+          enterPrevented: enter.defaultPrevented,
+          spacePrevented: space.defaultPrevented
+        };
+        """,
+        hover="#drop-hot",
+    )
+    assert got["hotMatchesHover"] is True, got
+    assert got["hoverColor"] == "rgb(27, 29, 30)", got
+    assert got["hotPosition"] == "absolute", got
+    assert got["hotCursor"] == "pointer", got
+    assert (got["insetTop"], got["insetLeft"], got["insetRight"], got["insetBottom"]) == (40, 40, 40, 40), got
+    assert got["sameBoxAsMarks"] is True, got
+    assert got["areaCursor"] != "pointer", got
+    assert got["titlePointerEvents"] == "none", got
+    assert got["orderOk"] is True, got
+    assert got["ariaHidden"] is None, got
+    assert got["role"] == "button", got
+    assert got["tabindex"] == "0", got
+    assert "outline" in got["focusRule"] and "outline: none" not in got["focusRule"], got
+    assert got["hotClicks"] == 1, got
+    assert got["areaClicks"] == 0, got
+    assert got["enterCalls"] == 1, got
+    assert got["spaceCalls"] == 1, got
+    assert got["enterPrevented"] is True, got
+    assert got["spacePrevented"] is True, got
 
 
 def case_ui_font_initial_follows_the_prefs_page():
@@ -3597,15 +4407,28 @@ def case_ui_font_initial_follows_the_prefs_page():
     现在内嵌与否**只由偏好页 `#pf-fonts` 全局定**，付梓时直接读偏好值；
     `gui/ui.html` 里 `m-fonts` 零命中，`fontsTouched` 不存在。
     """
-    src = _ui_source()
-    meta = src[src.find("function renderMeta"):]
-    meta = meta[:meta.find('setView("meta")')]
-    # ④ 页不再有内嵌字体勾、不再落初值、不再硬写、不再读导入包默认
-    assert "m-fonts" not in src, "④ 页又出现了 m-fonts"
-    assert "fontsTouched" not in src, "fontsTouched 又出现了"
-    assert 'el("m-fonts").checked' not in meta, "④ 页又在落内嵌字体初值"
-    assert "meta.source_fonts" not in meta, "又按导入包定默认值了"
-    assert 'fonts: fontsTouched' not in src, "又从 ④ 页勾送字体了"
+    got = _rendered_dom(
+        """
+        (function () {
+          window.__renderMeta({meta: {title: "书名", author: "作者", language: "zh-CN"}});
+          window.__setCurrentJob("j1");
+          window.__calls = [];
+          window.__startBuild();
+        })();
+        """,
+        """
+        var call = window.__calls.filter(function (c) { return c.method === "build_epub"; }).pop();
+        var meta = call ? call.args[1] : {};
+        return {
+          metaFontsAbsent: !Object.prototype.hasOwnProperty.call(meta, "fonts"),
+          mFontsAbsent: !document.querySelector("#m-fonts"),
+          pfFontsExists: !!document.querySelector("#pf-fonts")
+        };
+        """,
+    )
+    assert got["metaFontsAbsent"] is True, got
+    assert got["mFontsAbsent"] is True, got
+    assert got["pfFontsExists"] is True, got
 
 
 # ---------- 第 1 组：整本糊行默认拒收 + 「仍然继续」口子 ----------
@@ -3775,16 +4598,45 @@ def case_error_page_wires_the_continue_button():
     showError 有 20 多个调用点，只有 can_continue 那一条能亮出这颗按钮；
     没亮的时候它必须 hidden，不能变成一个永远点得动的死按钮。
     """
-    src = _ui_source()
-    assert 'id="btn-err-continue"' in src
-    assert "仍然继续" in src
-    assert 'el("btn-err-continue").addEventListener' in src
-    assert "errContinue = typeof opts.continue" in src
-    assert 'el("btn-err-continue").hidden = !errContinue' in src
-    assert "if (res.can_continue)" in src
-    assert "errOpts.continue = function () { forceImport(jobId); }" in src
-    assert "function forceImport(jobId)" in src
-    assert "a.force_import(jobId)" in src
+    got = _rendered_dom(
+        "",
+        """
+        return new Promise(function (resolve) {
+          var btn = document.querySelector("#btn-err-continue");
+          window.__jobPollResult = {
+            error: "整本糊行", error_title: "清洗失败", error_detail: "detail",
+            can_continue: true
+          };
+          window.__setActiveJobId("j1");
+          window.__calls = [];
+          window.__poll("j1");
+          var started = performance.now();
+          var tick = function () {
+            if (!btn.hidden || performance.now() - started > 1500) {
+              var visibleAfterCan = !btn.hidden;
+              var label = btn.textContent;
+              btn.click();
+              var forceCalls = window.__calls.filter(function (c) { return c.method === "force_import"; });
+              window.__showError("x", "y", {});
+              resolve({
+                visibleAfterCan: visibleAfterCan,
+                label: label,
+                forceCalls: forceCalls,
+                hiddenWithoutContinue: btn.hidden
+              });
+              return;
+            }
+            setTimeout(tick, 25);
+          };
+          tick();
+        });
+        """,
+    )
+    assert got["visibleAfterCan"] is True, got
+    assert "仍然继续" in got["label"], got
+    assert len(got["forceCalls"]) == 1, got
+    assert got["forceCalls"][0]["args"] == ["j1"], got
+    assert got["hiddenWithoutContinue"] is True, got
 
 
 def case_error_page_body_keeps_jargon_in_the_detail():
@@ -3795,22 +4647,61 @@ def case_error_page_body_keeps_jargon_in_the_detail():
     注意：断言拦的是「作为正文出现」，不是把这些话从文件里删掉 —— 挪进技术细节
     之后它们仍该在，删掉反而是把证据丢了。
     """
-    src = _ui_source()
-    # 正文位 = 那句话后面紧跟 ", "（第二个实参），技术细节位 = 前面跟着 detail:
-    for gone in ('"pywebview 的桥没有注入成功。请重启程序',
-                 '"轮询出错"',
-                 '"后端没有回应"',
-                 '"后端返回了空的结果。"',
-                 '"job_poll 返回了空值。",',
-                 'showError("打不开文件选择框", String(err)',
-                 'showError("打不开这本书", String(err)',
-                 'showError("打不开复核页", String(err)'):
-        assert gone not in src, "正文里还留着术语或堆栈：" + gone
-    assert "pywebview 的桥没有注入成功" in src, "术语被删了，而不是挪进技术细节"
-    assert 'detail: "job_poll 返回了空值。"' in src, \
-        "job_poll 那句被删了，而不是挪进技术细节"
-    assert src.count("detail: String(err)") >= 3, \
-        "英文堆栈没有挪进技术细节（至少三处 catch 分支）"
+    got = _rendered_dom(
+        """
+        window.__showError("打不开", "先换个文件试试。", {
+          detail: "pywebview 的桥没有注入成功。job_poll 返回了空值。hooks 缺失。轮询出错。Traceback: boom"
+        });
+        """,
+        """
+        var body = document.querySelector("#e-body").textContent;
+        var detail = document.querySelector("#e-detail").textContent;
+        var words = ["pywebview", "job_poll", "Traceback", "hooks", "轮询"];
+        return {
+          bodyClean: words.every(function (word) { return body.indexOf(word) < 0; }),
+          detailKeepsJargon: words.every(function (word) { return detail.indexOf(word) >= 0; }),
+          bodyText: body,
+          detailText: detail
+        };
+        """,
+    )
+    assert got["bodyClean"] is True, got
+    assert got["detailKeepsJargon"] is True, got
+
+    polled = _rendered_dom(
+        """
+        window.__setActiveJobId("j1");
+        window.__jobPollResult = {
+          error: "这本书打不开，换一本试试。",
+          error_title: "打不开",
+          error_detail: "job_poll 返回了空值。Traceback: boom",
+          can_continue: false
+        };
+        window.__poll("j1");
+        """,
+        """
+        return new Promise(function (resolve) {
+          var started = performance.now();
+          var tick = function () {
+            var body = document.querySelector("#e-body").textContent;
+            var detail = document.querySelector("#e-detail").textContent;
+            if (body || performance.now() - started > 1500) {
+              resolve({
+                bodyClean: body.indexOf("job_poll") < 0 && body.indexOf("Traceback") < 0,
+                detailKeepsJargon: detail.indexOf("job_poll") >= 0 && detail.indexOf("Traceback") >= 0,
+                bodyText: body,
+                detailText: detail
+              });
+              return;
+            }
+            setTimeout(tick, 25);
+          };
+          tick();
+        });
+        """,
+    )
+    assert polled["bodyClean"] is True, polled
+    assert polled["detailKeepsJargon"] is True, polled
 
 
 def case_error_page_detail_box_lines_up_with_the_body():
@@ -3820,12 +4711,26 @@ def case_error_page_detail_box_lines_up_with_the_body():
     默认贴着 .err-main 的左缘 —— 差的正好是这 20px。矮窗下 pre 自己还带 max-height，
     和外层 .scroll 叠成两层滚动，用户不知道该滚哪一个。
     """
-    src = _ui_source()
-    assert ".err-more { margin-top: 16px; margin-left: 20px; }" in src, \
-        "技术细节没跟正文左对齐（差 20px）"
-    assert ".err-more pre { max-height: none; }" in src, \
-        "矮窗下 pre 还限高：会出现两层滚动"
-    assert "max-height: 120px" not in src, "矮窗下 pre 的旧限高还在"
+    got = _rendered_dom(
+        'window.__showError("x", "一句话。", {detail: Array(160).join("细节行\\n")});',
+        """
+        var body = document.querySelector("#e-body");
+        var pre = document.querySelector("#e-more pre");
+        var br = body.getBoundingClientRect();
+        var pr = pre.getBoundingClientRect();
+        var cs = getComputedStyle(pre);
+        return {
+          leftDelta: Math.abs(pr.left - br.left),
+          maxHeight: cs.maxHeight,
+          overflow: cs.overflow,
+          innerOverflow: pre.scrollHeight - pre.clientHeight
+        };
+        """,
+        viewport=(720, 520),
+    )
+    assert got["leftDelta"] <= 0.5, got
+    assert got["maxHeight"] == "none", got
+    assert got["innerOverflow"] <= 0, got
 
 
 def case_error_page_exits_are_a_ladder():
@@ -3835,13 +4740,25 @@ def case_error_page_exits_are_a_ladder():
     「打开所在目录」（只是看一眼）同为虚线小字 —— 后果最重的看起来最轻。
     现在它提一档成描边按钮，和下面那行小字之间拉开 7px。
     """
-    src = _ui_source()
-    assert '<button class="ghost" id="btn-err-continue"' in src, \
-        "「仍然继续」还是虚线小字"
-    assert '<button class="dashed" id="btn-err-reveal"' in src, \
-        "「打开所在目录」该留在最轻那一档"
-    assert "#view-error #btn-err-reveal { margin-top: 7px; }" in src, \
-        "两档之间没有拉开间距"
+    got = _rendered_dom(
+        'window.__showError("x", "y", {detail: "z", reveal: "C:/dir", continue: function () {}});',
+        """
+        var cont = document.querySelector("#btn-err-continue");
+        var rev = document.querySelector("#btn-err-reveal");
+        return {
+          continueClass: cont.className,
+          revealClass: rev.className,
+          revealMarginTop: getComputedStyle(rev).marginTop,
+          continueVisible: !cont.hidden,
+          revealVisible: !rev.hidden
+        };
+        """,
+    )
+    assert got["continueClass"] == "ghost", got
+    assert got["revealClass"] == "dashed", got
+    assert got["revealMarginTop"] == "7px", got
+    assert got["continueVisible"] is True, got
+    assert got["revealVisible"] is True, got
 
 
 def case_error_page_body_splits_paragraphs():
@@ -3851,12 +4768,29 @@ def case_error_page_body_splits_paragraphs():
     720×520 上正文一长就要滚半天。拆成 `<p class="err-p">` 之后段距是一个值，
     长文案才收得回来。段内的单换行仍按换行显示（`.err-p` 自己 pre-wrap），文案口径不变。
     """
-    src = _ui_source()
-    assert "function errBody(node, body)" in src, "没有拆段的渲染函数"
-    assert 'errBody(el("e-body"), body);' in src, "showError 还在用 text() 直填正文"
-    assert 'text(el("e-body"), body || "")' not in src, "旧的直填还在"
-    assert r"split(/\n{2,}/)" in src, "拆段没按空行切"
-    assert 'p.className = "err-p";' in src, "段落没有统一的类名"
+    body = "第一段\n第二行\n\n第二段\n\n\n第三段\n\n第四段"
+    got = _rendered_dom(
+        'window.__showError("x", ' + json.dumps(body, ensure_ascii=False) + ', {detail: "z"});',
+        """
+        var ps = Array.prototype.slice.call(document.querySelectorAll("#e-body p.err-p"));
+        return {
+          count: ps.length,
+          texts: ps.map(function(p){ return p.textContent; }),
+          classes: ps.map(function(p){ return p.className; }),
+          emptyParagraphs: ps.filter(function(p){ return !p.textContent.trim(); }).length,
+          singleNewlineInsideParagraph: ps.length > 0 && ps[0].textContent.indexOf("\\n") >= 0,
+          preWrap: ps.length > 0 && getComputedStyle(ps[0]).whiteSpace === "pre-wrap",
+          oldDirectTextGone: document.querySelector("#e-body").childNodes.length === ps.length
+        };
+        """,
+    )
+    assert got["count"] == 4, got
+    assert got["texts"] == ["第一段\n第二行", "第二段", "第三段", "第四段"], got
+    assert got["classes"] == ["err-p"] * 4, got
+    assert got["emptyParagraphs"] == 0, got
+    assert got["singleNewlineInsideParagraph"] is True, got
+    assert got["preWrap"] is True, got
+    assert got["oldDirectTextGone"] is True, got
 
 
 def case_error_page_spacing_is_one_scale():
@@ -3893,17 +4827,46 @@ def case_ui_context_menu_only_on_the_three_boxes():
     「这三个 id 之一」，不是「任何输入框」也不是「整页」。
     触发也不押 `contextmenu`：WebView2 关掉默认菜单之后它派不派发，各家说法不一。
     """
-    src = _ui_source()
-    assert 'var CTX_IDS = ["m-title", "m-author", "m-outdir"];' in src, "三个框的名单不对"
-    head = src[src.find("var CTX_IDS"):]
-    assert '"m-lang"' not in head[:head.find(";")], "语言框不该进来"
-    assert "if (ev.button !== 2)" in src, "没有按右键（button 2）判"
-    assert "CTX_IDS.indexOf(t.id) < 0" in src, "没有拿 id 名单挡住别的元素"
-    assert 'document.addEventListener("mousedown"' in src, "没有在 mousedown 上接右键"
-    assert "ctxOpen(t, ev.clientX, ev.clientY)" in src, "右键没有把菜单放到光标处"
-    # contextmenu 只做兜底，不许在那里开菜单
-    tail = src[src.find('document.addEventListener("contextmenu"'):]
-    assert "ctxOpen" not in tail[:240], "contextmenu 里又去开菜单了（它只该 preventDefault）"
+    got = _rendered_dom(
+        'window.__setView("meta");',
+        """
+        var menu = document.querySelector("#ctx-menu");
+        var rightClick = function (target, x, y) {
+          var el = typeof target === "string" ? document.querySelector(target) : target;
+          el.dispatchEvent(new MouseEvent("mousedown", {
+            bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y
+          }));
+          return {
+            hidden: menu.hidden,
+            left: menu.style.left,
+            top: menu.style.top
+          };
+        };
+        var title = rightClick("#m-title", 120, 90);
+        var author = rightClick("#m-author", 130, 95);
+        var outdir = rightClick("#m-outdir", 140, 100);
+        var lang = rightClick("#m-lang", 150, 105);
+        var blank = rightClick(document.body, 160, 110);
+        var contextFallback = (function () {
+          document.querySelector("#m-title").dispatchEvent(new MouseEvent("contextmenu", {
+            bubbles: true, cancelable: true, clientX: 170, clientY: 115
+          }));
+          return menu.hidden;
+        })();
+        return {
+          title: title, author: author, outdir: outdir, lang: lang, blank: blank,
+          contextFallbackHidden: contextFallback
+        };
+        """,
+    )
+    for key in ("title", "author", "outdir"):
+        assert got[key]["hidden"] is False, got
+    assert got["title"]["left"] == "120px" and got["title"]["top"] == "90px", got
+    assert got["author"]["left"] == "130px" and got["author"]["top"] == "95px", got
+    assert got["outdir"]["left"] == "140px" and got["outdir"]["top"] == "100px", got
+    assert got["lang"]["hidden"] is True, got
+    assert got["blank"]["hidden"] is True, got
+    assert got["contextFallbackHidden"] is True, got
 
 
 def case_ui_context_menu_is_the_apps_own_paper():
@@ -3912,19 +4875,36 @@ def case_ui_context_menu_is_the_apps_own_paper():
     粗看要像这身纸墨长出来的一块：纸底、墨字、印色当悬停，深浅交给变量跟着主题走。
     所以这一块里不许出现写死的白 / 灰 —— 那就是 Windows 那套弹层的样子。
     """
-    src = _ui_source()
-    i = src.find(".ctx-menu {")
-    j = src.find(".ctx-menu button:disabled")
-    assert i >= 0 and j > i, "找不到 .ctx-menu 的样式块"
-    css = src[i:j]
-    for need in ("background: var(--paper)", "border: 1px solid var(--rule)",
-                 "color: var(--ink)", "font-family: var(--sans)"):
-        assert need in css, "菜单没走界面自己的变量：" + need
-    assert "var(--seal-tint)" in src[src.find(".ctx-menu button:hover"):], \
-        "悬停没有印色那一层"
-    low = css.lower()
-    for bad in ("#fff", "#ffffff", "white", "#f0f0f0", "#e5e5e5", "#f3f3f3"):
-        assert bad not in low, "菜单里出现系统弹层的颜色：" + bad
+    got = _rendered_dom(
+        """
+        document.querySelector("#m-title").dispatchEvent(new MouseEvent("mousedown", {
+          bubbles: true, cancelable: true, button: 2, clientX: 120, clientY: 90
+        }));
+        """,
+        """
+        var menu = document.querySelector("#ctx-menu");
+        var paste = document.querySelector("#ctx-paste");
+        var mc = getComputedStyle(menu);
+        var pc = getComputedStyle(paste);
+        return {
+          hidden: menu.hidden,
+          menuBackground: mc.backgroundColor,
+          menuBorder: mc.borderTopColor,
+          menuColor: mc.color,
+          menuFont: mc.fontFamily,
+          pasteHoverBackground: pc.backgroundColor
+        };
+        """,
+        hover="#ctx-paste",
+    )
+    assert got["hidden"] is False, got
+    assert got["menuBackground"] == "rgb(241, 239, 232)", got
+    assert got["menuBorder"] == "rgba(27, 29, 30, 0.16)", got
+    assert got["menuColor"] == "rgb(27, 29, 30)", got
+    assert "Noto Sans SC" in got["menuFont"], got
+    assert "168, 58, 46" in got["pasteHoverBackground"], got
+    for bad in ("rgb(255, 255, 255)", "rgb(240, 240, 240)", "rgb(229, 229, 229)", "rgb(243, 243, 243)"):
+        assert bad not in (got["menuBackground"], got["menuColor"]), got
 
 
 def case_ui_context_menu_paste_degrades_without_api():
@@ -3933,16 +4913,67 @@ def case_ui_context_menu_paste_degrades_without_api():
     隐藏会让菜单在两次右键里位置跳一下，也让人以为这功能不存在；置灰是
     「这台机器上暂时按不动」。「全选」不依赖后端，照常可用。
     """
-    src = _ui_source()
-    assert 'el("ctx-paste").disabled = !(a && a.paste_text);' in src, \
-        "没有按后端有没有 paste_text 置灰"
-    assert 'el("ctx-paste").hidden' not in src, "「粘贴」被藏起来了，应该置灰"
-    assert 'el("ctx-selectall").addEventListener' in src, "「全选」没有接上"
-    assert "t.select();" in src, "「全选」没有真去选"
-    # 粘贴要把文本插到光标处并替换选中，还要让既有监听（重排字号 / 更新摘要）跟着跑
-    assert "t.setSelectionRange(pos, pos)" in src, "粘完没把光标放到插入点之后"
-    assert 'new Event("input", { bubbles: true })' in src, \
-        "程序改值没有派 input：字号不重排、输出目录摘要不更新"
+    got = _rendered_dom(
+        'window.__setView("meta");',
+        """
+        return new Promise(function (resolve) {
+          var input = document.querySelector("#m-title");
+          var paste = document.querySelector("#ctx-paste");
+          var selectall = document.querySelector("#ctx-selectall");
+          var menu = document.querySelector("#ctx-menu");
+          var rightClick = function () {
+            input.dispatchEvent(new MouseEvent("mousedown", {
+              bubbles: true, cancelable: true, button: 2, clientX: 120, clientY: 90
+            }));
+          };
+
+          delete window.pywebview.api.paste_text;
+          rightClick();
+          var disabledWithoutApi = paste.disabled;
+          var hiddenWithoutApi = paste.hidden;
+
+          window.pywebview.api.paste_text = async function () { return {text: "P"}; };
+          input.value = "abc";
+          input.focus();
+          input.setSelectionRange(1, 1);
+          var inputEvents = 0;
+          input.addEventListener("input", function () { inputEvents++; });
+          rightClick();
+          paste.click();
+          var started = performance.now();
+          var done = function () {
+            if (input.value !== "abc" || performance.now() - started > 1500) {
+              var pastedValue = input.value;
+              var pastedSelection = input.selectionStart;
+              var closedAfterPaste = menu.hidden;
+              input.value = "abcdef";
+              rightClick();
+              selectall.click();
+              resolve({
+                disabledWithoutApi: disabledWithoutApi,
+                hiddenWithoutApi: hiddenWithoutApi,
+                pastedValue: pastedValue,
+                pastedSelection: pastedSelection,
+                inputEvents: inputEvents,
+                closedAfterPaste: closedAfterPaste,
+                selectedStart: input.selectionStart,
+                selectedEnd: input.selectionEnd
+              });
+              return;
+            }
+            setTimeout(done, 25);
+          };
+          done();
+        });
+        """,
+    )
+    assert got["disabledWithoutApi"] is True, got
+    assert got["hiddenWithoutApi"] is False, got
+    assert got["pastedValue"] == "aPbc", got
+    assert got["pastedSelection"] == 2, got
+    assert got["inputEvents"] >= 1, got
+    assert got["closedAfterPaste"] is True, got
+    assert got["selectedStart"] == 0 and got["selectedEnd"] == 6, got
 
 
 def case_ui_context_menu_closes_on_escape_and_view_change():
@@ -3951,13 +4982,40 @@ def case_ui_context_menu_closes_on_escape_and_view_change():
     它是 fixed 浮层，换屏（setView）不带走它就会悬在下一屏上 —— 那正是
     「界面没排完」的样子。
     """
-    src = _ui_source()
-    assert 'if (ev.key === "Escape") { ctxClose(); }' in src, "Esc 收不掉菜单"
-    assert "if (m && !m.hidden && !m.contains(ev.target)) { ctxClose(); }" in src, \
-        "点别处收不掉菜单"
-    body = src[src.find("function setView("):]
-    body = body[:body.find("\n  }")]
-    assert "ctxClose();" in body, "换屏时没把菜单收走"
+    got = _rendered_dom(
+        'window.__setView("meta");',
+        """
+        var menu = document.querySelector("#ctx-menu");
+        var input = document.querySelector("#m-title");
+        var open = function () {
+          input.dispatchEvent(new MouseEvent("mousedown", {
+            bubbles: true, cancelable: true, button: 2, clientX: 120, clientY: 90
+          }));
+        };
+        open();
+        var opened = !menu.hidden;
+        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        var afterEscape = menu.hidden;
+        open();
+        document.body.dispatchEvent(new MouseEvent("mousedown", {
+          bubbles: true, cancelable: true, button: 0, clientX: 10, clientY: 10
+        }));
+        var afterOutside = menu.hidden;
+        open();
+        window.__setView("prefs");
+        var afterView = menu.hidden;
+        return {
+          opened: opened,
+          afterEscape: afterEscape,
+          afterOutside: afterOutside,
+          afterView: afterView
+        };
+        """,
+    )
+    assert got["opened"] is True, got
+    assert got["afterEscape"] is True, got
+    assert got["afterOutside"] is True, got
+    assert got["afterView"] is True, got
 
 
 # ---------- 验收期补：清洗等待页必须飘这本书自己的话 ----------
@@ -4022,15 +5080,52 @@ def case_import_excerpt_is_read_only_and_bounded():
 
 def case_ui_clean_wait_screen_uses_real_book_lines():
     """清洗等待页不再有写死的假广告，且拖入时会去后端取真内容。"""
-    src = _ui_source()
-    assert "BG_SAMPLES" not in src, "写死的假样例没删干净"
-    assert "example-novel.com" not in src, "假广告还留在界面里"
-    assert "var bgFeed = null;" in src, "没有真内容源变量"
-    assert "a.import_excerpt" in src, "startImport 没去取真内容"
-    assert "normalizeFeed(feed)" in src, "取回的内容没校验形状"
-    assert "if (!sample) { return false; }" in src, "取不到真内容时还在造假片"
-    assert "bgFeedSeq" in src, "换书时没有作废旧回报"
-    assert "function normalizeFeed(res)" in src
+    got = _rendered_dom(
+        """
+        window.__excerptResult = {drop: ["真广告行"], merge: [["上一行", "下一行"]]};
+        window.__excerptDelay = 0;
+        window.__startImport("C:/book.txt");
+        """,
+        """
+        return new Promise(function (resolve) {
+          var started = performance.now();
+          var tick = function () {
+            var bg = window.__getBgVars();
+            if ((bg.bgFeed && bg.bgFeed.drop.length) || performance.now() - started > 1500) {
+              var first = {
+                feed: bg.bgFeed,
+                fakeText: document.body.textContent.includes("example-novel.com"),
+                hasSamples: typeof window.BG_SAMPLES !== "undefined"
+              };
+              window.__excerptResult = {drop: "bad", merge: null};
+              window.__startImport("C:/book2.txt");
+              setTimeout(function () {
+                var invalid = window.__getBgVars().bgFeed;
+                window.__excerptResult = {drop: ["书A"], merge: []};
+                window.__excerptDelay = 300;
+                window.__startImport("C:/a.txt");
+                setTimeout(function () {
+                  window.__excerptResult = {drop: ["书B"], merge: []};
+                  window.__excerptDelay = 0;
+                  window.__startImport("C:/b.txt");
+                  setTimeout(function () {
+                    resolve({first: first, invalid: invalid, latest: window.__getBgVars().bgFeed});
+                  }, 600);
+                }, 50);
+              }, 300);
+              return;
+            }
+            setTimeout(tick, 25);
+          };
+          tick();
+        });
+        """,
+    )
+    assert got["first"]["feed"] == {"drop": ["真广告行"], "merge": [["上一行", "下一行"]]}, got
+    assert got["first"]["fakeText"] is False, got
+    assert got["first"]["hasSamples"] is False, got
+    assert got["invalid"] is None, got
+    assert got["latest"] == {"drop": ["书B"], "merge": []}, got
 
 
 # ---------- 右键粘贴：`paste_text`（剪贴板由 Python 读） ----------
@@ -4347,34 +5442,100 @@ def case_open_url_turns_open_failure_into_words():
 
 def case_ui_prefs_view_exists_and_is_routed():
     """偏好页是独立视图，只由 `data-view="prefs"` 显示。"""
-    src = _ui_source()
-    assert 'id="view-prefs"' in src
-    assert 'body[data-view="prefs"] #view-prefs' in src
-    assert 'setView("prefs")' in src
+    got = _rendered_dom(
+        'window.__setView("drop");',
+        """
+        return new Promise(function (resolve) {
+          var view = document.querySelector("#view-prefs");
+          document.querySelector("#btn-prefs").click();
+          var started = performance.now();
+          var tick = function () {
+            var opened = document.body.getAttribute("data-view") === "prefs";
+            if (opened || performance.now() - started > 1500) {
+              var openedDisplay = getComputedStyle(view).display;
+              document.querySelector("#pf-back").click();
+              resolve({
+                opened: opened,
+                openedDisplay: openedDisplay,
+                closedView: document.body.getAttribute("data-view"),
+                closedDisplay: getComputedStyle(view).display
+              });
+              return;
+            }
+            setTimeout(tick, 25);
+          };
+          tick();
+        });
+        """,
+    )
+    assert got["opened"] is True, got
+    assert got["openedDisplay"] == "block", got
+    assert got["closedView"] == "drop", got
+    assert got["closedDisplay"] == "none", got
 
 
 def case_ui_prefs_has_the_five_rows():
     """账本五行一项不少，返口也在。"""
-    src = _ui_source()
+    got = _rendered_dom(
+        'window.__setView("prefs");',
+        """
+        var labels = Array.prototype.slice.call(document.querySelectorAll("#view-prefs .pf-lab"))
+          .map(function (e) { return e.textContent; });
+        var delLabel = document.querySelector("#pf-del .t");
+        if (delLabel) { labels.push(delLabel.textContent); }
+        var ids = ["pf-fmt-epub", "pf-fmt-azw3", "pf-fonts", "pf-single",
+                   "pf-outdir", "pf-del", "pf-note", "pf-back"].map(function (id) {
+          var el = document.getElementById(id);
+          return {id: id, exists: !!el, visible: !!el && getComputedStyle(el).display !== "none"};
+        });
+        return {labels: labels, ids: ids};
+        """,
+    )
     for label in ("输出格式", "内嵌字体", "只留成书", "输出到", "删去原稿"):
-        assert f'class="pf-lab">{label}<' in src or f'class="t">{label}<' in src, label
-    for ident in ("pf-fmt-epub", "pf-fmt-azw3", "pf-fonts", "pf-single",
-                  "pf-outdir", "pf-del", "pf-note", "pf-back"):
-        assert f'id="{ident}"' in src, ident
+        assert label in got["labels"], (label, got)
+    for row in got["ids"]:
+        assert row["exists"] is True, row
+        assert row["visible"] is True, row
 
 
 def case_ui_prefs_seal_is_the_only_hot_zone():
     """入口那枚印：28×28、热区只认印本身；竖排「偏好」悬停才出、不吃鼠标。"""
-    src = _ui_source()
-    assert 'class="seal-btn" id="btn-prefs"' in src
-    assert ".seal-btn {" in src
-    assert "width: 28px;" in src and "height: 28px;" in src
-    assert "writing-mode: vertical-rl" in src
-    assert "text-orientation: upright" in src
-    assert "pointer-events: none;" in src
-    assert 'body[data-view="drop"] .seal-btn' in src
-    # 偏好页有自己的返口，不留窗框
-    assert 'body[data-view="prefs"] .chrome { display: none; }' in src
+    got = _rendered_dom(
+        'window.__setView("drop");',
+        """
+        var btn = document.querySelector("#btn-prefs");
+        var label = document.querySelector(".seal-label");
+        var chrome = document.querySelector(".chrome");
+        var rect = btn.getBoundingClientRect();
+        var lc = getComputedStyle(label);
+        var out = {
+          btnExists: !!btn,
+          sealClass: !!btn && btn.classList.contains("seal-btn"),
+          width: rect.width,
+          height: rect.height,
+          writingMode: lc.writingMode,
+          textOrientation: lc.textOrientation,
+          pointerEvents: lc.pointerEvents,
+          labelOpacity: lc.opacity,
+          dropChrome: getComputedStyle(chrome).display
+        };
+        window.__setView("prefs");
+        out.prefsChrome = getComputedStyle(chrome).display;
+        out.prefsBackExists = !!document.querySelector("#pf-back");
+        return out;
+        """,
+        hover="#btn-prefs",
+    )
+    assert got["btnExists"] is True, got
+    assert got["sealClass"] is True, got
+    assert got["width"] == 28 and got["height"] == 28, got
+    assert got["writingMode"] == "vertical-rl", got
+    assert got["textOrientation"] == "upright", got
+    assert got["pointerEvents"] == "none", got
+    assert got["labelOpacity"] == "1", got
+    assert got["dropChrome"] != "none", got
+    assert got["prefsChrome"] == "none", got
+    assert got["prefsBackExists"] is True, got
 
 
 def case_ui_prefs_format_always_keeps_one_lit():
@@ -4402,13 +5563,26 @@ def case_ui_prefs_format_always_keeps_one_lit():
 
 def case_ui_prefs_fonts_row_is_just_four_words():
     """「内嵌字体」四个字，不加解释、不加 title、不写「约 2 MB」。"""
-    src = _ui_source()
-    needle = '<span class="pf-lab">内嵌字体</span>'
-    assert needle in src
-    idx = src.index(needle)
-    around = src[max(0, idx - 200): idx + 600]
-    for bad in ("title=", "约 2 MB", "字体文件", "体积"):
-        assert bad not in around, f"内嵌字体附近出现了 {bad}"
+    got = _rendered_dom(
+        'window.__setView("prefs");',
+        """
+        var rows = Array.prototype.slice.call(document.querySelectorAll("#view-prefs .pf-row"));
+        var row = rows.filter(function (r) { return r.textContent.indexOf("内嵌字体") >= 0; }).pop();
+        var page = document.querySelector("#view-prefs").textContent;
+        return {
+          rowText: row ? row.textContent.trim() : null,
+          titled: row ? row.querySelectorAll("[title]").length : null,
+          hasSize: page.indexOf("约 2 MB") >= 0,
+          hasFile: page.indexOf("字体文件") >= 0,
+          hasVolume: page.indexOf("体积") >= 0
+        };
+        """,
+    )
+    assert got["rowText"] == "内嵌字体", got
+    assert got["titled"] == 0, got
+    assert got["hasSize"] is False, got
+    assert got["hasFile"] is False, got
+    assert got["hasVolume"] is False, got
 
 
 def case_ui_prefs_long_path_does_not_reuse_shortDir():
@@ -4431,42 +5605,156 @@ def case_ui_prefs_long_path_does_not_reuse_shortDir():
 
 def case_ui_prefs_delete_note_waits_for_the_full_hold():
     """删去原稿：1000ms 灌满才算勾上；浮字常驻，只有撤销才收起。"""
-    src = _ui_source()
-    assert "原稿送进回收站，能捡回来" in src
-    assert "}, 1000);" in src
-    # 松手（没灌满）收起浮字；灌满后 stopHold 不收起
-    assert 'if (!delArmed) { danger.classList.remove("show-note"); }' in src
-    # 撤销那一处才移除 show-note
-    start = src.index('del.addEventListener("click"')
-    click = src[start: start + 700]
-    assert 'danger.classList.remove("show-note")' in click
+    got = _rendered_dom(
+        'window.__setView("prefs");',
+        """
+        return new Promise(function (resolve) {
+          var del = document.querySelector("#pf-del");
+          var danger = document.querySelector("#pf-danger");
+          var note = document.querySelector("#pf-note");
+          var out = {noteText: note ? note.textContent : null};
+          var fire = function (type) {
+            del.dispatchEvent(new PointerEvent(type, {pointerId: 1, bubbles: true, cancelable: true}));
+          };
+          window.__calls = [];
+          fire("pointerdown");
+          setTimeout(function () {
+            out.shortWhileDown = {
+              armed: del.classList.contains("armed"),
+              note: danger.classList.contains("show-note"),
+              filling: del.classList.contains("filling")
+            };
+            fire("pointerup");
+            setTimeout(function () {
+              out.shortAfter = {
+                armed: del.classList.contains("armed"),
+                note: danger.classList.contains("show-note"),
+                retract: del.classList.contains("retract"),
+                calls: window.__calls.slice()
+              };
+              window.__calls = [];
+              var started = performance.now();
+              fire("pointerdown");
+              var tick = function () {
+                if (del.classList.contains("armed") || performance.now() - started > 2000) {
+                  out.fullElapsed = Math.round(performance.now() - started);
+                  out.full = {armed: del.classList.contains("armed"),
+                              note: danger.classList.contains("show-note"),
+                              calls: window.__calls.slice()};
+                  fire("pointerup");
+                  setTimeout(function () {
+                    del.click();
+                    setTimeout(function () {
+                      out.undo = {armed: del.classList.contains("armed"),
+                                  note: danger.classList.contains("show-note"),
+                                  calls: window.__calls.slice()};
+                      resolve(out);
+                    }, 350);
+                  }, 300);
+                  return;
+                }
+                setTimeout(tick, 25);
+              };
+              tick();
+            }, 350);
+          }, 300);
+        });
+        """,
+    )
+    assert got["noteText"] == "原稿送进回收站，能捡回来", got
+    assert got["shortWhileDown"] == {"armed": False, "note": True, "filling": True}, got
+    assert got["shortAfter"]["armed"] is False, got
+    assert got["shortAfter"]["note"] is False, got
+    assert got["shortAfter"]["calls"] == [], got
+    assert 900 <= got["fullElapsed"] <= 1600, got
+    assert got["full"]["armed"] is True, got
+    assert got["full"]["note"] is True, got
+    assert [c["args"][0] for c in got["full"]["calls"]] == [{"delete_source": True}], got
+    assert got["undo"]["armed"] is False, got
+    assert got["undo"]["note"] is False, got
+    assert [c["args"][0] for c in got["undo"]["calls"]] == [{"delete_source": True}, {"delete_source": False}], got
 
 
 def case_ui_prefs_save_failure_is_one_quiet_line():
     """偏好写失败：只闪角落一行小字，不弹错误页。"""
-    src = _ui_source()
-    assert 'id="pf-hint"' in src
-    assert "prefs_save" in src
-    start = src.index("function prefPatch(")
-    end = src.index("\n  function ", start)
-    body = src[start:end]
-    assert "prefHint(" in body
-    assert "showError" not in body, "偏好写失败不该弹错误页"
+    got = _rendered_dom(
+        'window.__setView("prefs");',
+        """
+        return new Promise(function (resolve) {
+          var hint = document.querySelector("#pf-hint");
+          window.__prefsSaveReject = true;
+          document.querySelector("#pf-fonts").click();
+          var started = performance.now();
+          var tick = function () {
+            if (!hint.hidden || performance.now() - started > 1500) {
+              var out = {
+                visibleAfterFailure: !hint.hidden,
+                hintText: hint.textContent,
+                view: document.body.getAttribute("data-view"),
+                errorDisplay: getComputedStyle(document.querySelector("#view-error")).display
+              };
+              window.__prefsSaveReject = false;
+              document.querySelector("#pf-fonts").click();
+              var startedClear = performance.now();
+              var clearTick = function () {
+                if (hint.hidden || performance.now() - startedClear > 1500) {
+                  out.hiddenAfterSuccess = hint.hidden;
+                  resolve(out);
+                  return;
+                }
+                setTimeout(clearTick, 25);
+              };
+              clearTick();
+              return;
+            }
+            setTimeout(tick, 25);
+          };
+          tick();
+        });
+        """,
+    )
+    assert got["visibleAfterFailure"] is True, got
+    assert "偏好没能存下来" in got["hintText"], got
+    assert got["view"] == "prefs", got
+    assert got["errorDisplay"] == "none", got
+    assert got["hiddenAfterSuccess"] is True, got
 
 
 def case_ui_prefs_esc_and_arrow_both_go_back():
     """退出只有两处：左上箭头与 Esc。Esc 的**前置守卫**也必须放偏好吃 Esc。"""
-    src = _ui_source()
-    assert 'id="pf-back"' in src
-    assert "closePrefs" in src
-    start = src.index('window.addEventListener("keydown"')
-    seg = src[start: start + 560]
-    # 这一条是抓真 bug 的：早先守卫写死 `!== "about"` 直接 return，
-    # Esc 在偏好页永远到不了 closePrefs（实测按 Esc 没反应）。
-    assert 'view !== "about" && view !== "prefs"' in seg, (
-        "Esc 的前置守卫把偏好页挡在外面了"
+    got = _rendered_dom(
+        'window.__setView("drop");',
+        """
+        return new Promise(function (resolve) {
+          var out = {};
+          var waitFor = function (pred, next) {
+            var started = performance.now();
+            var tick = function () {
+              if (pred() || performance.now() - started > 1500) { next(); return; }
+              setTimeout(tick, 25);
+            };
+            tick();
+          };
+          document.querySelector("#btn-prefs").click();
+          waitFor(function () { return document.body.getAttribute("data-view") === "prefs"; }, function () {
+            document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+            out.escapeView = document.body.getAttribute("data-view");
+            document.querySelector("#btn-prefs").click();
+            waitFor(function () { return document.body.getAttribute("data-view") === "prefs"; }, function () {
+              document.querySelector("#pf-back").click();
+              out.arrowView = document.body.getAttribute("data-view");
+              window.__setView("about");
+              document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+              out.aboutEscapeView = document.body.getAttribute("data-view");
+              resolve(out);
+            });
+          });
+        });
+        """,
     )
-    assert "closePrefs()" in seg
+    assert got["escapeView"] == "drop", got
+    assert got["arrowView"] == "drop", got
+    assert got["aboutEscapeView"] == "drop", got
 
 
 def case_ui_prefs_placeholder_defaults_match_the_backend():
@@ -4479,7 +5767,7 @@ def case_ui_prefs_placeholder_defaults_match_the_backend():
     from gui.prefs import DEFAULTS
 
     src = _ui_source()
-    m = re.search(r"var prefState = \{(.*?)\};", src, re.DOTALL)
+    m = re.search(r"state\.prefState = \{(.*?)\};", src, re.DOTALL)
     assert m, "ui.html 里找不到 prefState 定义"
     body = m.group(1)
     got: dict = {}
@@ -4544,74 +5832,262 @@ def case_ui_prefs_outdir_chev_is_optically_centered():
 
 def case_ui_overwrite_dialog_has_both_copy_sets():
     """一个模子两套文案，按后端给的 kind 切；界面不自己判「撞的是谁」。"""
-    src = _ui_source()
-    assert 'id="ovl"' in src
-    assert 'id="ovl-hold"' in src and 'id="ovl-ok"' in src and 'id="ovl-toast"' in src
-    assert "文件覆盖，当心！" in src
-    assert "发现同名文件，要覆盖吗？" in src
-    assert "删去原稿" in src and "覆盖旧的" in src
-    assert "原稿送进回收站，能捡回来" in src
-    assert "旧书送进回收站，能捡回来" in src
-    # kind 只有一个判定入口（后端给），界面按它挑文案
-    assert 'c.kind === "source" ? "source" : "product"' in src
+    got = _rendered_dom(
+        'window.__setView("meta");',
+        """
+        var read = function (conflict) {
+          window.__openOverwrite(conflict);
+          return {
+            line: document.querySelector("#ovl-line").textContent,
+            hold: document.querySelector("#ovl-hold-label").textContent,
+            toast: document.querySelector("#ovl-toast").textContent,
+            hasDialog: !!document.querySelector("#ovl"),
+            hasHold: !!document.querySelector("#ovl-hold"),
+            hasOk: !!document.querySelector("#ovl-ok")
+          };
+        };
+        return {
+          source: read({kind: "source", name: "a", path: "a"}),
+          product: read({kind: "product", name: "b", path: "b"}),
+          unknown: read({kind: "whatever", name: "c", path: "c"})
+        };
+        """,
+    )
+    assert got["source"]["hasDialog"] is True, got
+    assert got["source"]["hasHold"] is True and got["source"]["hasOk"] is True, got
+    assert got["source"]["line"] == "文件覆盖，当心！", got
+    assert got["source"]["hold"] == "删去原稿", got
+    assert got["source"]["toast"] == "原稿送进回收站，能捡回来", got
+    assert got["product"]["line"] == "发现同名文件，要覆盖吗？", got
+    assert got["product"]["hold"] == "覆盖旧的", got
+    assert got["product"]["toast"] == "旧书送进回收站，能捡回来", got
+    assert got["unknown"]["line"] == got["product"]["line"], got
+    assert got["unknown"]["hold"] == got["product"]["hold"], got
 
 
 def case_ui_overwrite_dialog_has_no_filled_primary_button():
     """两颗按钮都描边，**没有墨底主按钮**（定案稿硬要求）。"""
-    src = _ui_source()
-    for cls in (".ovl-ok {", ".ovl-hold {"):
-        start = src.index(cls)
-        end = src.index("}", start)
-        body = src[start:end]
-        for bad in ("--primary-bg", "--primary-fg"):
-            assert bad not in body, f"{cls} 用了墨底：{bad}"
-    start = src.index(".ovl-ok {")
-    assert "border: 1px solid var(--ink-2)" in src[start: src.index("}", start)]
+    got = _rendered_dom(
+        'window.__setView("meta"); window.__openOverwrite({kind: "product", name: "b", path: "b"});',
+        """
+        var ok = getComputedStyle(document.querySelector("#ovl-ok"));
+        var hold = getComputedStyle(document.querySelector("#ovl-hold"));
+        return {
+          okBg: ok.backgroundColor,
+          holdBg: hold.backgroundColor,
+          okBorderColor: ok.borderTopColor,
+          okBorderWidth: ok.borderTopWidth,
+          okBorderStyle: ok.borderTopStyle,
+          primaryBg: getComputedStyle(document.documentElement).getPropertyValue("--primary-bg").trim()
+        };
+        """,
+    )
+    assert got["okBg"] == "rgba(0, 0, 0, 0)", got
+    assert got["holdBg"] == "rgba(0, 0, 0, 0)", got
+    assert got["okBorderColor"] == "rgb(107, 103, 92)", got
+    assert got["okBorderWidth"] == "1px", got
+    assert got["okBorderStyle"] == "solid", got
+    assert got["okBg"] != got["primaryBg"], got
 
 
 def case_ui_overwrite_hold_waits_one_thousand_ms():
     """左按钮按住 1000ms 才生效；未满松手 200ms 收回。"""
+    got = _rendered_dom(
+        """
+        window.__setView("meta");
+        window.__setCurrentJob("j1");
+        document.querySelector("#m-title").value = "x";
+        window.__openOverwrite({kind: "product", name: "b", path: "b"});
+        """,
+        """
+        return new Promise(function (resolve) {
+          var hold = document.querySelector("#ovl-hold");
+          var fill = document.querySelector("#ovl-hold .fill");
+          var toast = document.querySelector("#ovl-toast");
+          var out = {};
+          var fire = function (type) {
+            hold.dispatchEvent(new PointerEvent(type, {pointerId: 1, bubbles: true, cancelable: true}));
+          };
+          window.__calls = [];
+          fire("pointerdown");
+          setTimeout(function () {
+            out.shortWhileDown = {
+              armed: hold.classList.contains("armed"),
+              filling: hold.classList.contains("filling"),
+              toast: toast.classList.contains("is-shown")
+            };
+            out.fillTransition = getComputedStyle(fill).transitionDuration;
+            fire("pointerup");
+            out.retractClass = hold.classList.contains("retract");
+            out.retractTransition = getComputedStyle(fill).transitionDuration;
+            setTimeout(function () {
+              out.shortAfter = {
+                armed: hold.classList.contains("armed"),
+                toast: toast.classList.contains("is-shown"),
+                calls: window.__calls.slice()
+              };
+              window.__calls = [];
+              var started = performance.now();
+              fire("pointerdown");
+              var tick = function () {
+                if (hold.classList.contains("armed") || performance.now() - started > 2000) {
+                  out.fullElapsed = Math.round(performance.now() - started);
+                  out.full = {
+                    armed: hold.classList.contains("armed"),
+                    toast: toast.classList.contains("is-shown"),
+                    open: document.querySelector("#ovl").classList.contains("is-open"),
+                    calls: window.__calls.slice()
+                  };
+                  resolve(out);
+                  return;
+                }
+                setTimeout(tick, 25);
+              };
+              tick();
+            }, 350);
+          }, 300);
+        });
+        """,
+    )
+    assert got["shortWhileDown"] == {"armed": False, "filling": True, "toast": False}, got
+    assert got["fillTransition"] == "1s", got
+    assert got["retractClass"] is True, got
+    assert got["retractTransition"] == "0.18s", got
+    assert got["shortAfter"]["armed"] is False, got
+    assert got["shortAfter"]["toast"] is False, got
+    assert got["shortAfter"]["calls"] == [], got
+    assert 900 <= got["fullElapsed"] <= 1600, got
+    assert got["full"]["armed"] is True, got
+    assert got["full"]["toast"] is True, got
+    assert got["full"]["open"] is False, got
+    builds = [c for c in got["full"]["calls"] if c["method"] == "build_epub"]
+    assert len(builds) == 1, got
+    assert builds[0]["args"][1].get("confirm_overwrite") is True, got
+
+    # 不可观测性质（保留）：1000 只在共享按住辅助里出现一次。
     src = _ui_source()
-    start = src.index('hold.addEventListener("pointerdown"')
-    seg = src[start: start + 900]
-    assert "}, 1000);" in seg, seg
-    assert "ovlShowToast(true)" in seg, "灌满那一下没浮字"
-    assert "transition: width 1000ms linear" in src
-    assert ".ovl-hold.retract .fill" in src
+    start = src.index("function makeHoldButton")
+    shared = src[start:src.index("\n  function setView", start)]
+    assert src.count("}, 1000);") == 1, "1000ms 必须只在共享按住辅助里出现一次"
+    assert shared.count("}, 1000);") == 1, shared[-300:]
 
 
 def case_ui_overwrite_toast_stays_until_undo():
     """浮字四条：灌满出、常驻（不限时）、只有撤销收、关窗不收。"""
-    src = _ui_source()
-    start = src.index("function closeOverwrite()")
-    end = src.index("\n  function ", start)
-    body = src[start:end]
-    assert "ovlShowToast(false)" not in body, "关窗把浮字收了（稿上明令不收）"
-    start = src.index('hold.addEventListener("click"')
-    seg = src[start: start + 400]
-    assert "ovlShowToast(false)" in seg, "撤销没收浮字"
-    # 构建结束（成功 / 失败）也不许收：稿上四条之一，它常驻。
-    # 定位必须从 `function pollBuild(` 起 —— 导入那条轮询里也有 `if (res.error)`，
-    # 用 index 裸找会量到错的那一段（这条一开始就假绿过一次）。
-    start = src.index("function pollBuild(")
-    body = src[start: start + 3600]
-    assert "ovlReset()" not in body, "构建结束把浮字收了（只有撤销才收）"
-    # 常驻：不许有「几秒后自动收」的定时器
-    assert "ovlShowToast(false), 3000" not in src
-    assert "3000);" not in src or "prefHintTimer" in src
+    got = _rendered_dom(
+        """
+        window.__setView("meta");
+        window.__setCurrentJob("j1");
+        document.querySelector("#m-title").value = "x";
+        window.__openOverwrite({kind: "product", name: "b", path: "b"});
+        """,
+        """
+        return new Promise(function (resolve) {
+          var hold = document.querySelector("#ovl-hold");
+          var toast = document.querySelector("#ovl-toast");
+          var fire = function (type) {
+            hold.dispatchEvent(new PointerEvent(type, {pointerId: 1, bubbles: true, cancelable: true}));
+          };
+          fire("pointerdown");
+          var started = performance.now();
+          var waitArmed = function () {
+            if (hold.classList.contains("armed") || performance.now() - started > 2000) {
+              var afterFull = {
+                toast: toast.classList.contains("is-shown"),
+                open: document.querySelector("#ovl").classList.contains("is-open")
+              };
+              window.__closeOverwrite();
+              var afterClose = toast.classList.contains("is-shown");
+              // 常驻：观察一个 3.2 秒窗口（旧自动收起定时器是 3 秒），期间不许消失。
+              var stayStarted = performance.now();
+              var stayed = function () {
+                var hiddenEarly = !toast.classList.contains("is-shown");
+                if (!hiddenEarly && performance.now() - stayStarted < 3200) {
+                  setTimeout(stayed, 25);
+                  return;
+                }
+                var undoStarted = performance.now();
+                var undo = function () {
+                  hold.click();
+                  if (!toast.classList.contains("is-shown") || performance.now() - undoStarted > 1500) {
+                    resolve({afterFull: afterFull, afterClose: afterClose,
+                             hiddenEarly: hiddenEarly,
+                             afterUndo: toast.classList.contains("is-shown")});
+                    return;
+                  }
+                  setTimeout(undo, 100);
+                };
+                undo();
+              };
+              stayed();
+              return;
+            }
+            setTimeout(waitArmed, 25);
+          };
+          waitArmed();
+        });
+        """,
+    )
+    assert got["afterFull"]["toast"] is True, got
+    assert got["afterFull"]["open"] is False, got
+    assert got["afterClose"] is True, got
+    assert got["hiddenEarly"] is False, got
+    assert got["afterUndo"] is False, got
 
 
 def case_ui_overwrite_confirm_only_after_the_hold():
     """只有按住确认才带 confirm_overwrite 重新发起；「换个位置」什么都不发起。"""
-    src = _ui_source()
-    assert "startBuild({ confirm_overwrite: true })" in src
-    start = src.index('hold.addEventListener("pointerdown"')
-    seg = src[start: start + 900]
-    assert "startBuild({ confirm_overwrite: true })" in seg
-    start = src.index('ok.addEventListener("click"')
-    seg = src[start: start + 300]
-    assert "ovlReset()" in seg
-    assert "startBuild" not in seg, "「换个位置」不该重新发起打包"
+    got = _rendered_dom(
+        """
+        window.__setView("meta");
+        window.__setCurrentJob("j1");
+        document.querySelector("#m-title").value = "x";
+        window.__openOverwrite({kind: "product", name: "b", path: "b"});
+        """,
+        """
+        return new Promise(function (resolve) {
+          var hold = document.querySelector("#ovl-hold");
+          var ok = document.querySelector("#ovl-ok");
+          var fire = function (type) {
+            hold.dispatchEvent(new PointerEvent(type, {pointerId: 1, bubbles: true, cancelable: true}));
+          };
+          var builds = function () {
+            return window.__calls.filter(function (c) { return c.method === "build_epub"; });
+          };
+          window.__calls = [];
+          fire("pointerdown");
+          setTimeout(function () {
+            fire("pointerup");
+            setTimeout(function () {
+              var shortBuilds = builds();
+              window.__calls = [];
+              var started = performance.now();
+              fire("pointerdown");
+              var tick = function () {
+                if (hold.classList.contains("armed") || performance.now() - started > 2000) {
+                  var fullBuilds = builds();
+                  window.__openOverwrite({kind: "product", name: "b", path: "b"});
+                  window.__calls = [];
+                  ok.click();
+                  setTimeout(function () {
+                    resolve({shortBuilds: shortBuilds, fullBuilds: fullBuilds,
+                             okBuilds: builds(), okVisible: !ok.hidden});
+                  }, 200);
+                  return;
+                }
+                setTimeout(tick, 25);
+              };
+              tick();
+            }, 350);
+          }, 300);
+        });
+        """,
+    )
+    assert got["shortBuilds"] == [], got
+    assert len(got["fullBuilds"]) == 1, got
+    assert got["fullBuilds"][0]["args"][1].get("confirm_overwrite") is True, got
+    assert got["okBuilds"] == [], got
+    assert got["okVisible"] is True, got
 
 
 def case_ui_overwrite_dialog_opens_while_still_on_meta():
@@ -4645,13 +6121,29 @@ def case_ui_overwrite_dialog_opens_while_still_on_meta():
 
 def case_ui_overwrite_layers_sit_above_the_chrome():
     """遮罩在 .chrome（30）之上，浮字在遮罩之上、且挂在视口上。"""
-    src = _ui_source()
-    start = src.index(".ovl-scrim {")
-    assert "z-index: 40" in src[start: src.index("}", start)]
-    start = src.index(".ovl-toast {")
-    body = src[start: src.index("}", start)]
-    assert "z-index: 50" in body
-    assert "position: fixed" in body, "浮字必须挂在视口上，不能跟着遮罩走"
+    got = _rendered_dom(
+        'window.__setView("meta"); window.__openOverwrite({kind: "product"});',
+        """
+        var scrim = document.querySelector("#ovl");
+        var chrome = document.querySelector(".chrome");
+        var toast = document.querySelector("#ovl-toast");
+        var btn = document.querySelector("#btn-theme");
+        var r = btn.getBoundingClientRect();
+        var hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2);
+        return {
+          scrimZ: getComputedStyle(scrim).zIndex,
+          chromeZ: getComputedStyle(chrome).zIndex,
+          toastZ: getComputedStyle(toast).zIndex,
+          toastPos: getComputedStyle(toast).position,
+          hitIsTheme: !!hit && btn.contains(hit),
+          hitTag: hit ? hit.tagName : null
+        };
+        """,
+    )
+    assert int(got["scrimZ"]) > int(got["chromeZ"]), got
+    assert got["toastZ"] == "50", got
+    assert got["toastPos"] == "fixed", got
+    assert got["hitIsTheme"] is False, got
 
 
 # ---------- 第三批设计定稿：结果页动作条 / 两处「输出到」 ----------
@@ -4661,24 +6153,49 @@ def case_ui_overwrite_layers_sit_above_the_chrome():
 
 
 def case_ui_result_actions_are_a_window_band():
-    """② 结果页动作条挂到窗口层，复核/装帧等宽（甲版定稿）。
+    """② 结果页动作条挂到窗口层，复核/装帧等宽（丙方案）。
 
     · `.actions` 绝对定位贴窗口（left/right 28、bottom 14），右缘与 ④ 页「付梓」重合；
-    · `#view-result .ghost` 左右内边距 30px，与 `.primary` 同宽（量出来 90.09×46）；
-    · 只管 `#view-result`：③ 复核页与 ④ 页的动作条不许被捎带。
+    · `.ghost` 全站左右内边距 22px，`#view-result` 不再有 30px 特例覆盖；
+    · 两枚并排按钮靠 `--action-min-width` 等宽；不管 ③ 复核页与 ④ 页的动作条。
     """
-    src = _ui_source()
-    i = src.find("#view-result .actions {")
-    assert i >= 0, "找不到 #view-result .actions 的样式（甲版没落地）"
-    seg = src[i: src.index("}", i)]
-    for needle in ("position: absolute", "left: 28px", "right: 28px", "bottom: 14px"):
-        assert needle in seg, f"结果页动作条缺「{needle}」：{seg}"
-    j = src.find("#view-result .ghost {")
-    assert j >= 0, "找不到 #view-result .ghost 的等宽口径"
-    seg2 = src[j: src.index("}", j)]
-    assert "padding-left: 30px" in seg2 and "padding-right: 30px" in seg2, (
-        f"「复核」没和「装帧」同宽：{seg2}"
+    got = _rendered_dom(
+        "",
+        """
+        var out = {vw: innerWidth, vh: innerHeight};
+        var box = function (el) { var r = el.getBoundingClientRect(); return {width: r.width, height: r.height, left: r.left, right: r.right, bottom: r.bottom}; };
+        window.__render({name: "x.txt", stats: {}, dropped: {}, fixed: {}, merged: {}, lines: {}, alerts: [], content_state: "text", kind: "txt"});
+        var actions = document.querySelector("#view-result .actions");
+        var review = document.querySelector("#btn-review");
+        var epub = document.querySelector("#btn-epub");
+        var discard = document.querySelector("#btn-discard");
+        out.actions = box(actions);
+        out.actionsPosition = getComputedStyle(actions).position;
+        out.review = box(review); out.epub = box(epub); out.discard = box(discard);
+        out.reviewMin = getComputedStyle(review).minWidth;
+        out.epubMin = getComputedStyle(epub).minWidth;
+        out.discardMin = getComputedStyle(discard).minWidth;
+        out.reviewPadding = getComputedStyle(review).padding;
+        out.epubRight = epub.getBoundingClientRect().right;
+        window.__renderDone({stem: "x", title: "x", author: "", chapters: 1, alerts: []});
+        out.done = Array.prototype.slice.call(document.querySelectorAll("#view-done .done-exit-row button"))
+          .map(function (b) { return {min: getComputedStyle(b).minWidth, width: b.getBoundingClientRect().width}; });
+        window.__renderMeta({});
+        out.buildRight = document.querySelector("#btn-build").getBoundingClientRect().right;
+        return out;
+        """,
     )
+    assert got["actionsPosition"] == "absolute", got
+    assert abs(got["actions"]["left"] - 28) <= 0.5, got
+    assert abs((got["vw"] - got["actions"]["right"]) - 28) <= 0.5, got
+    assert abs((got["vh"] - got["actions"]["bottom"]) - 14) <= 0.5, got
+    assert abs(got["review"]["width"] - got["epub"]["width"]) <= 0.5, got
+    assert got["reviewMin"] == "90.09px" and got["epubMin"] == "90.09px", got
+    assert got["discardMin"] == "auto", got
+    assert got["discard"]["width"] < 90, got
+    assert got["reviewPadding"] == "12px 22px", got
+    assert all(button["min"] == "90.09px" and button["width"] >= 90.09 for button in got["done"]), got
+    assert abs(got["epubRight"] - got["buildRight"]) <= 0.5, got
 
 
 def case_ui_prefs_outdir_has_a_clear_cross():
@@ -4689,42 +6206,56 @@ def case_ui_prefs_outdir_has_a_clear_cross():
       · 悬停不铺底、不缩放（2026-11-28 开发者口径，盖过稿里的 10% 底）；
       · 清空 = `prefPatch({outdir: ""})`，箭头不吃任何状态逻辑。
     """
-    src = _ui_source()
-    pick = src.find('id="pf-outdir"')
-    chev = src.find('id="pf-chev"')
-    clear = src.find('id="pf-outdir-clear"')
-    assert 0 < pick < chev < clear, "输出到那行的结构变了（pick / 箭头 / 叉的先后）"
-    assert '<span class="pf-pick2">' in src, "叉没有放在 pick 外的同一组里"
-
-    i = src.find(".pf-clear {")
-    assert i >= 0, "找不到 .pf-clear 样式"
-    seg = src[i: src.index("}", i)]
-    for needle in ("width: 26px", "height: 26px", "color: var(--seal)"):
-        assert needle in seg, f"清空叉缺「{needle}」：{seg}"
-    i = src.find(".pf-clear svg {")
-    assert i >= 0, "找不到清空叉的 svg 尺寸"
-    seg = src[i: src.index("}", i)]
-    assert "width: 11px" in seg and "height: 11px" in seg, f"叉的视觉不是 11×11：{seg}"
-    # 悬停不铺底、不缩放：.pf-clear 的每条规则都不许出现背景（none 除外）与 transform
-    for m in re.finditer(r"\.pf-clear[^{]*\{([^}]*)\}", src):
-        block = m.group(1)
-        for bg in re.finditer(r"background(?:-color)?\s*:\s*([^;}]+)", block):
-            assert bg.group(1).strip() == "none", "叉铺了底：" + block
-        assert "transform" not in block, "叉会缩放：" + block
-
-    start = src.index("function drawPrefOutdir(")
-    body = src[start: src.index("\n  function ", start)]
-    assert "clear.hidden = !dir" in body, f"叉的有无没跟目录走：{body}"
-    assert "chev" not in body, "箭头被状态逻辑动了（必须常驻）"
-
-    start = src.index('clear.addEventListener("click"')
-    seg = src[start: start + 700]
-    assert 'prefPatch({ outdir: "" })' in seg, f"清空没有把偏好里的 outdir 置空：{seg}"
-    assert "pick_dir" not in seg, "清空叉跑去开目录选择框了"
-
-    # 路径文字可点换目录：这条是既有行为，定稿要求确认还在
-    start = src.index('outdir.addEventListener("click"')
-    assert "pick_dir" in src[start: start + 600], "路径文字不再打开目录选择框"
+    got = _rendered_dom(
+        'window.__setView("prefs"); window.__setPrefOutdir("G:\\\\a\\\\b");',
+        """
+        var pick = document.querySelector("#pf-outdir");
+        var chev = document.querySelector("#pf-chev");
+        var clear = document.querySelector("#pf-outdir-clear");
+        var out = {};
+        out.order = !!(pick && chev && clear)
+          && !!(pick.compareDocumentPosition(chev) & Node.DOCUMENT_POSITION_FOLLOWING)
+          && !!(chev.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING);
+        out.pick2 = !!(clear && clear.parentElement && clear.parentElement.classList.contains("pf-pick2"));
+        var chevBefore = chev.getBoundingClientRect();
+        window.__setPrefOutdir("G:\\\\a\\\\b");
+        var chevAfter = chev.getBoundingClientRect();
+        out.chevStable = chevBefore.left === chevAfter.left && chevBefore.top === chevAfter.top;
+        var cr = clear.getBoundingClientRect();
+        var sr = clear.querySelector("svg").getBoundingClientRect();
+        out.clear = {
+          width: cr.width, height: cr.height, hidden: clear.hidden,
+          color: getComputedStyle(clear).color,
+          background: getComputedStyle(clear).backgroundColor,
+          transform: getComputedStyle(clear).transform,
+          svgWidth: sr.width, svgHeight: sr.height
+        };
+        window.__setPrefOutdir("");
+        out.hiddenWhenEmpty = clear.hidden;
+        window.__setPrefOutdir("G:\\\\a\\\\b");
+        window.__calls = [];
+        clear.click();
+        out.clearClick = {calls: window.__calls.slice(), hiddenAfter: clear.hidden};
+        window.__calls = [];
+        pick.click();
+        out.pathCalls = window.__calls.slice();
+        return out;
+        """,
+        hover="#pf-outdir-clear",
+    )
+    assert got["order"] is True, got
+    assert got["pick2"] is True, got
+    assert got["chevStable"] is True, got
+    assert got["clear"]["width"] == 26 and got["clear"]["height"] == 26, got
+    assert got["clear"]["hidden"] is False, got
+    assert got["clear"]["color"] == "rgb(168, 58, 46)", got
+    assert got["clear"]["background"] in ("rgba(0, 0, 0, 0)", "transparent"), got
+    assert got["clear"]["transform"] == "none", got
+    assert got["clear"]["svgWidth"] == 11 and got["clear"]["svgHeight"] == 11, got
+    assert got["hiddenWhenEmpty"] is True, got
+    assert [c["args"][0] for c in got["clearClick"]["calls"] if c["method"] == "prefs_save"] == [{"outdir": ""}], got
+    assert got["clearClick"]["hiddenAfter"] is True, got
+    assert any(c["method"] == "pick_dir" for c in got["pathCalls"]), got
 
 
 def case_ui_meta_outdir_follows_prefs_and_clears():
@@ -4786,23 +6317,36 @@ def case_ui_meta_outdir_follows_prefs_and_clears():
 
 
 def case_ui_meta_outdir_row_aligns_with_the_ticks():
-    """④ 页「输出到」整行右缩 4px，标签左缘落在上面两个勾的左缘上。
+    """④ 页「输出到」撤 4px 补偿，标签与 16px 自绘勾同为对齐 429。
 
-    为什么是 4px：上面两行是 `.check-row`，勾（`input[type=checkbox]`）带浏览器
-    默认 4px 左边距，勾本体因此比纯文字的「输出到」标签右 4px。定稿要求这一列是
-    同一根竖线，所以补在整行的 padding 上 —— 只挪 label 的话，输入框与「选目录」
-    的右缘会跟着动，这一行就活了。
+    · `.outdir-row` 不再有 `padding-left: 4px`，也不用别的方式左移这一行；
+    · 上面 `.check-row` 的自绘勾是 16px，勾已自绘后勾左缘＝行左缘；
+    · `.check-row` 12px 字 + `line-height: 1.65` 得 19.8px 行高，不许被勾撑高。
 
-    真实像素要在真 Chrome 里量（tools/ 的界面回归）；这条用例钉住造成这 4px 的
-    那行 CSS，以后清样式时能立刻红。
+    真实像素要在真 Chrome 里量（tools/ 的界面回归）；这条用例钉住造成对齐 429 的
+    CSS，以后把 4px 补偿加回来或把勾改大时能立刻红。
     """
     src = _ui_source()
     i = src.find(".outdir-row {")
     assert i >= 0, "找不到 .outdir-row 的样式"
     seg = src[i: src.index("}", i)]
-    assert "padding-left: 4px" in seg, (
-        f"「输出到」这一行没给 4px 内缩，标签会比勾的左缘偏左：{seg}"
+    assert not re.search(r"padding(?:-left)?\s*:\s*[^;}]*\b4px\b", seg), (
+        f"「输出到」这一行仍有 4px 左补偿，不能对齐 429：{seg}"
     )
+    j = src.find(".check-row {")
+    assert j >= 0, "找不到 .check-row 的样式"
+    row = src[j: src.index("}", j)]
+    assert "font-size: var(--fs-12)" in row and "line-height: 1.65" in row, (
+        f"勾行行高不再是 12px × 1.65 = 19.8px：{row}"
+    )
+    assert not re.search(r"(?:^|[;{\n]\s*)(?:height|padding|padding-top|padding-bottom)\s*:", row), (
+        f"勾行被显式撑高或加纵向 padding：{row}"
+    )
+    t = src.find('.check-row input[type="checkbox"] {')
+    assert t >= 0, "找不到 16px 自绘勾"
+    tick = src[t: src.index("}", t)]
+    for needle in ("appearance: none", "-webkit-appearance: none", "width: 16px", "height: 16px"):
+        assert needle in tick, f"自绘勾缺「{needle}」，无法保持 429 对齐：{tick}"
 
 
 def case_ui_meta_outdir_text_is_optically_centered():
@@ -4856,15 +6400,35 @@ def case_ui_meta_option_labels_have_no_explanations():
       · 「同时导出 AZW3（Kindle 用）」→「导出 AZW3」。
     （与 AGENTS.md「界面上只写四个字」同一条规矩。）
     """
-    src = _ui_source()
-    assert '<span id="m-azw3-label">导出 AZW3</span>' in src, "AZW3 标签没改成「导出 AZW3」"
-    i = src.find('id="m-azw3-label"')
-    assert i > 0, "找不到 ④ 页 AZW3 勾的标签"
-    around_azw3 = src[i - 200: i + 200]
-    assert "同时导出" not in around_azw3, "④ 页还留着「同时导出 AZW3」"
-    assert "Kindle" not in around_azw3, "④ 页还留着「（Kindle 用）」"
-    # ④ 页已没有「内嵌字体」勾（0.4.6，m-fonts 删除）；内嵌字体只由偏好页决定。
-    assert src.find('id="m-fonts"') < 0, "④ 页又出现了内嵌字体勾"
+    got = _rendered_dom(
+        'window.__renderMeta({});',
+        """
+        var label = document.querySelector("#m-azw3-label");
+        var row = document.querySelector("#m-azw3-row");
+        var view = document.querySelector("#view-meta");
+        var surrounding = row ? row.outerHTML : "";
+        return {
+          exists: !!label,
+          labelText: label ? label.textContent : "",
+          labelTag: label ? label.tagName : "",
+          noTitleOnLabel: !!label && !label.hasAttribute("title"),
+          noTitleOnRow: !!row && !row.hasAttribute("title"),
+          noSameTime: !surrounding.includes("同时导出"),
+          noKindle: !surrounding.includes("Kindle"),
+          noMfonts: !document.querySelector("#m-fonts"),
+          noEmbeddedFontsConflict: !!view && !view.textContent.includes("内嵌字体")
+        };
+        """,
+    )
+    assert got["exists"] is True, got
+    assert got["labelText"] == "导出 AZW3", got
+    assert got["labelTag"] == "SPAN", got
+    assert got["noTitleOnLabel"] is True, got
+    assert got["noTitleOnRow"] is True, got
+    assert got["noSameTime"] is True, got
+    assert got["noKindle"] is True, got
+    assert got["noMfonts"] is True, got
+    assert got["noEmbeddedFontsConflict"] is True, got
 
 
 def case_ui_meta_facts_row_is_gone():
@@ -4873,14 +6437,30 @@ def case_ui_meta_facts_row_is_gone():
     定稿 designs/④页-输出到-两种状态.html 的七条之一：删节点、删填值那行、
     删 .more 的 border-top —— 稿是按「删掉」画的，不是 display:none。
     """
-    src = _ui_source()
-    assert 'id="m-facts"' not in src, "④ 页 m-facts 节点还在"
-    assert ".meta-facts" not in src, "meta-facts 的样式还在"
-    assert "facts.join(" not in src, "renderMeta 还在往 m-facts 里填值"
-    i = src.find("\n  .more {")
-    assert i >= 0, "找不到 .more 的样式"
-    seg = src[i: src.index("}", i)]
-    assert "border-top" not in seg, f"「更多选项」上面那条横线还在：{seg}"
+    got = _rendered_dom(
+        'window.__renderMeta({facts: ["SHOULD_NOT_APPEAR"]});',
+        """
+        var more = document.querySelector("#more-options");
+        var view = document.querySelector("#view-meta");
+        var styles = more ? getComputedStyle(more) : null;
+        return {
+          noMfacts: !document.querySelector("#m-facts"),
+          noMetaFacts: !document.querySelector(".meta-facts"),
+          noInjectedFacts: !!view && !view.innerHTML.includes("SHOULD_NOT_APPEAR"),
+          noInjectedFactsInSummary: !!more && !more.textContent.includes("SHOULD_NOT_APPEAR"),
+          moreExists: !!more,
+          borderTopWidth: styles ? styles.borderTopWidth : "missing",
+          borderTopStyle: styles ? styles.borderTopStyle : "missing"
+        };
+        """,
+    )
+    assert got["noMfacts"] is True, got
+    assert got["noMetaFacts"] is True, got
+    assert got["noInjectedFacts"] is True, got
+    assert got["noInjectedFactsInSummary"] is True, got
+    assert got["moreExists"] is True, got
+    assert got["borderTopWidth"] == "0px", got
+    assert got["borderTopStyle"] == "none", got
 
 
 # ---------- 用例表 ----------

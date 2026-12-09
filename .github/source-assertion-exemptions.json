@@ -1,0 +1,27 @@
+{
+  "baseline_total": 4,
+  "max_exemptions": 4,
+  "policy": "Only unobservable-property checks may stay. This list may shrink, never grow.",
+  "exemptions": [
+    {
+      "file": "test_clean.py",
+      "function": "case_note_text_left_the_body_flow_into_the_chapter_end",
+      "reason": "`src` is parsed chapter data, not interface source; the assertions check real note/body results."
+    },
+    {
+      "file": "test_clean.py",
+      "function": "case_note_continuation_line_folds_into_previous_note",
+      "reason": "`src` is parsed chapter data, not interface source; the assertions check real note folding."
+    },
+    {
+      "file": "test_gui.py",
+      "function": "case_ui_is_one_lf_file",
+      "reason": "Unobservable file properties: LF endings, one script block, no external links or remote images."
+    },
+    {
+      "file": "test_normalize.py",
+      "function": "case_module_is_pure",
+      "reason": "Unobservable purity property: the module performs no print/open side effects."
+    }
+  ]
+}

@@ -58,10 +58,40 @@ def _png_size(data: bytes) -> tuple[int, int]:
 # 不需要 Pillow 的用例（契约层）
 # --------------------------------------------------------------------------
 def case_templates_and_themes_contract():
-    """两份清单就是对外 id，顺序即索引（docs/gui-design.md 的「`gui/cover.py` 接口」一节）。加/删元素等于改契约。"""
-    assert cover.TEMPLATES == ["章", "简", "框", "对", "栏", "碑", "印", "夜", "疏"], cover.TEMPLATES
+    """单一注册表对外 id；加严为包含 + 每项完整 + 注册闭环，不是放宽。"""
+    legacy = ["章", "简", "框", "对", "栏", "碑", "印", "夜", "疏"]
+    assert set(legacy).issubset(set(cover.TEMPLATES)), cover.TEMPLATES
     assert cover.THEMES == ["xuanzhi", "songmo", "qingci", "dianlan", "zheshi", "daiqing"], cover.THEMES
-    assert set(cover.ALLOWED) == set(cover.TEMPLATES), "ALLOWED 必须覆盖全部版式"
+    assert set(cover.ALLOWED) == set(cover.TEMPLATES), "ALLOWED 兼容视图必须覆盖全部版式"
+    assert cover.registered_templates() == cover.TEMPLATES
+    for name in cover.TEMPLATES:
+        spec = cover._TEMPLATES[name]
+        assert callable(spec.func), name
+        assert spec.allowed and set(spec.allowed) <= set(cover.THEMES), name
+        assert spec.texture, name
+        assert spec.pools is not None, name
+        assert name in cover._TEMPLATE_FUNCS, name
+    # 「印」有完整注册项，但 pools 为空：不进自动挑选。
+    assert cover._TEMPLATES["印"].pools == {}
+    assert "印" not in cover.POOL_SHORT + cover.POOL_MID + cover.POOL_LONG
+
+    name = "__test_template__"
+    before = cover.registered_templates()
+    try:
+        cover.register(name, cover.t_zhang, ["xuanzhi"], None, pools=())
+        assert name in cover.registered_templates(), "注册后必须可枚举"
+        assert name in cover.TEMPLATES
+        assert callable(cover._TEMPLATES[name].func)
+        assert cover._TEMPLATES[name].allowed == ("xuanzhi",)
+        assert cover._TEMPLATES[name].texture is None
+        assert cover._TEMPLATES[name].pools == {}
+        png = cover.make_cover("注册测试", template=name, theme="xuanzhi", width=200, height=200, audit=False)
+        assert png and png.startswith(b"\x89PNG\r\n\x1a\n"), "注册版式必须能画成品"
+    finally:
+        if name in cover._TEMPLATES:
+            cover.unregister(name)
+    assert cover.registered_templates() == before, "移除后复原"
+    assert name not in cover.TEMPLATES and name not in cover.ALLOWED and name not in cover._TEMPLATE_FUNCS
 
 
 def case_no_decorative_ghost_and_seal():

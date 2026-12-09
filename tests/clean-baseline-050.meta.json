@@ -1,0 +1,53 @@
+{
+ "version": "0.5.0-clean-baseline-1",
+ "fingerprint_keys": [
+  "chapters",
+  "title_list_hash",
+  "ad_dropped",
+  "merged_fragments",
+  "total_chars"
+ ],
+ "batch1": {
+  "root": "E:\\文档\\txt\\小说",
+  "cmd": "batch_check.sample_books(root,124,MIN_BYTES=307200)",
+  "limit": 124,
+  "min_bytes": 307200,
+  "count": 124
+ },
+ "batch2": {
+  "source_list": "G:\\wish_project\\txt2epub\\backups\\epub-corpus-20261028\\epubs-readable.txt",
+  "listed": 349,
+  "recyclebin_excluded": 30,
+  "not_exist": 1,
+  "is_file": 318,
+  "zip_openable": 317,
+  "bad_zip": 1,
+  "bad_zip_paths": [
+   "G:\\wish_project\\txt2epub-epubread\\backups\\out\\broken\\broken60.epub"
+  ],
+  "count": 317,
+  "list_out": "G:\\wish_project\\txt2epub\\tools\\clean-baseline-050.epub-list.txt",
+  "chain": "EPUB->read_epub_with_report->render_txt->clean.py (TXT)",
+  "claimed_in_todo": 351
+ },
+ "batch3": {
+  "root": "E:\\文档\\txt\\小说",
+  "scanned": 128,
+  "hit": 9,
+  "hit_paths": [
+   "E:\\文档\\txt\\小说\\名字是假的\\小说合集\\校园·催眠\\补习班姻缘.txt",
+   "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\乡村乱情.TXT",
+   "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\大干妖女婠婠.txt",
+   "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\异世之邪龙游香海.txt",
+   "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\历史古代\\古典\\《品花宝鉴》.txt",
+   "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\另类其他\\妓女类\\漂亮的淫妓\\漂亮的淫妓.txt",
+   "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\小说全集\\各类合集\\精選沴藏.txt",
+   "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\火影之邪帝降临.txt",
+   "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\穿越之天下第一.txt"
+  ],
+  "scan_limit": 128,
+  "count": 9
+ },
+ "synthetic_anti_regression": 0,
+ "notes": "只存轻量指纹 JSON；不存整本正文/EPUB；样本只读；不凑数到 124/351/51。"
+}
