@@ -34,8 +34,11 @@ from __future__ import annotations
 
 import io
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+
+import platform_layer
 
 __all__ = [
     "BODY_FAMILY",
@@ -220,42 +223,8 @@ class FontPlan:
 
 
 def _font_dirs() -> list[Path]:
-    """可能放字体的目录（按优先级）。只返回真实存在的。"""
-    dirs: list[Path] = []
-    # 项目自带的 fonts/ 排最前：花园明朝 B 不在任何系统的字体目录里，只能随项目
-    # 走；思源宋体完整版也放这儿（系统里装的是 SC 可变字体，扩展 B 区少两千字）。
-    # 目录名取"项目根/fonts"而不是包内：这两个文件加起来 57 MB，进不了 git，
-    # 也不该跟着 pip 安装走。缺了就是功能降级（退回系统字体 + 一条缺字告警）。
-    dirs.append(Path(__file__).resolve().parent.parent / "fonts")
-    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
-    if windir:
-        dirs.append(Path(windir) / "Fonts")
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        # Windows 10 起"为当前用户安装"的字体落在这里，不在 C:\Windows\Fonts。
-        dirs.append(Path(local) / "Microsoft" / "Windows" / "Fonts")
-    home = Path.home()
-    dirs.extend([
-        home / ".fonts",
-        home / ".local" / "share" / "fonts",
-        home / "Library" / "Fonts",
-        Path("/Library/Fonts"),
-        Path("/System/Library/Fonts"),
-        Path("/usr/share/fonts"),
-        Path("/usr/local/share/fonts"),
-    ])
-    seen: set[str] = set()
-    out: list[Path] = []
-    for d in dirs:
-        try:
-            key = str(d.resolve()).lower()
-        except OSError:  # pragma: no cover - 路径异常时退回原样
-            key = str(d).lower()
-        if key in seen or not d.is_dir():
-            continue
-        seen.add(key)
-        out.append(d)
-    return out
+    """可能放字体的目录（按优先级）。只返回真实存在的；平台探测在 platform_layer。"""
+    return platform_layer.font_dirs(Path(__file__).resolve().parent.parent)
 
 
 def _index_dir(directory: Path, *, max_depth: int = 3) -> dict[str, Path]:
@@ -329,10 +298,14 @@ def _allow_embed(path: Path) -> bool:
     return any(marker in licenses for marker in _OFL_LICENSE_MARKERS)
 
 
-def available_fonts() -> dict[str, str]:
-    """探测本机可用的 OFL 中文字体：{角色: 文件路径}；探测不到的角色不出现。"""
+def available_fonts(font_dirs: Iterable[Path | str] | None = None) -> dict[str, str]:
+    """探测可用的 OFL 中文字体：{角色: 文件路径}；探测不到的角色不出现。
+
+    ``font_dirs`` 可由外部注入目录表；不传时保持原有 ``_font_dirs()`` 行为。
+    """
     found: dict[str, str] = {}
-    for directory in _font_dirs():
+    directories = _font_dirs() if font_dirs is None else [Path(p) for p in font_dirs]
+    for directory in directories:
         index = _index_dir(directory)
         for role, names in _CANDIDATES.items():
             if role in found:
@@ -422,7 +395,11 @@ def _cmap_of(path: str) -> set[str]:
     return _CMAP_CACHE[path]
 
 
-def missing_chars(chars: set[str]) -> tuple[list[str], str]:
+def missing_chars(
+    chars: set[str],
+    *,
+    font_dirs: Iterable[Path | str] | None = None,
+) -> tuple[list[str], str]:
     """只算覆盖、不做子集化：返回 (内嵌字体里没有的字, 主字体文件名)。
 
     复核页要在**打包之前**说清"这本书有几个字不在字库里"。`plan_fonts` 会顺手
@@ -434,7 +411,7 @@ def missing_chars(chars: set[str]) -> tuple[list[str], str]:
     """
     if _TTFont is None:
         return [], ""
-    pool = available_fonts()
+    pool = available_fonts() if font_dirs is None else available_fonts(font_dirs=font_dirs)
     if not pool:
         return [], ""
     source = _resolve_source(BODY_ROLE, None, pool, [])
@@ -572,6 +549,7 @@ def plan_fonts(
     *,
     body_font: str | None = None,
     heading_font: str | None = None,
+    font_dirs: Iterable[Path | str] | None = None,
 ) -> FontPlan | None:
     """规划本次要内嵌的字体；没有可用字体（或没装 fontTools）时返回 None。
 
@@ -585,7 +563,7 @@ def plan_fonts(
     """
     if _ft_subset is None or _TTFont is None:
         return None
-    pool = available_fonts()
+    pool = available_fonts() if font_dirs is None else available_fonts(font_dirs=font_dirs)
     if not pool:
         return None
 

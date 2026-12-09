@@ -19,6 +19,8 @@ import sys
 import traceback
 from pathlib import Path
 
+import platform_layer
+
 
 def _log_dir() -> Path:
     """日志放哪儿：打包版放 exe 同目录；开发期放项目根。
@@ -156,7 +158,7 @@ def _redact_selftest(value):
         (Path(__file__).resolve().parents[1], "<项目目录>"),
         (Path.home(), "<用户目录>"),
         (getattr(sys, "_MEIPASS", None), "<打包目录>"),
-        (os.environ.get("LOCALAPPDATA"), "<用户数据目录>"),
+        (platform_layer.local_app_data(), "<用户数据目录>"),
     )
     for raw, label in candidates:
         if not raw:

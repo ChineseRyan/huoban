@@ -23,6 +23,10 @@
      页面 base 落到 `gui/` 目录，相对路径才能解析（`html=` 页面 base 是 about:blank，
      且 Chromium 拦截从非 file 页面加载 `file://` 字体）。打包后 `_internal/gui` + `_internal/fonts`。
      `font-display: block`：短暂阻塞等包内字体，不先显示系统字体再「跳一下」（包内本地文件，极快）。 */
+  /* Runtime contract: app.py loads ui.html with url=file:///.../gui/ui.html (not html=about:blank).
+     Page base is gui/; src resolves to repo-root fonts/ or packaged _internal/fonts/.
+     verifyRequiredFont() checks Noto Serif SC once. Changing loading method or src requires
+     rechecking the relative font path and every glyph-based alignment compensation. */
   @font-face {
     font-family: "Noto Serif SC";
     src: url("../fonts/NotoSerifCJKsc-Regular.otf") format("opentype");
@@ -30,6 +34,8 @@
     font-style: normal;
     font-display: block;
   }
+  :root[data-font-status="missing"],
+  :root[data-font-status="unsupported"] { --serif: serif; --sans: sans-serif; }
   :root {
     --paper: #F1EFE8;
     --paper-2: #E9E6DD;
@@ -72,6 +78,25 @@
     --primary-bg: #1B1D1E;
     --primary-fg: #F6F3EC;
     --primary-hover: #33373A;
+
+    /* 字号原子：五档 11/12/13.5/15/26 + 展示级 29/30/34/36/44；其余半像素并入相邻整数档。
+       13.5 是唯一保留的半像素档；主按钮宽由 --action-min-width 维护。
+       22 仅 .err-title 矮窗响应式；.fglyph 保留随 --blk 缩放。 */
+    --fs-11: 11px;
+    --fs-12: 12px;
+    --fs-13-5: 13.5px;
+    --fs-15: 15px;
+    --fs-26: 26px;
+    --fs-29: 29px;
+    --fs-30: 30px;
+    --fs-34: 34px;
+    --fs-36: 36px;
+    --fs-44: 44px;
+    --fs-22: 22px;
+    --fs-85em: 0.85em;
+    --fs-glyph: calc(var(--blk) * 0.78);
+    --fs-prayer-title-small: clamp(30px, 7.4vw, 40px);
+    --action-min-width: 90.09px;
   }
 
   /* ---------- 深色模式 ----------
@@ -117,7 +142,7 @@
 
   /* 换主题时不要闪白：只在 body 上做颜色过渡，别给 * 加 transition
      （那会让拖放边框、进度条之类的动画一起变慢）。 */
-  body { transition: background-color 140ms linear, color 140ms linear; }
+  body { transition: background-color 180ms linear, color 180ms linear; }
   @media (prefers-reduced-motion: reduce) {
     body { transition: none; }
   }
@@ -130,6 +155,7 @@
     background: var(--paper);
     color: var(--ink);
     font-family: var(--serif);
+    font-size: var(--fs-15);
     /* 拖进来时整窗是落点，任何地方都不该出现文字光标 */
     cursor: default;
     -webkit-user-select: none;
@@ -170,7 +196,7 @@
     align-items: center;
     gap: 8px;
     pointer-events: none;
-    transition: opacity 200ms linear;
+    transition: opacity 180ms linear;
   }
 
   .chrome > * { pointer-events: auto; }
@@ -189,8 +215,8 @@
     background: none;
     color: var(--ink-3);
     cursor: pointer;
-    border-radius: 3px;
-    transition: color 140ms linear, background-color 140ms linear;
+    border-radius: 2px;
+    transition: color 180ms linear, background-color 180ms linear;
   }
 
   .theme-btn:hover { color: var(--ink); background: var(--hover); }
@@ -210,17 +236,9 @@
     margin-bottom: 26px;
   }
 
-  .pgno {
-    font-family: var(--sans);
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-  }
-
   .pgname {
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: var(--fs-12);
     letter-spacing: 0.12em;
     color: var(--ink-2);
   }
@@ -262,7 +280,7 @@
     position: absolute;
     inset: 40px;
     pointer-events: none;
-    transition: opacity 220ms linear;
+    transition: opacity 180ms linear;
   }
 
   #drop-area .marks i {
@@ -271,8 +289,8 @@
     height: 20px;
     border: 0 solid var(--ink-3);
     transition: border-color 180ms linear,
-                width 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
-                height 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+                width 280ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                height 280ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 
   #drop-area .marks i:nth-child(1) { top: 0;    left: 0;  border-top-width: 1px;    border-left-width: 1px; }
@@ -289,7 +307,8 @@
     cursor: pointer;
   }
 
-  #drop-hot:hover ~ .marks i { border-color: var(--ink-3); }
+  #drop-hot:focus-visible { outline: 1px solid var(--ink); }
+  #drop-hot:hover ~ .marks i { border-color: var(--ink); }
 
   /* ---------- 拖放：一团墨跟手 ----------
      悬停阶段只有一种状态：文件进了框，一团墨跟着光标洇开，题字换成「请松手」。
@@ -325,7 +344,7 @@
                 rgba(var(--tone), 0.11) 34%,
                 rgba(var(--tone), 0.045) 62%,
                 rgba(var(--tone), 0) 100%);
-    transition: opacity 300ms linear,
+    transition: opacity 280ms linear,
                 transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 
@@ -335,7 +354,7 @@
      一路飘到光标，像从别处飞过来。所以第一次写坐标时挂上这个类，写完立刻摘掉。
 
      只掐掉 transform 那一条：淡入留着，墨团在光标底下慢慢显出来才对。 */
-  #drop-area.bloom-snap .bloom { transition: opacity 300ms linear; }
+  #drop-area.bloom-snap .bloom { transition: opacity 280ms linear; }
 
   #drop-area .ripple {
     border: 1px solid rgba(var(--tone), 0.30);
@@ -382,7 +401,7 @@
   body[data-drop-active="1"] #btn-about { opacity: 0.3; }
 
   @media (prefers-reduced-motion: reduce) {
-    #drop-area .bloom { transition: opacity 120ms linear; }
+    #drop-area .bloom { transition: opacity 100ms linear; }
     #drop-area[data-drop="drag"] .ripple { animation: none; opacity: 0.3; }
   }
 
@@ -397,7 +416,7 @@
     display: grid;
     /* 标题只是字，不吃鼠标：点它应当落到底下的热区，弹出文件选择框 */
     pointer-events: none;
-    font-size: 30px;
+    font-size: var(--fs-30);
     letter-spacing: 0.10em;
     font-weight: 400;
     line-height: 1.25;
@@ -412,7 +431,7 @@
     /* 纸色光晕：墨团可能压在字后面，没有它字会被吃掉 */
     text-shadow: 0 0 18px var(--paper), 0 0 18px var(--paper),
                  0 0 10px var(--paper), 0 0 4px var(--paper);
-    transition: opacity 200ms linear, color 200ms linear;
+    transition: opacity 180ms linear, color 180ms linear;
   }
 
   .drop-title .t-idle { opacity: 1; color: var(--ink); }
@@ -436,7 +455,7 @@
     border: 1px solid var(--rule);
     box-shadow: 0 8px 22px rgba(27, 29, 30, 0.14);
     font-family: var(--sans);
-    font-size: 13px;
+    font-size: var(--fs-13-5);
     letter-spacing: 0.03em;
   }
 
@@ -507,7 +526,7 @@
   .ab-ver {
     margin-top: 34px;
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: var(--fs-12);
     letter-spacing: 0.16em;
     margin-right: -0.16em;
     color: var(--ink-3);
@@ -538,14 +557,14 @@
     color: var(--ink);
     text-decoration: none;
     font-family: var(--sans);
-    font-size: 13px;
+    font-size: var(--fs-13-5);
     letter-spacing: 0.02em;
     cursor: pointer;
   }
   /* 箭头交给 CSS 画，强制文本渲染，别让系统换成彩色 emoji。 */
   .ab-link::after {
     content: "\2197";
-    font-size: 0.85em;
+    font-size: var(--fs-85em);
     margin-left: 2px;
     vertical-align: 0.15em;
     font-variant-emoji: text;
@@ -570,7 +589,7 @@
     border-radius: 0;
     color: var(--seal);
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: var(--fs-12);
     cursor: pointer;
   }
   .ab-btn span {
@@ -587,14 +606,14 @@
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 140ms linear, visibility 0s linear 140ms;
+    transition: opacity 180ms linear, visibility 0s linear 180ms;
   }
   .ab-donate:hover .ab-qr,
   .ab-donate:focus-within .ab-qr {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity 140ms linear;
+    transition: opacity 180ms linear;
   }
 
   .ab-qr img { display: block; width: 180px; height: 180px; }
@@ -614,7 +633,7 @@
     bottom: 14px;
     z-index: 30;
     font-family: var(--sans);
-    font-size: 11px;
+    font-size: var(--fs-11);
     letter-spacing: 0.16em;
     padding: 4px 6px;
     /* 字距在末字后面也加一份，右端看着缩不进去，用负内边距抵掉 */
@@ -623,9 +642,9 @@
     color: var(--ink-3);
     background: none;
     border: none;
-    border-radius: 3px;
+    border-radius: 2px;
     cursor: pointer;
-    transition: color 140ms linear, opacity 200ms linear;
+    transition: color 180ms linear, opacity 180ms linear;
   }
 
   #btn-about:hover { color: var(--ink); }
@@ -693,7 +712,7 @@
   /* 44px 是量出来的：1013×580 下它是"一屏之主"，又不会把书名顶到贴边。 */
   .prayer-title {
     font-family: var(--serif);
-    font-size: 44px;
+    font-size: var(--fs-44);
     line-height: 1.28;
     letter-spacing: 0.3em;
     /* 末尾那一格字距会把整行推得偏右，补回来才是真居中 */
@@ -713,7 +732,7 @@
   .prayer-line {
     margin-top: 26px;
     font-family: var(--sans);
-    font-size: 16px;
+    font-size: var(--fs-15);
     line-height: 1.6;
     letter-spacing: 0.34em;
     margin-right: -0.34em;
@@ -726,8 +745,8 @@
   .prayer-line.on { opacity: 1; }
 
   @media (max-width: 820px) {
-    .prayer-title { font-size: clamp(30px, 7.4vw, 40px); letter-spacing: 0.24em; margin-right: -0.24em; }
-    .prayer-line { font-size: 14px; margin-top: 22px; }
+    .prayer-title { font-size: var(--fs-prayer-title-small); letter-spacing: 0.24em; margin-right: -0.24em; }
+    .prayer-line { font-size: var(--fs-13-5); margin-top: 22px; }
   }
 
   /* ---- 背景之一：字模（付梓） ----
@@ -748,7 +767,7 @@
     align-items: center;
     justify-content: center;
     background: var(--ink);
-    border-radius: 1px;
+    border-radius: 2px;
     opacity: 0;
     will-change: opacity, transform, filter;
     -webkit-mask-size: 100% 100%;
@@ -760,7 +779,7 @@
   /* 字：反着写（版上刻的是反字），压印之后才读得正。 */
   .bg-glyph {
     font-family: var(--serif);
-    font-size: calc(var(--blk) * 0.78);
+    font-size: var(--fs-glyph);
     line-height: 1;
     font-weight: 700;
     color: var(--paper);
@@ -774,7 +793,7 @@
   .bg-blk.in {
     animation:
       bg-form 2000ms cubic-bezier(0.22, 0.7, 0.24, 1) both,
-      bg-breathe var(--bt, 8100ms) 2000ms ease-in-out infinite;
+      bg-breathe var(--bt, 12000ms) 2000ms ease-in-out infinite;
   }
 
   @keyframes bg-form {
@@ -784,7 +803,7 @@
     100% { opacity: 1;   transform: scale(1) rotate(0deg); filter: blur(0); }
   }
 
-  /* 呼吸感的来源不是"动得快"，是每一枚的周期都不一样（--bt 每枚随机 8–14 秒）。
+  /* 呼吸感的来源不是"动得快"，是每一枚的周期都不一样（--bt 每枚随机 12–18 秒）。
      齐步走就成了心跳，读作"要结束了"。
      ★ 呼吸必须以实墨为基线往下淡 —— 反过来会跳变，看着像闪一下。 */
   @keyframes bg-breathe {
@@ -831,7 +850,7 @@
     100% { opacity: 0; filter: blur(4px); }
   }
 
-  .bg-pc.out .bg-rk { opacity: 0; transition: opacity 300ms ease; }
+  .bg-pc.out .bg-rk { opacity: 0; transition: opacity 280ms ease; }
 
   /* 一行字 */
   .bg-line {
@@ -842,13 +861,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-family: var(--serif);
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     line-height: 1.6;
     letter-spacing: 0.04em;
     color: var(--ink-3);
   }
 
-  .bg-line .ch { opacity: 0; transition: opacity 260ms ease; }
+  .bg-line .ch { opacity: 0; transition: opacity 280ms ease; }
   .bg-line.on .ch { opacity: 1; }
 
   /* 红线：2px、真印泥红、从左往右划过去。不压不虚、不淡出 ——
@@ -882,7 +901,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-family: var(--serif);
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     line-height: 1.55;
     letter-spacing: 0.04em;
     color: var(--ink-3);
@@ -896,7 +915,7 @@
   .bg-merge.merged .bg-ml + .bg-ml { margin-top: 0.05em; }
 
   @media (max-width: 820px) {
-    .bg-line, .bg-ml { font-size: 10.5px; }
+    .bg-line, .bg-ml { font-size: var(--fs-11); }
     .bg-line, .bg-merge { max-width: min(34vw, 240px); }
   }
 
@@ -911,14 +930,14 @@
     background: none;
     padding: 6px 4px;
     font-family: var(--sans);
-    font-size: 12.5px;
+    font-size: var(--fs-12);
     letter-spacing: 0.14em;
     margin-right: -0.14em;
     color: var(--ink-3);
     cursor: pointer;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 900ms ease, color 160ms ease;
+    transition: opacity 900ms ease, color 180ms ease;
   }
 
   .busy-cancel.on { opacity: 1; pointer-events: auto; }
@@ -1012,18 +1031,15 @@
     bottom: 14px;
   }
 
-  /* 两页主按钮等宽：复核与装帧都是两个字、同一套字号字距，内边距同为 30px
-     → 各 90.09×46（设计稿表里逐位相同）。.ghost 的 22px 是别处用的旧档，不动。 */
-  #view-result .ghost {
-    padding-left: 30px;
-    padding-right: 30px;
-  }
+  /* 两页主按钮等宽；「取消」及新增文字按钮不继承主按钮最小宽度。 */
+  #btn-review, #btn-epub { min-width: var(--action-min-width); }
+  #btn-discard { min-width: auto; }
 
   /* 书名：这一页最大的字，也是唯一告诉用户"打开的是哪本"的东西。
      不显示路径（决定14）—— 路径他刚给过，书名他还没有。
      26px 而不是 34px：它是页眉不是主角，主角是下面那栏账。 */
   .r-title {
-    font-size: 26px;
+    font-size: var(--fs-26);
     line-height: 1.3;
     letter-spacing: 0.01em;
     color: var(--ink);
@@ -1078,7 +1094,7 @@
 
   .r-fig b {
     display: block;
-    font-size: 29px;
+    font-size: var(--fs-29);
     font-weight: 400;
     line-height: 1;
     letter-spacing: 0;
@@ -1093,7 +1109,7 @@
     align-items: center;
     margin: 0;
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: var(--fs-12);
     letter-spacing: 0.18em;
     color: var(--ink-3);
     white-space: nowrap;
@@ -1116,7 +1132,7 @@
   .r-note {
     margin-top: 26px;
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: var(--fs-12);
     letter-spacing: 0.05em;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
@@ -1127,7 +1143,7 @@
 
   .warnings .cap {
     font-family: var(--sans);
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     letter-spacing: 0.1em;
     color: var(--seal);
     margin-bottom: 10px;
@@ -1141,7 +1157,7 @@
   }
 
   .warnings li {
-    font-size: 13.5px;
+    font-size: var(--fs-13-5);
     line-height: 1.72;
     color: var(--ink);
     padding-bottom: 12px;
@@ -1169,7 +1185,7 @@
   }
 
   #r-warnings .cap {
-    font-size: 15px;
+    font-size: var(--fs-15);
     font-weight: 700;
     letter-spacing: 0.14em;
     margin-bottom: 20px;
@@ -1182,7 +1198,7 @@
   }
 
   #r-warn-list li {
-    font-size: 14.5px;
+    font-size: var(--fs-15);
     line-height: 1.95;
     color: var(--ink-2);
     padding-bottom: 16px;
@@ -1224,7 +1240,7 @@
     }
 
     #r-warn-list li {
-      font-size: 14px;
+      font-size: var(--fs-13-5);
       line-height: 1.8;
       padding-bottom: 10px;
     }
@@ -1239,7 +1255,7 @@
      用户拖错文件时看到的是一屏"成功"。这一条只在读不出正文时出现，放在
      账单上面 —— 先说"这本书是空的"，再给数字。 */
   .blanknote {
-    font-size: 13.5px;
+    font-size: var(--fs-13-5);
     line-height: 1.72;
     color: var(--ink);
     border-left: 2px solid var(--seal-line-2);
@@ -1277,7 +1293,7 @@
     margin: 12px 14px; padding: 6px; width: 34px; height: 34px;
     display: inline-flex; align-items: center; justify-content: center;
     background: none; border: none; color: var(--ink-3); cursor: pointer;
-    border-radius: 3px; transition: color 140ms linear, background-color 140ms linear;
+    border-radius: 2px; transition: color 180ms linear, background-color 180ms linear;
   }
   .sk-back:hover { color: var(--ink); background: var(--hover); }
   .sk-back svg { width: 20px; height: 20px; }
@@ -1286,54 +1302,54 @@
   .sheet.sk-sheet > .col { max-width: 980px; display: flex; flex-direction: column; min-height: 0; }
 
   .sk-seen { display: inline-block; width: 5px; height: 5px; border-radius: 50%;
-             background: var(--ink-3); opacity: .45; transition: background-color 200ms linear, opacity 200ms linear; }
+             background: var(--ink-3); opacity: .45; transition: background-color 180ms linear, opacity 180ms linear; }
   .sk-seen.on { background: var(--seen); opacity: 1; }
 
   /* 列表与行 */
   .sk-list { list-style: none; margin: 0; padding: 0; }
   .sk-row { display: flex; align-items: center; gap: 12px; padding: 9px 6px 9px 0;
-            border-bottom: 1px solid var(--row-line); font-size: 12.5px; cursor: pointer;
+            border-bottom: 1px solid var(--row-line); font-size: var(--fs-12); cursor: pointer;
             transition: background-color 100ms linear; }
   .sk-row:last-child { border-bottom: none; }
   .sk-row:hover { background: var(--hover); }
   .sk-row.sel { background: var(--hover); }
-  .sk-row .ln { flex: 0 0 64px; text-align: right; font-family: var(--sans); font-size: 11.5px;
+  .sk-row .ln { flex: 0 0 64px; text-align: right; font-family: var(--sans); font-size: var(--fs-12);
                 color: var(--ink-3); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   .sk-row .tx { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
                 white-space: nowrap; color: var(--ink-2); }
-  .sk-row .tag { flex: 0 0 auto; font-size: 10.5px; color: var(--ink-3); letter-spacing: .08em;
+  .sk-row .tag { flex: 0 0 auto; font-size: var(--fs-11); color: var(--ink-3); letter-spacing: .08em;
                  padding: 1px 5px; border: 1px solid var(--rule-soft); }
-  .sk-row .keep { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; font-size: 11px;
+  .sk-row .keep { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; font-size: var(--fs-11);
                   color: var(--ink-3); opacity: .62; transition: opacity 100ms linear; }
   .sk-row:hover .keep, .sk-row.kept .keep { opacity: 1; }
   .sk-row .keep input { margin: 0; appearance: none; -webkit-appearance: none;
-    width: 13px; height: 13px; border: 1px solid var(--rule); border-radius: 2px;
-    background: transparent; position: relative; cursor: pointer; }
+    width: 16px; height: 16px; padding: 0; border: 1px solid var(--rule); border-radius: 2px;
+    background: var(--paper); position: relative; cursor: pointer; }
   .sk-row .keep input:checked { background: var(--seal); border-color: var(--seal); }
-  .sk-row .keep input:checked::after { content: ""; position: absolute; left: 3.5px; top: 0.5px;
-    width: 3.5px; height: 6.5px; border-right: 1.5px solid var(--paper);
+  .sk-row .keep input:checked::after { content: ""; position: absolute; left: 4.5px; top: 1px;
+    width: 4px; height: 7px; border-right: 1.5px solid var(--paper);
     border-bottom: 1.5px solid var(--paper); transform: rotate(40deg); }
   .sk-row.kept .tx { color: var(--seal); }
 
   /* 批量条 */
   .sk-bar { display: flex; align-items: center; gap: 14px; padding: 0 0 12px;
-            font-family: var(--sans); font-size: 11.5px; color: var(--ink-3); letter-spacing: .04em; }
+            font-family: var(--sans); font-size: var(--fs-12); color: var(--ink-3); letter-spacing: .04em; }
   .sk-bar .spacer { flex: 1; }
   .sk-act { background: none; border: none; padding: 3px 0; color: var(--ink-2);
-            font-family: var(--sans); font-size: 11.5px; letter-spacing: .04em; cursor: pointer;
+            font-family: var(--sans); font-size: var(--fs-12); letter-spacing: .04em; cursor: pointer;
             border-bottom: 1px solid transparent; }
   .sk-act:hover { color: var(--ink); border-color: var(--ink-3); }
 
   /* 大标题：类名 + 数字 + 单位，一行。换类的时候它从上面轻轻落下来，
      读起来像翻过去一页，而不是刷一下换了内容。 */
   .sk-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; }
-  .sk-head .nm { font-size: 34px; line-height: 1.12; letter-spacing: .12em; }
-  .sk-head .num { font-size: 34px; line-height: 1.12; font-variant-numeric: tabular-nums;
+  .sk-head .nm { font-size: var(--fs-34); line-height: 1.12; letter-spacing: .12em; }
+  .sk-head .num { font-size: var(--fs-34); line-height: 1.12; font-variant-numeric: tabular-nums;
                   color: var(--ink-2); font-weight: 400; }
-  .sk-head .unit { font-size: 11.5px; letter-spacing: .16em; color: var(--ink-3);
+  .sk-head .unit { font-size: var(--fs-12); letter-spacing: .16em; color: var(--ink-3);
                    font-family: var(--sans); }
-  .sk-head.rise { animation: sk-rise 320ms cubic-bezier(.2,.7,.2,1); }
-  @keyframes sk-rise { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+  .sk-head.rise { animation: sk-rise 280ms cubic-bezier(.2,.7,.2,1); }
+  @keyframes sk-rise { from { opacity: 0; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .sk-head.rise { animation: none; } }
 
   .b-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 178px minmax(0,1fr); }
@@ -1341,13 +1357,13 @@
   .b-dir button { display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
                   width: 100%; padding: 11px 8px 11px 14px; background: none; border: none;
                   border-left: 2px solid transparent; cursor: pointer; text-align: left;
-                  transition: background-color 110ms linear, border-color 110ms linear; }
+                  transition: background-color 100ms linear, border-color 100ms linear; }
   .b-dir button:hover { background: var(--hover); }
   .b-dir button.on { border-left-color: var(--ink); background: var(--hover); }
-  .b-dir .nm { font-family: var(--serif); font-size: 13.5px; letter-spacing: .12em; color: var(--ink-2);
+  .b-dir .nm { font-family: var(--serif); font-size: var(--fs-13-5); letter-spacing: .12em; color: var(--ink-2);
                white-space: nowrap; }
   .b-dir button.on .nm { color: var(--ink); }
-  .b-dir .num { font-family: var(--sans); font-size: 15px; font-variant-numeric: tabular-nums;
+  .b-dir .num { font-family: var(--sans); font-size: var(--fs-15); font-variant-numeric: tabular-nums;
                 color: var(--ink-3); }
   .b-dir button.on .num { color: var(--ink); }
   .b-dir .sk-seen { align-self: center; margin-right: 2px; flex: 0 0 auto; }
@@ -1362,11 +1378,12 @@
          background: var(--paper); }
   .cmp-col { min-width: 0; padding: 13px 16px 15px; }
   .cmp-col + .cmp-col { border-left: 1px solid var(--rule-soft); }
-  .cmp-cap { font-family: var(--sans); font-size: 11px; letter-spacing: .18em;
+  .cmp-cap { font-family: var(--sans); font-size: var(--fs-11); letter-spacing: .18em;
              color: var(--ink-2); margin-bottom: 12px; }
-  .cmp-body p { margin: 0 0 8px; font-size: 13px; line-height: 1.95; color: var(--ink-2); }
+  .cmp-body { -webkit-user-select: text; user-select: text; }
+  .cmp-body p { margin: 0 0 8px; font-size: var(--fs-13-5); line-height: 1.95; color: var(--ink-2); }
   .cmp-body p:last-child { margin-bottom: 0; }
-  .cmp-body .gl { display: inline-block; font-family: var(--sans); font-size: 10.5px;
+  .cmp-body .gl { display: inline-block; font-family: var(--sans); font-size: var(--fs-11);
                   font-variant-numeric: tabular-nums; color: var(--ink-3); opacity: .7;
                   margin-right: 10px; }
   .cmp-body p.gone { color: var(--seal); background: var(--seal-fill);
@@ -1379,22 +1396,22 @@
   .cmp-body p.hot { color: var(--seal); background: var(--seal-fill);
                     box-shadow: inset 2px 0 0 var(--seal); padding: 3px 9px 3px 12px;
                     margin-left: -12px; }
-  .cmp-body p.more { color: var(--ink-3); font-family: var(--sans); font-size: 11.5px;
+  .cmp-body p.more { color: var(--ink-3); font-family: var(--sans); font-size: var(--fs-12);
                      letter-spacing: .04em; }
-  .cmp-prose { font-size: 12.5px; line-height: 1.92; color: var(--ink-2); margin: 0; }
-  .cmp-wait { font-family: var(--sans); font-size: 11.5px; letter-spacing: .06em;
+  .cmp-prose { font-size: var(--fs-12); line-height: 1.92; color: var(--ink-2); margin: 0; }
+  .cmp-wait { font-family: var(--sans); font-size: var(--fs-12); letter-spacing: .06em;
               color: var(--ink-3); padding: 6px 0; }
 
   /* 缺字这一类的正文：一句说明，没有列表 —— 粒度按简版走，只报个数。 */
-  .rv-note { font-size: 13px; line-height: 1.95; color: var(--ink-2); max-width: 620px;
+  .rv-note { font-size: var(--fs-13-5); line-height: 1.95; color: var(--ink-2); max-width: 620px;
              padding: 4px 0 0; }
 
   /* 校定：停着是描边（还没定下来），点下去描边收成实底，字往上翻成「装帧」。
      这不是"再点一次确认"，是转场 —— 翻完自己往下走。 */
-  #btn-accept { padding: 12px 26px; min-width: 116px; }
+  #btn-accept { padding: 12px 30px; min-width: var(--action-min-width); }
   #btn-accept .flip { position: relative; display: block; overflow: hidden;
-                      height: 1.35em; line-height: 1.35em; }
-  #btn-accept .flip > span { display: block; transition: transform 320ms cubic-bezier(.2,.75,.2,1); }
+                      height: 20px; line-height: 20px; }
+  #btn-accept .flip > span { display: block; transition: transform 280ms cubic-bezier(.2,.75,.2,1); }
   #btn-accept .flip .b { position: absolute; left: 0; right: 0; top: 0; transform: translateY(100%); }
   #btn-accept.go .flip .a { transform: translateY(-100%); }
   #btn-accept.go .flip .b { transform: translateY(0); }
@@ -1406,12 +1423,12 @@
   @media (max-width: 820px) {
     .b-body { grid-template-columns: 132px minmax(0,1fr); }
     .b-pane { padding-left: 18px; }
-    .sk-head .nm, .sk-head .num { font-size: 29px; }
+    .sk-head .nm, .sk-head .num { font-size: var(--fs-29); }
     .sk-head { margin-bottom: 12px; }
     .b-inline { padding: 10px 0 14px 0; }
     .cmp-col { padding: 10px 12px 12px; }
     .cmp-cap { margin-bottom: 9px; }
-    .cmp-body p { font-size: 12.5px; line-height: 1.85; margin-bottom: 6px; }
+    .cmp-body p { font-size: var(--fs-12); line-height: 1.85; margin-bottom: 6px; }
   }
 
   /* 主按钮：墨色实底。**不用印色** —— 印色在这套界面里只有一个含义：
@@ -1434,7 +1451,7 @@
 
   button {
     font-family: var(--sans);
-    font-size: 13.5px;
+    font-size: var(--fs-13-5);
     letter-spacing: 0.04em;
     border-radius: 0;
     cursor: pointer;
@@ -1536,16 +1553,17 @@
     left: 0; right: 0; bottom: 0;
     display: flex; align-items: baseline; gap: 6px;
     padding: 7px 10px 6px;
-    font-family: var(--sans); font-size: 11.5px; letter-spacing: .04em;
+    font-family: var(--sans); font-size: var(--fs-12); letter-spacing: .04em;
     color: #F1EFE8;
     background: linear-gradient(to top, rgba(14, 15, 17, 0.74), rgba(14, 15, 17, 0));
     pointer-events: none;
   }
   .cover-cap[hidden] { display: none; }
 
-  .cover-frame .empty {
+  .cover-frame .empty,
+  .done-frame .empty {
     font-family: var(--sans);
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     color: var(--ink-3);
     letter-spacing: 0.08em;
     text-align: center;
@@ -1579,7 +1597,7 @@
     min-height: 40px;
     padding: 10px;
     font-family: var(--sans);
-    font-size: 13.5px;
+    font-size: var(--fs-13-5);
     background: none;
     color: var(--ink-2);
     cursor: pointer;
@@ -1602,7 +1620,7 @@
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-family: var(--sans); font-size: 11px; letter-spacing: .03em;
+    font-family: var(--sans); font-size: var(--fs-11); letter-spacing: .03em;
     color: var(--ink-3);
     text-align: right;
   }
@@ -1618,7 +1636,7 @@
   .outdir-row label {
     display: block;
     font-family: var(--sans);
-    font-size: 11px;
+    font-size: var(--fs-11);
     letter-spacing: 0.12em;
     color: var(--ink-3);
     margin-bottom: 4px;
@@ -1635,7 +1653,7 @@
     padding: 2px 0 10px;
     color: var(--ink);
     font-family: var(--serif);
-    font-size: 36px;
+    font-size: var(--fs-36);
     line-height: 1.25;
     letter-spacing: 0.01em;
     -webkit-user-select: text;
@@ -1661,7 +1679,7 @@
     padding: 3px 0 7px;
     color: var(--ink);
     font-family: var(--serif);
-    font-size: 14px;
+    font-size: var(--fs-13-5);
     letter-spacing: 0.02em;
     -webkit-user-select: text;
     user-select: text;
@@ -1739,25 +1757,30 @@
     align-items: baseline;
     gap: 10px;
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: var(--fs-12);
     color: var(--ink-2);
     letter-spacing: 0.04em;
     cursor: pointer;
-    list-style: none;
     padding: 8px 0 4px;
   }
 
-  .more > summary::-webkit-details-marker { display: none; }
-  .more > summary::before {
+  .more > summary,
+  .err-more > summary { list-style: none; min-height: 20px; }
+  .more > summary::-webkit-details-marker,
+  .err-more > summary::-webkit-details-marker { display: none; }
+  .more > summary::before,
+  .err-more > summary::before {
     content: "＋";
     font-family: var(--sans);
-    font-size: 11px;
+    font-size: var(--fs-11);
     color: var(--ink-3);
     width: 11px;
     flex: 0 0 auto;
   }
-  .more[open] > summary::before { content: "－"; }
-  .more > summary:hover { color: var(--ink); }
+  .more[open] > summary::before,
+  .err-more[open] > summary::before { content: "－"; }
+  .more > summary:hover,
+  .err-more > summary:hover { color: var(--ink); }
 
   /* 标签不许换行（第一版被压成"更多选/项"），能被压缩的只有右边那截路径。 */
   .more > summary > span:first-child {
@@ -1768,7 +1791,7 @@
   .more-note {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 11px;
+    font-size: var(--fs-11);
     color: var(--ink-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1784,19 +1807,52 @@
   /* 两个复选框：默认值是"嵌字体、不转 AZW3"，说明只在需要时读，
      所以字小、灰、贴着复选框，不占独立行。 */
   .check-row {
+    position: relative;
     display: flex;
     align-items: flex-start;
     gap: 9px;
     margin-top: 9px;
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: var(--fs-12);
     color: var(--ink-2);
     line-height: 1.65;
     cursor: pointer;
     letter-spacing: 0.03em;
   }
 
-  .check-row input { margin-top: 2px; accent-color: var(--ink); }
+  /* 16px 自绘勾：偏好页、④ 页、弹窗与复核页共用同一 check path；不用浏览器原生外观。 */
+  .check-row input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    margin: 2px 0 0;
+    padding: 0;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    background: var(--paper);
+    cursor: pointer;
+  }
+  .check-row input[type="checkbox"]:checked { background: var(--seal); border-color: var(--seal); }
+  .check-row input[type="checkbox"] { position: relative; }
+  .check-row .check-mark {
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .check-row input[type="checkbox"]:checked + .check-mark { opacity: 1; }
+  .check-row .check-mark svg { display: block; width: 16px; height: 16px; overflow: visible; }
+  .check-row .check-mark svg path {
+    fill: none;
+    stroke: var(--paper);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 
   /* ④ 页那个 AZW3 勾的「已勾、但归偏好页管」态（docs/gui-design.md 的
      「④ 页控件的「已定、不由这一页改」态」一节）。
@@ -1821,10 +1877,7 @@
     gap: 6px;
     height: 29px;
     margin-top: 16px;
-    /* 与上面两个勾同一条左缘：勾带浏览器默认 4px 左边距，这一行是纯文字，
-       不加就比勾靠左 4px（2026-11-28 实测）。补在整行、不补在 label 上 ——
-       只挪 label 会把输入框与「选目录」的右缘一起带跑。 */
-    padding-left: 4px;
+    /* 勾已自绘为 16px，无浏览器原生 4px 左边距；不补此 4px。 */
   }
 
   /* 固定高度下每个子项都自己居中，叉多一个也只是多个同样居中的兄弟。 */
@@ -1845,7 +1898,7 @@
     padding: 4px 0 5px;
     color: var(--ink-2);
     font-family: var(--sans);
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     letter-spacing: 0.02em;
     -webkit-user-select: text;
     user-select: text;
@@ -1872,7 +1925,7 @@
   .outdir-row .quiet {
     flex: 0 0 auto;
     font-family: var(--sans);
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     padding: 0;
     border: none;
     background: none;
@@ -1906,7 +1959,7 @@
     stroke-width: 1.5;
     stroke-linecap: round;
     fill: none;
-    transition: stroke-width 120ms linear;
+    transition: stroke-width 100ms linear;
   }
   .dd-clear:hover svg path { stroke-width: 1.9; }
   .dd-clear[hidden] { display: none; }
@@ -1970,22 +2023,12 @@
 
   .done-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
 
-  .done-frame .empty {
-    font-family: var(--sans);
-    font-size: 11.5px;
-    color: var(--ink-3);
-    letter-spacing: 0.08em;
-    text-align: center;
-    line-height: 1.7;
-    white-space: pre-line;
-  }
-
   .done-main { min-width: 0; display: flex; flex-direction: column; }
 
   /* 与 ④ 页的书名同档：那页是"确认它叫什么"，这页是"它就叫这个"。 */
   .done-title {
     font-family: var(--serif);
-    font-size: 36px;
+    font-size: var(--fs-36);
     line-height: 1.25;
     letter-spacing: 0.02em;
     font-weight: 400;
@@ -2008,14 +2051,14 @@
 
   .done-kv dt {
     font-family: var(--sans);
-    font-size: 11px;
+    font-size: var(--fs-11);
     letter-spacing: 0.12em;
     color: var(--ink-3);
   }
 
   .done-kv dd {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--fs-13-5);
     color: var(--ink);
     line-height: 1.6;
     word-break: break-word;
@@ -2048,7 +2091,7 @@
   .done-alert p {
     margin: 0;
     font-family: var(--sans);
-    font-size: 12.5px;
+    font-size: var(--fs-12);
     line-height: 1.8;
     color: var(--ink-2);
     word-break: break-word;
@@ -2060,15 +2103,16 @@
      干净的书会因此多出一条横线和 20px 空白，看着像"这里本该有话被吞了"。 */
   .done-alerts[hidden] { display: none; }
 
-  /* 出口：两个真按钮一行，后门是"打开这本书"底下那行虚线的字。
-     虚线不是装饰 —— 它说"这是一条小路"，跟实底/描边的两级按钮区分开。 */
+  /* 出口：两个真按钮一行；后门上移到主按钮上方一行、右对齐，虚线小字不是装饰。 */
   .done-exit { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
   .done-exit-row { display: flex; align-items: center; gap: 16px; }
+  .done-exit-row button { min-width: var(--action-min-width); }
+  .done-exit > .dashed { order: -1; align-self: flex-end; }
   .dashed {
     border: none;
     background: none;
     padding: 0 0 2px;
-    font-size: 12px;
+    font-size: var(--fs-12);
     letter-spacing: .06em;
     color: var(--ink-3);
     border-bottom: 1px dashed var(--rule);
@@ -2110,7 +2154,7 @@
   .err-head-in { min-width: 0; }
 
   .err-title {
-    font-size: 26px;
+    font-size: var(--fs-26);
     line-height: 1.3;
     /* 6px：2026-11-17 开发者判「段间距收窄」，标题到正文从 10 收一档。
        标题自己有 1.3 的行高留白，不需要再垫 10px。 */
@@ -2124,7 +2168,7 @@
      720×520 上一长就要滚半天。容器不再 pre-wrap；段内的单换行由 .err-p 自己保住。 */
   .err-body {
     font-family: var(--sans);
-    font-size: 14px;
+    font-size: var(--fs-13-5);
     line-height: 1.8;
     color: var(--ink-2);
     white-space: normal;
@@ -2154,25 +2198,20 @@
 
   .err-more > summary {
     font-family: var(--sans);
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     letter-spacing: .1em;
     color: var(--ink-3);
     cursor: pointer;
-    list-style: none;
     display: inline-block;
+    padding: 4px 0;
   }
-
-  .err-more > summary::-webkit-details-marker { display: none; }
-  .err-more > summary::before { content: "＋ "; }
-  .err-more[open] > summary::before { content: "－ "; }
-  .err-more > summary:hover { color: var(--ink-2); }
 
   .err-more pre {
     margin: 12px 0 0;
     padding: 12px 14px;
     background: var(--paper-2);
     font-family: ui-monospace, Consolas, "Courier New", monospace;
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     line-height: 1.7;
     color: var(--ink-2);
     white-space: pre-wrap;
@@ -2195,10 +2234,7 @@
      人眼回行会丢行。 */
   #view-error .err-main { align-self: center; max-width: 620px; width: 100%; }
 
-  /* 页码条跟着内容一起居中。它读的是「我在第几步被打断」，
-     跟下面这句「出了什么事」是同一块东西的两行 —— 一个钉在最左、
-     一个浮在中间，中间那道横跨两百像素的空档会把它们拆成两件事。 */
-  #view-error .pagetop { align-self: center; max-width: 620px; width: 100%; }
+  /* 错误页与其它页面共用 .pagetop 基线；不再居中，也不显示流程步骤。 */
 
   /* 一句话 + 一颗按钮，中间空七百像素 —— 那不是留白，那是没排完。
      把标题块放在滚动区的垂直中线上：上面是页码（我在第几步被打断），
@@ -2221,8 +2257,8 @@
   #view-error #btn-err-reveal { margin-top: 7px; }
 
   @media (max-height: 600px) {
-    .err-title { font-size: 22px; }
-    .err-body { font-size: 13.5px; line-height: 1.7; }
+    .err-title { font-size: var(--fs-22); }
+    .err-body { font-size: var(--fs-13-5); line-height: 1.7; }
     .err-more { margin-top: 12px; }
     .err-more pre { max-height: none; }
     #view-error .actions { margin-top: 12px; padding-top: 10px; }
@@ -2270,8 +2306,8 @@
     border: none;
     color: var(--ink-3);
     cursor: pointer;
-    border-radius: 3px;
-    transition: color 140ms linear, background-color 140ms linear;
+    border-radius: 2px;
+    transition: color 180ms linear, background-color 180ms linear;
     z-index: 5;
   }
 
@@ -2279,7 +2315,7 @@
   .pf-back svg { width: 20px; height: 20px; display: block; }
 
   .pf-title {
-    font-size: 26px;
+    font-size: var(--fs-26);
     letter-spacing: 0.2em;
     color: var(--ink);
     margin: 0 0 26px;
@@ -2297,7 +2333,7 @@
 
   .pf-lab {
     font-family: var(--sans);
-    font-size: 12.5px;
+    font-size: var(--fs-12);
     letter-spacing: 0.1em;
     color: var(--ink-2);
   }
@@ -2320,7 +2356,7 @@
     align-items: center;
     justify-content: center;
     font-family: var(--sans);
-    font-size: 14px;
+    font-size: var(--fs-13-5);
     letter-spacing: 0.1em;
     line-height: 1;
     color: var(--ink-3);
@@ -2328,8 +2364,8 @@
     border: 1px solid rgba(var(--crgb), 0.45);
     cursor: pointer;
     border-radius: 2px;
-    transition: background-color 160ms linear, color 160ms linear,
-                border-color 160ms linear, transform 80ms linear;
+    transition: background-color 180ms linear, color 180ms linear,
+                border-color 180ms linear, transform 80ms linear;
   }
 
   .pf-fmt:active { transform: scale(0.985); }
@@ -2350,9 +2386,9 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    border-radius: 3px;
+    border-radius: 2px;
     margin-right: -8px;
-    transition: background-color 140ms linear;
+    transition: background-color 180ms linear;
   }
 
   .pf-chk:hover { background: var(--hover); }
@@ -2364,9 +2400,9 @@
     height: 16px;
     flex: none;
     border: 1px solid var(--rule);
-    border-radius: 1px;
+    border-radius: 2px;
     background: transparent;
-    transition: background-color 160ms linear, border-color 160ms linear;
+    transition: background-color 180ms linear, border-color 180ms linear;
   }
 
   .pf-chk .box svg {
@@ -2385,7 +2421,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
     opacity: 0;
-    transition: opacity 140ms linear;
+    transition: opacity 180ms linear;
   }
 
   .pf-chk:hover .box { border-color: var(--ink-2); }
@@ -2395,7 +2431,7 @@
 
   /* ---------- 输出到 ----------
      长路径按甲方案：文字由 JS 换成「头…尾」，这里只给一个确定的宽度，
-     `fitMiddle()` 靠 scrollWidth/clientWidth 二分。不复用全站的 shortDir()。 */
+     `fitMiddle()` 靠 scrollWidth/clientWidth 二分；与 ④ summary 共用。 */
   .pf-pick {
     display: inline-flex;
     align-items: center;
@@ -2404,7 +2440,7 @@
     border: 0;
     background: none;
     font-family: inherit;
-    font-size: 15px;
+    font-size: var(--fs-15);
     color: var(--ink);
     cursor: pointer;
     letter-spacing: 0.02em;
@@ -2429,7 +2465,7 @@
     width: 13px;
     height: 13px;
     line-height: 1;
-    transition: transform 160ms linear;
+    transition: transform 180ms linear;
   }
 
   .pf-pick:hover .chev { transform: translateX(3px); }
@@ -2447,7 +2483,7 @@
 
   .pf-pick .v.pf-pth {
     font-family: var(--sans);
-    font-size: 12.5px;
+    font-size: var(--fs-12);
     color: var(--ink-2);
     letter-spacing: 0;
   }
@@ -2502,7 +2538,7 @@
     border: 1px solid var(--rule);
     border-radius: 2px;
     font-family: var(--sans);
-    font-size: 14px;
+    font-size: var(--fs-13-5);
     letter-spacing: 0.16em;
     line-height: 1;
     color: var(--ink);
@@ -2510,12 +2546,14 @@
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
-    transition: color 220ms linear, border-color 220ms linear, background-color 220ms linear;
+    transition: color 180ms linear, border-color 180ms linear, background-color 180ms linear;
   }
 
-  .pf-del:hover:not(.armed) { border-color: var(--ink-2); }
+  .pf-del:hover:not(.armed),
+  .ovl-hold:hover:not(.armed) { border-color: var(--ink-2); }
 
-  .pf-del .fill {
+  .pf-del .fill,
+  .ovl-hold .fill {
     position: absolute;
     left: 0;
     top: 0;
@@ -2524,22 +2562,26 @@
     background: rgba(var(--seal-rgb), 0.16);
   }
 
-  .pf-del.filling .fill { width: 100%; transition: width 1000ms linear; }
-  .pf-del.retract .fill { transition: width 200ms cubic-bezier(0.4, 0, 0.2, 1); }
+  .pf-del.filling .fill,
+  .ovl-hold.filling .fill { width: 100%; transition: width 1000ms linear; }
+  .pf-del.retract .fill,
+  .ovl-hold.retract .fill { transition: width 180ms cubic-bezier(0.4, 0, 0.2, 1); }
 
-  .pf-del .cap {
+  .pf-del .cap,
+  .ovl-hold .cap {
     position: relative;
     z-index: 1;
     display: inline-flex;
     align-items: center;
-    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
 
   /* letter-spacing 在末字后面也留一段字距（0.16em＝2.24px）。不扣掉它，
      居中的是盒子、墨迹会偏左约 1.1px；扣掉，居中的才是我们看见的那块东西。 */
   .pf-del .t { margin-right: -0.16em; }
 
-  .pf-del .tick {
+  .pf-del .tick,
+  .ovl-hold .tick {
     position: relative;
     top: 1px;
     flex: none;
@@ -2547,16 +2589,17 @@
     height: 16px;
     margin-right: 0;
     border: 0 solid var(--seal);
-    border-radius: 1px;
+    border-radius: 2px;
     opacity: 0;
     overflow: hidden;
     background: var(--seal);
-    transition: width 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
-                margin-right 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
-                opacity 160ms linear;
+    transition: width 180ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                margin-right 180ms cubic-bezier(0.2, 0.7, 0.2, 1),
+                opacity 180ms linear;
   }
 
-  .pf-del .tick svg {
+  .pf-del .tick svg,
+  .ovl-hold .tick svg {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -2565,7 +2608,8 @@
     overflow: visible;
   }
 
-  .pf-del .tick svg path {
+  .pf-del .tick svg path,
+  .ovl-hold .tick svg path {
     fill: none;
     stroke: var(--paper);
     stroke-width: 1.4;
@@ -2573,25 +2617,28 @@
     stroke-linejoin: round;
   }
 
-  .pf-del.armed {
+  .pf-del.armed,
+  .ovl-hold.armed {
     background: rgba(var(--seal-rgb), 0.07);
     border-color: var(--seal);
     color: var(--seal);
   }
 
-  .pf-del.armed .fill { width: 100%; background: none; }
-  .pf-del.armed .tick { width: 16px; margin-right: 8px; border-width: 1px; opacity: 1; }
+  .pf-del.armed .fill,
+  .ovl-hold.armed .fill { width: 100%; background: none; }
+  .pf-del.armed .tick,
+  .ovl-hold.armed .tick { width: 16px; margin-right: 8px; border-width: 1px; opacity: 1; }
 
   /* 浮字常驻：勾上后一直在，只有再点一下撤销才收起。 */
   .pf-note {
     margin: 14px 0 0;
     text-align: center;
     font-family: var(--sans);
-    font-size: 12.5px;
+    font-size: var(--fs-12);
     letter-spacing: 0.08em;
     color: var(--seal);
     opacity: 0;
-    transition: opacity 200ms linear;
+    transition: opacity 180ms linear;
   }
 
   .pf-danger.show-note .pf-note { opacity: 1; }
@@ -2605,7 +2652,7 @@
     margin: 0;
     text-align: center;
     font-family: var(--sans);
-    font-size: 11.5px;
+    font-size: var(--fs-12);
     letter-spacing: 0.06em;
     color: var(--ink-3);
   }
@@ -2624,7 +2671,7 @@
     cursor: pointer;
     -webkit-mask: url(data:image/png;base64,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) center / contain no-repeat;
     mask: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAZrklEQVR4nM1de5ClV1HvM6/dndnd7G4ekPcSiFGTEBICGEAjoghSwQIEBAlaCKlIomIZJUiIRQmKVYDlH6gEEx+AvAIoJqJSqIGASCSpvIAixLzIQnY3+5yd99y2+ubXN7/bc875vjszm9mu+ure+93vvLr79Onu06e/JGsAqprwNdGn1op0H0pJW9abhabyawHVDq8GAClDfCul1FmFupSJ16bOXF+6FYSyqjpUYApdbWKuCgEC5/H3oZTSQqHMRhE5TkSOEpFhETEkLOC71TEnIrMiMi8iB0VkT4sZMCoiEyKyTkQOoA5tIhIRRvFcI3JVdXilDLUiAnCnmzqgqs8VkWeLyPEicrKInCQiTxaRbSKygbhtEXU6MuZxb1JEfgCkPiAid4vIV4DsnxKRp4jIKSCmXWMishcE8H5aXTtF5EERmRGRe0TkmyDs/aG/20XkNBHZjVvrUMdDInLI+sFEyszMVkQcmABoqHullBYDNwxj4IZY48StIvJMEblIRH4a93pFgNhFcD6Lk9ynDW4k9HcPEGNEENTjdSmeZ6Q4k/g9a3u/iDwiIv8qIp8TEWOU54jI+ZidMyjr3G5EnUK5r4vIf4vInSmlb2dw1S3DeFoRAazCgPQTReQXRORCEXkqOmli5WggZgMIYjBNCHCRMDRAHxiBicrbPR5grJO50AnEdfr99fg+hrIzEIdxLRjGPX/O2t4HAl6PWfZDEflOSukQM21JSjQOnitQVeOqc0XkVSLyShHZjg4tUkdd5jtyvNMlTSc19SEzQ/he07h8RjgBnIDeRwcXe/691g+vUzC+DXTPiGci7WYR+UxK6d+7BVSHckQYZAa8WETeJSLnYXovYpH0enhgbetODc8xkkvI7y2yDfUYdwqJk9iPtn3iOpm4XtZniBPx0yJyZUrp/6IUiQ1LQRUz2f0HIvIOVDpLg27qKD/DXNN2kIMCtxHv28xkbSeuMw6D9IuJwOWdKAqxbDPiRSmle+JMaCOC3g3kT4J7fDHk6cgd4mnmA87J5HQYiFAjQOxXhOX0x9saQ/2u9rIIs5m3CSLptSml75tYdy0pVTjfVMQ/w0I7CsS7jh4HrLSYxToX0YkoVzsZZJSQMIhIyAFrR7k60wqIYBJhF8Z+Au4dCqJuATPhqyLycy5FjAg5AoyY8aSqhvy3UmVOmEiABXCAPfM9EflPEbkX5U4XkV+GSjcVOrWuMihGGKuXOfA+5RZqXmxz6m6sI5bLPcuMZYvvJ0XkjbA/TIV9J9bJ6TDeORDh8pTSB3096Kvc5ZOqvl5ErsksrpGLF0B5M1iMYB9MKe0PdT4dnTwdnXJD699E5DZwzamkMZlBtRmzbhSEGpc6sIqZ6PsiEZK/R6THcfZZ8wUidNC/u0wV93GrqvX3ShG5GjOfmWAITPqTKaU9XVGUQf6bReRDKMyLVSSADcga+3vTjmyVRz0spkzWzavqmZgZ4/jPXAtnpZTc0mSCbSB3wnpw1vGQo+OwpE/B7zEYfMcBGd7uJrJFRkj9ZKNqSdOEKJ5tbizGtcxnp/XpdhH59ZTSNwmPnxCR19BMUJoFv4lZMNKt0BcFVd0GM38bcSSDc4lzvnHxS1C2q5pGE5xE2hUi8qewIifQuRvITeD+moGdXKo6AQK4hrMR/TsaxFDMqnX4fBI+N6HcMSjjRHZFI8Ftsp7cIlHldSKYRX1JSunzYEJzZdyKNl31tDqsr9enlF6D9ba38Nrnlaq6qKoHVXWWrjn6PqWqRuHbVHWrEY8cUznkJFzbVPUe1G1t/AO3nXl+iK5hXCO4hv2/QYnVQEird1xVN6vqUaq6RVXPU9X3qOp+4zJVPaSq0+GaJBxdQPV9BmUmgTcb+4yq3oGZ/rgnU1WPVdUdqGQ6EICvGXTiuezzcCQVBuYE/piqLqAj37FBch9WgDgnWiTecOFyIvrVSEgQ4jYiwgwux8kkGPMWVd2EflyG5w+gzCSufap6ltVrDTvSfhaONF44IixgSn00pfQ1iB1f8J6J8jmEdhEjIjfh9zzk+tP8/+Ugvle5qXP9VwfXYuFaCL87BUI6MU2Mmjh5oYjcARxEY24U6uX5cD4a/A88uO636jaDde206P94ccU6dHB5/RFHMuS/NfprkLnZ8pDtO0kbWS8iW1aDAKsFGUI6MW3WjprmIiJXVOwFx6UZXPZ9NxQOZ3JeP7b6honJY1tELiB/fF+/8NkB5e+A+ijo2BbovhdCG+EyEZhzZkAQ7vgRC9DmTHf/ooh8KSyukUEvUtXTYfvE2SJMgBH6sYVW+Ry4KnejuVpVdQxq1bkQP+Yrf7iEUMwY39hYB9XtHl5DfKyZtotbg033MUPTKm0lej2fgEWb+9+t3j+ED2gr2T8MZzABtqGQI7nUuHX+7iDjX43yB8k7GqE7nVXVOp3Q7t6Uks2Cww6Z3SvW53OeXIfuWsK/8fl1cLfJ/UjQYRDhIvjPbEb0ti9jA06ATZDJM5mOxEKH8IyJLqv4TDI0DsYybnKrqnXo5eAGK/98Vf0C9GebEXtwzWDhWsQMc7f3HgxmBr/d8eWbI5OwMQ6RMTULMek7akYML1caXw38WdsW3YGNKN/2ZOigPcNrt1n6dLF1gAlwDJnwJZXMZ8cppDWcAE0mwSHVZ9mC20w1m8Bewnpwjs+Cn2/RrsMCLt/K9MXcnYRzQP4UWa+mTjsHdplEVXeCUcbw3E6Iz4OEKKvTyn08pfSgG6ouziCC78fYo3z3700bUccwAY6nwiUR5IP8XTRuOz2/CqvSEDNFHeztLIH7XyoizyCXtsPBTOdKXso4uGhzGHEngsuAx7MQ9oo13MuN/XWqapv+B2hcvgNoM1cq/WcNk59LOQLwhnkJvGHzw3wUUQVngOs20o5TrjNnF1Tc0YqHMtYRB5JzqkWvZw4Bc/Tbr1zf7PuPiMiJ5miDGOP6pjNtxH7HsXFbE0yArkXaAoZBhAm4XqfIcNsZCMWd20b/RYQOZaZp037vcvz2ubpzCPJPN55KbhYTW03QizXK9PeHTICab75UqcvyNh0qxQ2lCvdxp9mNvFL/T83Xz+06AWLfvUxbDS43EwwODSqCYqVOCI6zKUGOo4fC/zkjMHodfcFeqeGWc7NHRlDgZazQp5GW7ZRgI1cSG2kDkXtqBMiGJwJ8ERxkFq42LAR9XTIxqNJyvHHmlmCICbAceRrltmk4JahtgoxCx79ORL5GGxg8wxIQ5Jsu/skbLdzWKCHIrW/uN/fnR0Xk9XCjzFZcMRHGKkpCSfVk2Nl2GnFHUmVze77S4WiQsLGyH5s6/ytrBKp6DbZNz6bwFRa1OdhQq5LKl5SL+5gAg8jU0qJSWxxHKgS42pAP31I1jnIFUOLi7hZlSum7qnop3OU8PrfGcxD7mltDYlvMvB1GTMmHU4LcFKsRYH9GPg5jcDdBx15YSZj3cgGbKNb+nYicPp00nJwW5BAJ0yTGfQ/ZDcCHGWk7woPx8vu5xtjyK8F8xWocaTmAwwmOFEaqrz9DLWZAru+ldSCBIe/KrQHaYL3lKnMo7gsXynWwQL4hpfQ7tuGhqmuxN2C7Xbaf+2MIj5kNBCiNy/c+ahCJYESzvZd/hit+yAmQk3Nx8Wji0NqCnuOiYbR7ue21ppQsvGUtwJA/Af/9BtKE3HNZUqFZbW47exPq/xhCV4Ydae5GXgnUOJdnVc7Yus42vXFIYjKIPfdsepzSOD49hn89iOmWecnV4JfLdBv7BJyEb0I0m9XJG0PzlUU4jqGNGBqBx/hWLzfCvunDKIdL7oZE8ve3ReQt4BBfrPyMAXOic948aVLdRdwHRfLZ6/G1hh1qIyDmRjw/E2ax19NkiJV8Pf4ff9+AuKtd8K52RsiPU6NiTY3TyixKwXOY+y/hcg72yDolo4rDDr29aDnn1D/+Hh2BiXwy8QgUz8ASAZosZe6vj8Vw9G7aJOrNAH4wIqbkLo4Os5q7IfqacgQdLjjc2N8UoaRl5D6X41Vd8h8dsOA9lNosYIXj1pTSzdx3FkEzGZO9BrHzixUEjQ7ALU0eS2lh+ueYpVZfyXiKZ9Aks5fBs6Wpr7O8u8YEMKPgUVC1F6fZYIpHWK6bWMNgo9jwZ6J5H9XkEhc2cXlJ1XRxWFJDc3Xmghq473uxa9g7JeME8OOaJ2HVz22cpBUQYK7Bzax0UnEtIMbyC8ntknpd0o5qs9yCEPpw6ZECtm87X6mwjXbkGzI1URDrVRBuFAevv0T7xu4R3YDB7iEtxv1GHK3sGyhxRnhdw7RW+U6XBRW8DFuPUQR7H2MaA98bdqddGxE5AiL3yX+DEarQw01KleQQysieqpQ7KlNeaYF6c0rpr2UNQFX/WET+RkR+McyEJYYYhfGnsI2bW2Oii/xRRI70/ee68aK7R5fpClhoMOZyGz6K++8w5EMtW9Vw8xZgCN2rqpeIyLNE5Nig8pYs4VE6G5yzbUqG4BLcsu57byjUBFGOl0SYZDQJn5a7RMSR3401lScYEDi2U1X/y8JQQhjhSGG7thfoVZjVkrlnwVz7QthOH8exCMl5LavjaCDc+kKnDpl8h0bwRDvhHu/MYyIlrmGdCgE8s4t/Lxl//r/BV8FgfYv9SEWGtyVCTVX1OjZn7i3Ao3iKqt5FMZWNsNIDHZkwG0Py8yk/BIugnB3gKnPTmun12O8vZ/7r843sowL+YJtVvijfwkC9TibAhIi8DYbJQu6AxABx/Mu5bBNIcarxbPihonGZI8AYZnXMPcH48/GuR5ob14A6pRngQa1ttB8ZwGL0geSIMo3wPzME35dSci2hCpkFm4O72I/P3ByNuvVQPy/FWeYp4CO6Y0rQ9B+LsqJB5w0KDDF26Za4uqSKtjHEcjbCjIj8viEBMaez4WjoOvTT9feEe+ywc2XCXdajdGqf++e/O9BiTgY388n2NgYoMxxb4LlnFxAHuh047sMrzwD3B01UVvNch5zj2mzKx+cSyk/BKLK40zbALouc3s1iMfpruMxiOMHfRpx6uSiucpBAAHN7n6Oq3wjnxZb4v2NCo5yDLDc7tMEZVwu6SnSYmrcDua0S1P7P6ePxf2+71rfSDGC/T8RNDl6YUrrGggD4JjcekR9dwqUBuTVbi2hwVS7XuSFZPrR1k/izsQ819Vkh0nKaWSxX68cwGMvOjZ2TUrrdD6/HwU/iiotVkyakLQjQhkuXA4OUz42jpkIvcUjS+YdOwfUiGbGXaM15OzyhXY3PG+k+iLwNjwQ/d6yMG+DvqcGbuRiQ4GtBkrWH0gzwCIaJgi8ot8Z4fVrQ+Mzx92lVPdnd0j0kIAnfqZTbxxtp2hNI0HL2VQbU1kP6RAHP2pIV65ZwjwABoW4H5MrmZp373F4Bu6N30x84ExsyixkCeGU5cIsxt+/L7RwuBHYqItC5MT5Xuu8uBr/cXvBxMoyEc2tcPmbn4gXfNM2LLTepiTImwHktdeDcILOzhJxO46vI/VqZZXyAzxETD/Z5KLovsIww35vwlJujnKvIxQbquZPylo5TxPZ4ZnYwE3cQiWF5lHrZDw1eFPFXqIAr4v/7nFYkL/m45iCgATF8P6rMzgBxjWkDTpBpfO7FWjhO2XWFcz1gXJZN7F+g4cyg/AwkieVcel7BVnCGPUdEPj+Cykz+n5U581qbETUfCEMtvK/G2ZyAyfPOeT1+NphhBv3vntjEmrSPckjvxfcpaHsH8b8pH7uwLWsI25dSOsCqokEvyd7jnweQrDWCRXpfj0jrc2mLN8I42wFnYDMiWoXSEsHzFNwVgfOLtgHF1LZc0d8Asp+NHagZTG+LYr4Wn1PYbdoNLpyFa2EypTRo1HcPWFXMpTfIZGL3vo/iHPEficg/FrRGcYnhBDDtp9vWMuS0AkmlvG4lKzkHHdRliH9dSqm7SYSUZx+H78Y46rMpJRtgI1AuoJIysUSNzJx3XgL4b8m4kLgpYX/7XiQW5/1mb9/G0rvpeXuafCDZvtSIBqOljZ9f8WmDershHxHTJgosnO9ykrfPsfT3uQxauHqu7EzuoIVwdfMF0dUnagZGxmPljHiTSO4dzxcLrylOgFqamUFN/f6b/ckxahazYkZ+3yLI/NAG5aS4GQuiff9x855CRmsOiWv8towuE9h6UMjq2JM+cVpEaHJBeB0LJTsAiIjIKKmRQ1hLLMlGt8PEkfb7Rogou3eJ5XZDSM2RYNwxOAPcU9k5ayRAyQiLKqAvwn0HlwMHNh09UjLojvU8Cpl+3U5tnoYNlVL/jwSYqTgyu+tHTVfOcW5p83ysRSbcWt0a9okjYr38/VAfPbS8KUPXWgO/RCL2sSsx/M/SIhmRndP9FZbj5ooGsqdQtwbiuP/FQiRz0FUvsQ6s86xTRyABvD8n0iIcN466BxcdQbXcbbmdplwGXTvwzHXy91sHDOE4rsGo8wG5qFrLBbcGduKSgcc/xwj6bovKIpdFl7JZfRG8sRsrcTQOfK8v/zTBSEhFzC+QOJLA7QPLKCMFMfQo/3E3+S1yHsYahw2FxnrGCTQU24C4BYnuxukIUicjhkbhMviP0K53fDOdETNYtqV7uICS1D4dmSjnCgmhdjPyHoJfxN/nxcCIyoET7UxVPT5mKURn7PfbEH86EYjQQd2zcDNYXuXvhTdNsPW4iVzFS5J/HwFgoY7Wt1/B2ugzn3HS6REAAzVn1AcoUixyp4eK5CBBDT0amWW7nej9+RgSzTLcgRRnDyBF5joSY6Pw9Zjh8q5MKmG3bM8h98kkcpgeMWsA4kwtv6hFd1xML6bLbWB1110e6HWgSl/YBJB7Q9gvjuDa0JuAqJir087EGhHsDMBPiMifYN2ZgjpmTrX3isgLUkoPZ14O5y4CDx9cB5X0Tv9f1hjgMjGRa3lC/5Zy6UUbwHH1uN0EX4px2dVINr2fMqibT+YMVb0W/03B4WTXPF2WodDg4pCIldvpEdCyh6vq0yzDrFm0dD+KL/ftnG0RdKpq4eRG0L8otXO4IeaVpgTox6nqFyljekx8Pk1JvB9XWrwyfL8K2cBtoOaS/Qrun0Hp1z1rOBPAfhsHPIBU9dn08qV09womyN3H56fQzm4M5MLVJkBAbC5lfjHTuqq+VlXvIyb1tP+Mn2ng1NIU9G9SsQfRNhTwoFHLFsSuu9pewgDuyzUwD8IYfBjP97ijMNgh5/DCM115r6ovR927QeQv1IJ3C0jNIbZ1+vpQp83eJ2FW/gZxfQ03c/jP4AbvWy8wy7cPbYC2VYY35S3An/0Ck2sppffZTLDXdUB2x9h5TxnwRgvDSyl9GANc8sLPgpMu9+YN03z+3Dc74KzzvQCrO2pKbHHGdtu8jXUrrqORjv9EervGcZDtT4HSYKLTxacf7KjNSB/z/WCeXq6I3gNBjfQF2V5E8DkM/gNIVe8H5YYzHk1bYP4S3sr3O0JzrzgpRT4D+duRWeQEKAGmwv6WvbsAjzfuM2As66ESbgFS7dPDcLbCot4CZD6ZXmWSey2XhM3+ydyeeMEJ5/d+ADz3V055nl+NFF5TKGQD/1BK6VIg6JXYEhyHShWp7lxnA7BXlfwe1FB+yU8ndLJLbEqLbLPuGmwWHcIAjcuehTfSTQBRG/Dpr8fdhvAaQ+x2cOxGCrLa2OA4dMTmgq5qe+O1vRRX50fwFiV7WcaOJWVowXsvreTTkF3Gka+gZ1+GNYKfm8ms+gY25d6qqt03bNRAVZ9q7zCj9cS1Ll/0LXv7P6nqt1T1EVXdQ7K1Bh1ap3xMfPlrW+YyV+11LnHMpXfvGI4MLmNcl2bAu/AeLI+bd9FiruDLUkqfwvPPQ56dn6FULxwSouAofxPfgziqcxOlCBsDl9oJlZfgRRDHkJ7Mr8XydSAXps4+pujCKHEm/24bA5XbXPKZ7Dp+BOf+XbCDbNevG2O6ROeG0fQMbIyzIcGDuhYiqWsI4Z1ZvwSLmX3g3rgfaOBEqDNwSI1C9noE2hyMP68nIoZFV2mjvYS8CMt14sWFvbTpwt9tfG9JKf0Vu1lyercj75NA6iSdpPHBb4TH0naovo2YovPpOE4ukMrLex1DVK9zclczCIg90jydUjnKlfu+CHy9J6V0VePbVGkWmPp3CxY1TuPlHYjZbmcriIuxMfFeKmz2HInIr6nP/F8Hs9m0q/enlK5o/T5hIsJL4dcYJxGSS1aUqydn3JSClIbCc2uJ/Kb1o8n35GE4/h7Mv0NKtO7Mj2p4sRFakO2Vgx+hGHc2NnKihusu1d/kPBuSI4Oza2tMbl+bDxaagvFZexl2Smm6FOhV5TIiwgXw51tCCwEhXI4zoiP35P7jDZhEv+Nga4MfZHbEZ3NaTKfCRPw9MkYnk5FlGoh/Z0qpm3+jFmXXxpfi4sgafxXO1fqb4mpHNzmymS+GBVp4B4VIbOZAv88LvDOMq9W+6K/GbPPg32+JyFVuqUPX70XbyXI5KS4eqvoGpHvcCqvzJHpzqT9nqqU37BHJswj9/jLC9nbBOj0V7oZt8LNsxA7dNGyCrSg7jPVoG6a5B4TN4bff87B7f92ta1uzQaubBeIegs2ziKDgHfhvCv3ZjKCD7ajf39ZkrhlTxc25dl9KqftWDEo+0rhP0XoqezRwXMXxn7sDum+HAyKMKB3o+7uAUEPUgUGjlpUYgBxm7otyAmxAu+4a8Td9n0g+nUnsRPnb7QzBhxDH2aYfzmAzJeRGNbMJBtY0KCy7J78HjcNs8OF36CRK12d0uOM8yflYinvibIlchp9fVj/TYRhAru4+G2AZBEuZ23Fx93s1TSy3ALfqT+zDajHF/wNg7uoPde395wAAAABJRU5ErkJggg==) center / contain no-repeat;
-    transition: transform 120ms ease, opacity 160ms linear;
+    transition: transform 100ms ease, opacity 180ms linear;
   }
 
   body[data-view="drop"] .seal-btn { display: inline-flex; }
@@ -2639,13 +2686,13 @@
     opacity: 0;
     z-index: 10;
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: var(--fs-12);
     letter-spacing: 0.12em;
     line-height: 1;
     color: var(--ink-2);
     writing-mode: vertical-rl;
     text-orientation: upright;
-    transition: opacity 140ms linear;
+    transition: opacity 180ms linear;
     pointer-events: none;
   }
 
@@ -2653,7 +2700,7 @@
 
   /* 偏好页不留窗框（它有自己的返回箭头） */
   body[data-view="prefs"] .chrome { display: none; }
-  body[data-view="prefs"] #view-prefs { animation: pf-fade-in 200ms linear; }
+  body[data-view="prefs"] #view-prefs { animation: pf-fade-in 180ms linear; }
 
   @keyframes pf-fade-in {
     from { opacity: 0; }
@@ -2680,13 +2727,13 @@
     padding: 24px;
     opacity: 0;
     visibility: hidden;
-    transition: opacity 120ms linear, visibility 0s linear 120ms;
+    transition: opacity 100ms linear, visibility 0s linear 100ms;
   }
 
   .ovl-scrim.is-open {
     opacity: 1;
     visibility: visible;
-    transition: opacity 200ms linear, visibility 0s;
+    transition: opacity 180ms linear, visibility 0s;
   }
 
   .ovl-dlg {
@@ -2698,12 +2745,12 @@
     border-radius: 2px;
     box-shadow: var(--dlg-shadow);
     transform: translateY(6px);
-    transition: transform 120ms cubic-bezier(0.3, 0, 0.2, 1);
+    transition: transform 100ms cubic-bezier(0.3, 0, 0.2, 1);
   }
 
   .ovl-scrim.is-open .ovl-dlg {
     transform: none;
-    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1);
+    transition: transform 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
   }
 
   /* 标题前那道 2px 朱线：弹窗里唯一的一处朱色 */
@@ -2718,7 +2765,7 @@
 
   .ovl-line p {
     margin: 0;
-    font-size: 18px;
+    font-size: var(--fs-15);
     line-height: 1.6;
     letter-spacing: 0.06em;
     color: var(--ink);
@@ -2747,9 +2794,9 @@
     justify-content: center;
     background: none;
     border: 1px solid var(--rule);
-    border-radius: 1px;
+    border-radius: 2px;
     font-family: var(--sans);
-    font-size: 13px;
+    font-size: var(--fs-13-5);
     letter-spacing: 0.14em;
     line-height: 1;
     color: var(--ink);
@@ -2757,91 +2804,26 @@
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
-    transition: color 220ms linear, border-color 220ms linear, background-color 220ms linear;
-  }
-
-  .ovl-hold:hover:not(.armed) { border-color: var(--ink-2); }
-
-  .ovl-hold .fill {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 0;
-    background: rgba(var(--seal-rgb), 0.16);
-  }
-
-  .ovl-hold.filling .fill { width: 100%; transition: width 1000ms linear; }
-  .ovl-hold.retract .fill { transition: width 200ms cubic-bezier(0.4, 0, 0.2, 1); }
-
-  .ovl-hold .cap {
-    position: relative;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition: color 180ms linear, border-color 180ms linear, background-color 180ms linear;
   }
 
   /* 字距在末字后面也留一份（0.14em），不扣掉的话居中居的是盒子、墨迹偏左 */
   .ovl-hold .t { margin-right: -0.14em; }
-
-  .ovl-hold .tick {
-    position: relative;
-    top: 1px;
-    flex: none;
-    width: 0;
-    height: 16px;
-    margin-right: 0;
-    border: 0 solid var(--seal);
-    border-radius: 1px;
-    opacity: 0;
-    overflow: hidden;
-    background: var(--seal);
-    transition: width 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
-                margin-right 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
-                opacity 160ms linear;
-  }
-
-  .ovl-hold .tick svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-    overflow: visible;
-  }
-
-  .ovl-hold .tick svg path {
-    fill: none;
-    stroke: var(--paper);
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .ovl-hold.armed {
-    background: rgba(var(--seal-rgb), 0.07);
-    border-color: var(--seal);
-    color: var(--seal);
-  }
-
-  .ovl-hold.armed .fill { width: 100%; background: none; }
-  .ovl-hold.armed .tick { width: 16px; margin-right: 8px; border-width: 1px; opacity: 1; }
 
   /* 右那颗：点一下关窗。**两颗都描边，没有墨底主按钮**（定案稿硬要求）。 */
   .ovl-ok {
     height: 42px;
     padding: 0 22px;
     border: 1px solid var(--ink-2);
-    border-radius: 1px;
+    border-radius: 2px;
     background: none;
     color: var(--ink);
     font-family: var(--sans);
-    font-size: 13px;
+    font-size: var(--fs-13-5);
     letter-spacing: 0.14em;
     line-height: 1;
     cursor: pointer;
-    transition: border-color 140ms linear, background-color 140ms linear;
+    transition: border-color 180ms linear, background-color 180ms linear;
   }
 
   .ovl-ok:hover { background: var(--hover); }
@@ -2856,7 +2838,7 @@
     margin: 0;
     transform: translate(-50%, 6px);
     font-family: var(--sans);
-    font-size: 12.5px;
+    font-size: var(--fs-12);
     letter-spacing: 0.08em;
     line-height: 1;
     color: var(--seal);
@@ -2864,21 +2846,25 @@
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
-    transition: opacity 120ms linear, transform 120ms cubic-bezier(0.3, 0, 0.2, 1),
-                visibility 0s linear 120ms;
+    transition: opacity 100ms linear, transform 100ms cubic-bezier(0.3, 0, 0.2, 1),
+                visibility 0s linear 100ms;
   }
 
   .ovl-toast.is-shown {
     opacity: 1;
     visibility: visible;
     transform: translate(-50%, 0);
-    transition: opacity 200ms linear, transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1),
+    transition: opacity 180ms linear, transform 180ms cubic-bezier(0.2, 0.7, 0.3, 1),
                 visibility 0s;
   }
 
 </style>
 </head>
 <body data-view="drop">
+
+<template id="icon-back-path"><path d="M9.5 3.5L5 8l4.5 4.5"/></template>
+<template id="icon-clear-path"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></template>
+<template id="icon-check-path"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></template>
 
 <div class="chrome">
   <!-- 偏好入口：热区只认这枚印本身（28×28），悬停才出竖排「偏好」。 -->
@@ -2903,7 +2889,7 @@
       <!-- 点击热区：裁切线围出的框以内才可点。排在 .marks 前面，用
            `#drop-hot:hover ~ .marks i` 让框跟着悬停收笔色；字在它上面但不吃
            鼠标（.drop-title 是 pointer-events:none），点字照样落到热区。 -->
-      <div id="drop-hot" aria-hidden="true"></div>
+      <div id="drop-hot" role="button" tabindex="0" aria-label="把书拖到这里"></div>
       <div class="marks"><i></i><i></i><i></i><i></i></div>
       <div class="drop-title">
         <span class="t-idle">把书拖到这里</span>
@@ -2966,10 +2952,8 @@
 <!-- ③ 复核（校定）：五类事实一列竖目录，点开一行才取上下文 -->
 <div class="view" id="view-review">
   <button class="sk-back" id="btn-review-back" type="button" aria-label="回上一页">
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-         stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M9.5 3.5L5 8l4.5 4.5"/>
-    </svg>
+    <svg data-icon="back" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+         stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></svg>
   </button>
   <main>
     <div class="sheet sk-sheet">
@@ -2985,7 +2969,7 @@
         <div class="actions">
           <div class="spacer"></div>
           <button class="ghost" id="btn-accept" type="button">
-            <span class="flip"><span class="a">校定</span><span class="b" aria-hidden="true">装帧</span></span>
+            <span class="flip"><span class="a">校定</span><span class="b" aria-hidden="true">下一步</span></span>
           </button>
         </div>
       </div>
@@ -2999,24 +2983,22 @@
        因此右让 34px，读起来是「← 04 确认书名与封面」，箭头在页边、
        字在版心，各归各位。 -->
   <button class="sk-back" id="btn-meta-back" type="button" aria-label="回上一步">
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-         stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M9.5 3.5L5 8l4.5 4.5"/>
-    </svg>
+    <svg data-icon="back" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+         stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></svg>
   </button>
   <main>
     <div class="sheet wide">
       <div class="col">
         <div class="scroll">
           <div class="pagetop">
-            <span class="pgno">04</span><span class="pgname">确认书名与封面</span>
+            <span class="pgname">确认书名与封面</span>
           </div>
 
           <div class="meta-grid">
             <div class="meta-cover">
               <div class="cover-stage">
                 <div class="cover-frame" id="cover-frame">
-                  <div class="empty">无封面
+                  <div class="empty">没有封面
 阅读器会显示书名</div>
                 </div>
                 <div class="cover-cap" id="cover-cap" hidden>
@@ -3050,6 +3032,7 @@
                 <div class="more-body">
                   <label class="check-row" id="m-azw3-row">
                     <input type="checkbox" id="m-azw3">
+                    <span class="check-mark" aria-hidden="true"><svg data-icon="check" viewBox="0 0 14 14"></svg></span>
                     <span id="m-azw3-label">导出 AZW3</span>
                   </label>
                   <div class="outdir-row">
@@ -3058,7 +3041,7 @@
                            placeholder="跟随偏好">
                     <button class="dd-clear" id="m-outdir-clear" type="button"
                             aria-label="清空，跟随偏好" hidden>
-                      <svg viewBox="0 0 11 11" aria-hidden="true"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></svg>
+                      <svg data-icon="clear" viewBox="0 0 11 11" aria-hidden="true"></svg>
                     </button>
                     <button class="quiet" id="btn-outdir" type="button">选目录</button>
                   </div>
@@ -3098,13 +3081,14 @@
       <div class="col">
         <div class="scroll">
           <div class="pagetop">
-            <span class="pgno">05</span><span class="pgname">完成</span>
+            <span class="pgname">完成</span>
           </div>
 
           <div class="done-grid">
             <div class="done-stage">
               <div class="done-frame" id="d-frame">
-                <div class="empty">没有封面</div>
+                <div class="empty">没有封面
+阅读器会显示书名</div>
               </div>
             </div>
 
@@ -3153,7 +3137,6 @@
     <div class="sheet wide">
       <div class="col">
         <div class="pagetop">
-          <span class="pgno" id="e-no">00</span>
           <span class="pgname" id="e-name">出问题了</span>
         </div>
         <div class="scroll">
@@ -3213,8 +3196,8 @@
 <!-- 偏好（0.4.0）：首屏右上那枚印进来。版式甲「账本」，照 designs 定稿。 -->
 <div class="view" id="view-prefs">
   <button class="pf-back" id="pf-back" type="button" aria-label="返回">
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+    <svg data-icon="back" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+         stroke-linecap="round" stroke-linejoin="round"></svg>
   </button>
   <div class="pf-sheet">
     <div class="pf-col">
@@ -3232,7 +3215,7 @@
         <span class="pf-lab">内嵌字体</span>
         <div class="pf-ctl">
           <button class="pf-chk" id="pf-fonts" type="button" role="checkbox" aria-checked="false">
-            <span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span>
+            <span class="box"><svg data-icon="check" viewBox="0 0 14 14" aria-hidden="true"></svg></span>
           </button>
         </div>
       </div>
@@ -3241,7 +3224,7 @@
         <span class="pf-lab">只留成书</span>
         <div class="pf-ctl">
           <button class="pf-chk" id="pf-single" type="button" role="checkbox" aria-checked="false">
-            <span class="box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span>
+            <span class="box"><svg data-icon="check" viewBox="0 0 14 14" aria-hidden="true"></svg></span>
           </button>
         </div>
       </div>
@@ -3255,7 +3238,7 @@
             </button>
             <button class="pf-clear" id="pf-outdir-clear" type="button"
                     aria-label="清空输出目录" hidden>
-              <svg viewBox="0 0 11 11" aria-hidden="true"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></svg>
+              <svg data-icon="clear" viewBox="0 0 11 11" aria-hidden="true"></svg>
             </button>
           </span>
         </div>
@@ -3266,7 +3249,7 @@
       <div class="pf-danger" id="pf-danger">
         <button class="pf-del" id="pf-del" type="button">
           <span class="fill"></span>
-          <span class="cap"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span><span class="t">删去原稿</span></span>
+          <span class="cap"><span class="tick"><svg data-icon="check" viewBox="0 0 14 14" aria-hidden="true"></svg></span><span class="t">删去原稿</span></span>
         </button>
         <p class="pf-note" id="pf-note">原稿送进回收站，能捡回来</p>
       </div>
@@ -3285,7 +3268,7 @@
     <div class="ovl-exits">
       <button class="ovl-hold" id="ovl-hold" type="button">
         <span class="fill"></span>
-        <span class="cap"><span class="tick"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></svg></span><span class="t" id="ovl-hold-label">删去原稿</span></span>
+        <span class="cap"><span class="tick"><svg data-icon="check" viewBox="0 0 14 14" aria-hidden="true"></svg></span><span class="t" id="ovl-hold-label">删去原稿</span></span>
       </button>
       <button class="ovl-ok" id="ovl-ok" type="button">换个位置</button>
     </div>
@@ -3306,21 +3289,89 @@
   "use strict";
 
   // pywebview 注入的桥在 pywebviewready 之后才可用。所有调用前先等它。
-  var bridgeReady = false;
-  var pendingPath = null;   // 桥还没好时拖进来的文件先存这儿
-  var currentJob = null;
-  var currentPayload = null;
-  var pollTimer = null;
+  var state = { bridgeReady: undefined, pendingPath: undefined, currentJob: undefined, currentPayload: undefined, pollTimer: undefined, el: undefined, errBack: undefined, errReveal: undefined, errContinue: undefined, PRAYERS: undefined, busyKind: undefined, busyIdx: undefined, busyReturn: undefined, busyRevealTimer: undefined, busyRotateTimer: undefined, busyFadeTimer: undefined, activeJobId: undefined, bgFeed: undefined, bgFeedSeq: undefined, bgMode: undefined, bgStage: undefined, bgTimers: undefined, bgLive: undefined, bgSlots: undefined, bgKeepOut: undefined, bgQueues: undefined, bgGlyphIdx: undefined, BG_AREA0: undefined, bgRand: undefined, BG_GAPS: undefined, bgT0: undefined, rv: undefined, azw3Tick: undefined, coverState: undefined, TITLE_SIZES: undefined, titlePreviewTimer: undefined, prefState: undefined, prefHintTimer: undefined, delArmed: undefined, ovlConflict: undefined, ovlArmed: undefined, ovlTimer: undefined, ovlSwallow: undefined, ovlHold: undefined, OVL_COPY: undefined, aboutLinks: undefined, eggCount: undefined, eggLast: undefined, CTX_IDS: undefined, ctxTarget: undefined, rvWrap: undefined, DRAG_COLORS: undefined, bloomSeated: undefined, dropClearTimer: undefined, themeMode: undefined, THEME_ORDER: undefined, THEME_LABEL: undefined, THEME_ICONS: undefined, earlyApi: undefined };
 
-  var el = function (id) { return document.getElementById(id); };
+  state.bridgeReady = false;
+  state.pendingPath = null;   // 桥还没好时拖进来的文件先存这儿
+  state.currentJob = null;
+  state.currentPayload = null;
+  state.pollTimer = null;
 
-  // 五个视图就是流程的五步（docs/gui-design.md 的「视图」一节）。复核那一步是可选的，
-  // 但它确实是流程里的一站，跳过它不改变后面是第几步 —— 编号跟着视图走，
-  // 不跟着"走了几条路"走，否则同一步在不同路径下编号不同，更让人迷惑。
-  // 号码写在页面左上角（.pgno），不写在顶栏：顶栏只放"这是什么程序"，
-  // "我走到哪了"属于这一页的内容。号码写成两位（02），不写"2 / 5"。
-  var STEP_OF = { result: 2, review: 3, meta: 4, done: 5 };
-  var STEP_NAME = { 1: "拖进一本书", 2: "看清洗结果", 3: "复核删改", 4: "确认书名与封面", 5: "完成" };
+  state.el = function (id) { return document.getElementById(id); };
+
+  function renderSharedIcons() {
+    Array.prototype.forEach.call(document.querySelectorAll("svg[data-icon]"), function (svg) {
+      var template = state.el("icon-" + svg.getAttribute("data-icon") + "-path");
+      if (!template) { return; }
+      svg.appendChild(template.content.cloneNode(true));
+    });
+  }
+  renderSharedIcons();
+
+  // Shared hold-to-confirm. Components provide armed access, callbacks and
+  // visual details; the hold duration and pointer/cancel/release mechanics
+  // live only here. Size, letter-spacing, fill color and `.t` remain per button.
+  function makeHoldButton(hold, options) {
+    options = options || {};
+    var timer = null;
+    var swallow = false;
+    var fillingClass = options.fillingClass || "filling";
+    var retractClass = options.retractClass || "retract";
+    var isArmed = options.isArmed || function () { return false; };
+    var setArmed = options.setArmed || function () {};
+    var getSwallow = options.getSwallow || function () { return swallow; };
+    var setSwallowState = options.setSwallow || function (on) { swallow = on; };
+
+    function setSwallow(on) { setSwallowState(!!on); }
+    function setTimer(value) {
+      timer = value;
+      if (options.setTimer) { options.setTimer(value); }
+    }
+    function clearTimer() {
+      if (timer) { window.clearTimeout(timer); }
+      setTimer(null);
+    }
+    function stop() {
+      clearTimer();
+      hold.classList.remove(fillingClass);
+      hold.classList.add(retractClass);
+      window.setTimeout(function () { hold.classList.remove(retractClass); }, 220);
+      if (!isArmed() && options.onStopWhenDisarmed) { options.onStopWhenDisarmed(); }
+    }
+    function release() {
+      if (timer) { stop(); }
+      if (getSwallow()) { window.setTimeout(function () { setSwallow(false); }, 260); }
+    }
+
+    hold.addEventListener("pointerdown", function (ev) {
+      if (isArmed()) { return; }               // armed 时点击走 click 撤销
+      if (ev.preventDefault) { ev.preventDefault(); }
+      try { hold.setPointerCapture(ev.pointerId); } catch (err) {}
+      hold.classList.remove(retractClass);
+      hold.classList.add(fillingClass);
+      if (options.onStart) { options.onStart(); }
+      var scheduledTimer = window.setTimeout(function () {
+        setTimer(null);
+        hold.classList.remove(fillingClass);
+        setArmed(true);
+        setSwallow(true);
+        if (options.onComplete) { options.onComplete(); }
+      }, 1000);
+      setTimer(scheduledTimer);
+    });
+    hold.addEventListener("pointerup", release);
+    hold.addEventListener("pointercancel", release);
+    hold.addEventListener("pointerleave", function () { if (timer) { stop(); } });
+    hold.addEventListener("click", function () {
+      if (getSwallow()) { setSwallow(false); return; }
+      if (!isArmed()) { return; }
+      setArmed(false);
+      hold.classList.remove(fillingClass);
+      if (options.onUndo) { options.onUndo(); }
+    });
+
+    return { stop: stop };
+  }
 
   function setView(name) {
     // 离开这一屏就把它的定时器全掐掉，否则轮换文案会一直在后台跑。
@@ -3328,14 +3379,6 @@
     // 右键菜单是 fixed 浮层，换屏时必须跟着收，否则会悬在下一屏上。
     ctxClose();
     document.body.setAttribute("data-view", name);
-    var n = STEP_OF[name];
-    if (!n) { return; }
-    var host = el("view-" + name);
-    if (!host) { return; }
-    var no = host.querySelector(".pgno");
-    var nm = host.querySelector(".pgname");
-    if (no) { no.textContent = (n < 10 ? "0" : "") + n; }
-    if (nm) { nm.textContent = STEP_NAME[n]; }
   }
 
   function text(node, s) { node.textContent = s; }
@@ -3348,6 +3391,14 @@
 
   function api() {
     return (window.pywebview && window.pywebview.api) ? window.pywebview.api : null;
+  }
+
+  function renderCoverEmpty(frame) {
+    frame.innerHTML = "";
+    var d = document.createElement("div");
+    d.className = "empty";
+    d.textContent = "没有封面\n阅读器会显示书名";
+    frame.appendChild(d);
   }
 
   // 正文按空行拆段：段距由 CSS（.err-body .err-p）说了算，不再靠文案里的空行撑开
@@ -3372,54 +3423,51 @@
   //   后者会把 currentJob/currentPayload 清空，用户刚拖进来的书、刚改好的书名全没了。
   // 早先全页只有一个「换一个文件」，21 处调用点不管出什么事都把人踢回首页，
   // 最严重的是 ⑤ 页打不开阅读器 —— 成品就在盘上，界面却把这一场会话忘了。
-  var errBack = null;     // { view, label }
-  var errReveal = "";     // 目录或文件路径
-  var errContinue = null; // 函数：默认拒收、但用户可以硬来（目前只有整本糊行）
+  state.errBack = null;     // { view, label }
+  state.errReveal = "";     // 目录或文件路径
+  state.errContinue = null; // 函数：默认拒收、但用户可以硬来（目前只有整本糊行）
 
   function showError(title, body, opts) {
     opts = opts || {};
     stopPolling();
-    text(el("e-title"), title || "没能处理这个文件");
-    errBody(el("e-body"), body);
+    text(state.el("e-title"), title || "没能处理这个文件");
+    errBody(state.el("e-body"), body);
 
-    // 按下这一页时人在第几步 —— 页码条让人知道「是哪一步断的」。
-    var step = opts.step || 0;
-    var stepName = opts.stepName || "出问题了";
-    el("e-no").textContent = step ? (step < 10 ? "0" + step : String(step)) : "00";
-    el("e-name").textContent = stepName;
+    // 不显示流程步骤；保留页名，只说明是哪一页，不暗示「第几步断的」。
+    state.el("e-name").textContent = opts.stepName || "出问题了";
 
     // 技术细节
     var detail = String(opts.detail || "");
-    var more = el("e-more");
-    el("e-detail").textContent = detail;
+    var more = state.el("e-more");
+    state.el("e-detail").textContent = detail;
     more.hidden = !detail;
     more.open = false;
 
     // 出口 1：退回去（不清会话）或换一个文件（清会话）
-    errBack = opts.back || null;
-    var backBtn = el("btn-back");
-    if (errBack) {
+    state.errBack = opts.back || null;
+    var backBtn = state.el("btn-back");
+    if (state.errBack) {
       backBtn.className = "ghost";
-      backBtn.textContent = errBack.label || "回上一步";
+      backBtn.textContent = state.errBack.label || "回上一步";
     } else {
       backBtn.className = "primary";
       backBtn.textContent = "换一个文件";
     }
 
     // 出口 2：打开所在目录（成品还在盘上的时候）
-    errReveal = String(opts.reveal || "");
-    el("btn-err-reveal").hidden = !errReveal;
+    state.errReveal = String(opts.reveal || "");
+    state.el("btn-err-reveal").hidden = !state.errReveal;
 
     // 出口 3：仍然继续（默认拒收、但用户可以硬来的那一种 —— 现在只有整本糊行）。
     // 这颗按钮的文案是固定的，不随 opts 变：它表达的永远是"我知道有问题，还是要做"。
-    errContinue = typeof opts.continue === "function" ? opts.continue : null;
-    el("btn-err-continue").hidden = !errContinue;
+    state.errContinue = typeof opts.continue === "function" ? opts.continue : null;
+    state.el("btn-err-continue").hidden = !state.errContinue;
 
     setView("error");
   }
 
   function stopPolling() {
-    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    if (state.pollTimer) { clearTimeout(state.pollTimer); state.pollTimer = null; }
   }
 
   // ★ 回来的时候先认门牌：jobId 必须还是当前活跃的那个。
@@ -3433,7 +3481,7 @@
       { step: 2, stepName: "看清洗结果",
         detail: "pywebview 的桥没有注入成功（打包缺了 webview 的 hooks 时也会这样）。" }); return; }
     a.job_poll(jobId).then(function (res) {
-      if (jobId !== activeJobId) { return; }
+      if (jobId !== state.activeJobId) { return; }
       if (!res) { showError("后台没有回应", "这一次的结果没能拿回来。书还在原来那个位置。",
         { step: 2, stepName: "看清洗结果", detail: "job_poll 返回了空值。" }); return; }
       if (res.error) {
@@ -3454,9 +3502,9 @@
         if (onDone) { onDone(res.payload); } else { render(res.payload); }
         return;
       }
-      pollTimer = setTimeout(function () { poll(jobId, onDone); }, 300);
+      state.pollTimer = setTimeout(function () { poll(jobId, onDone); }, 300);
     }).catch(function (err) {
-      if (jobId !== activeJobId) { return; }
+      if (jobId !== state.activeJobId) { return; }
       showError("和后台失去联系", "等这本书的时候，界面和后台失去了一次联系。\n\n书还在原来那个位置，再拖一次就行。",
         { step: 2, stepName: "看清洗结果", detail: String(err) });
     });
@@ -3475,20 +3523,20 @@
   // 文案（决定9）：越像"正在校对"越糟 —— 一闪而过时读成"刚校对完"，
   // 卡住时又读成"到这一步了"。所以只写与工序无关、明显不承载信息的话。
   // 四类流程各一套，别让人在三次不同的事情上看到同一句。
-  var PRAYERS = {
+  state.PRAYERS = {
     import: ["正在检字", "墨正在醒", "字在纸上等", "手还没停"],
     build:  ["正在上墨", "正在覆纸", "正在压印", "纸在等墨干"],
     review: ["正在校样", "正在核红", "手还没停"],
     rerun:  ["正在改样", "正在换字", "墨重新醒"]
   };
 
-  var busyKind = "import";
-  var busyIdx = 0;
-  var busyReturn = "drop";       // 取消之后退回哪一屏：取消 = 这次没发生
-  var busyRevealTimer = null;
-  var busyRotateTimer = null;
-  var busyFadeTimer = null;
-  var activeJobId = null;        // 当前这一屏背后真正在跑的任务，取消时要用
+  state.busyKind = "import";
+  state.busyIdx = 0;
+  state.busyReturn = "drop";       // 取消之后退回哪一屏：取消 = 这次没发生
+  state.busyRevealTimer = null;
+  state.busyRotateTimer = null;
+  state.busyFadeTimer = null;
+  state.activeJobId = null;        // 当前这一屏背后真正在跑的任务，取消时要用
 
   // ---------- ② 处理中：背景 ----------
   //
@@ -3500,40 +3548,40 @@
   // 不再放写死的样例文字 —— 用户一眼就认得出「那不是我的书」。EPUB 或读不出
   // 内容时 bgFeed 为空，这一屏宁可安静，也不拿假字凑数。
   // 演的是"这本书里有这样的行会被处理"，不是"本次运行删掉了第 7 行"。
-  var bgFeed = null;             // { drop: [str], merge: [[str, str]] } 或 null
-  var bgFeedSeq = 0;             // 换书时作废旧一次异步回报，别让新屏飘旧书的话
+  state.bgFeed = null;             // { drop: [str], merge: [[str, str]] } 或 null
+  state.bgFeedSeq = 0;             // 换书时作废旧一次异步回报，别让新屏飘旧书的话
 
   // 上字模的字只从这本书自己的正文里抽（payload.glyphs，见 api._book_glyphs）。
   // 这里不再放写死的《兰亭集序》兜底：0 章书、纯外文、纯图之类抽不出真字时，
   // 宁可这一屏一枚字模都不印，也不能印一段跟这本书无关的古文 —— 用户一眼
   // 就能认出来那不是自己的书。取不到就返回空串，bgTickInk 会跳过造字。
   function bgGlyphSource() {
-    var g = currentPayload && currentPayload.glyphs;
+    var g = state.currentPayload && state.currentPayload.glyphs;
     if (typeof g === "string" && g.length >= 8) { return g; }
     return "";
   }
 
-  var bgMode = "";               // "" / "clean" / "ink"
-  var bgStage = null;
-  var bgTimers = [];             // 这一轮背景排下的所有定时器，退出时一次清干净
-  var bgLive = [];               // 清洗：在场碎片的像素盒
-  var bgSlots = [];              // 付梓：位置池
-  var bgKeepOut = null;          // 前景占的那块，谁也不许落进去
-  var bgQueues = { drop: [], merge: [] };
-  var bgGlyphIdx = 0;
+  state.bgMode = "";               // "" / "clean" / "ink"
+  state.bgStage = null;
+  state.bgTimers = [];             // 这一轮背景排下的所有定时器，退出时一次清干净
+  state.bgLive = [];               // 清洗：在场碎片的像素盒
+  state.bgSlots = [];              // 付梓：位置池
+  state.bgKeepOut = null;          // 前景占的那块，谁也不许落进去
+  state.bgQueues = { drop: [], merge: [] };
+  state.bgGlyphIdx = 0;
   // 屏越大，同时在场的碎片越多 —— 但"疏密"要一样，所以按面积折算。
-  var BG_AREA0 = 1013 * 580;
+  state.BG_AREA0 = 1013 * 580;
 
-  var bgRand = function (a, b) { return a + Math.random() * (b - a); };
+  state.bgRand = function (a, b) { return a + Math.random() * (b - a); };
 
   // 所有延时都走这里，退出时能一次清干净（漏一个，切屏之后还会冒出来）。
   function bgLater(fn, ms) {
     var t = setTimeout(function () {
-      var k = bgTimers.indexOf(t);
-      if (k >= 0) { bgTimers.splice(k, 1); }
+      var k = state.bgTimers.indexOf(t);
+      if (k >= 0) { state.bgTimers.splice(k, 1); }
       fn();
     }, ms);
-    bgTimers.push(t);
+    state.bgTimers.push(t);
     return t;
   }
 
@@ -3562,26 +3610,26 @@
   }
 
   function bgStop() {
-    for (var i = 0; i < bgTimers.length; i++) { clearTimeout(bgTimers[i]); }
-    bgTimers = [];
-    if (bgStage) { bgStage.innerHTML = ""; }
-    bgStage = null;
-    bgLive = [];
-    bgSlots = [];
-    bgKeepOut = null;
-    bgQueues = { drop: [], merge: [] };
-    bgMode = "";
+    for (var i = 0; i < state.bgTimers.length; i++) { clearTimeout(state.bgTimers[i]); }
+    state.bgTimers = [];
+    if (state.bgStage) { state.bgStage.innerHTML = ""; }
+    state.bgStage = null;
+    state.bgLive = [];
+    state.bgSlots = [];
+    state.bgKeepOut = null;
+    state.bgQueues = { drop: [], merge: [] };
+    state.bgMode = "";
   }
 
   // 书名 + 文案占的那块（像素），碎纸与字模都不许落进去。
   // 横向让得比纵向开：同一高度上的碎纸贴到书名边上，会被读成书名的注脚。
   // 纵向本来就像纸边上的字，让开一点点就够。
   function bgMeasure() {
-    bgKeepOut = null;
-    if (!bgStage) { return; }
-    var st = bgStage.getBoundingClientRect();
-    var t = el("busy-name");
-    var l = el("busy-line");
+    state.bgKeepOut = null;
+    if (!state.bgStage) { return; }
+    var st = state.bgStage.getBoundingClientRect();
+    var t = state.el("busy-name");
+    var l = state.el("busy-line");
     var tr = t ? t.getBoundingClientRect() : null;
     var lr = l ? l.getBoundingClientRect() : null;
     if (!tr || (!tr.width && !lr)) { return; }
@@ -3590,22 +3638,22 @@
     var right = Math.max(tr.right, lr.right) - st.left;
     var top = Math.min(tr.top, lr.top) - st.top;
     var bottom = Math.max(tr.bottom, lr.bottom) - st.top;
-    var padX = bgMode === "ink" ? 52 : 96;
-    var padY = bgMode === "ink" ? 40 : 58;
-    bgKeepOut = { l: left - padX, t: top - padY, r: right + padX, b: bottom + padY };
+    var padX = state.bgMode === "ink" ? 52 : 96;
+    var padY = state.bgMode === "ink" ? 40 : 58;
+    state.bgKeepOut = { l: left - padX, t: top - padY, r: right + padX, b: bottom + padY };
   }
 
   function bgStageSize() {
-    if (!bgStage) { return { w: 0, h: 0 }; }
-    return { w: bgStage.clientWidth, h: bgStage.clientHeight };
+    if (!state.bgStage) { return { w: 0, h: 0 }; }
+    return { w: state.bgStage.clientWidth, h: state.bgStage.clientHeight };
   }
 
   // ---- 清洗：一片碎纸 ----
 
   function bgNextSample(kind) {
-    var src = (bgFeed && bgFeed[kind]) ? bgFeed[kind] : [];
+    var src = (state.bgFeed && state.bgFeed[kind]) ? state.bgFeed[kind] : [];
     if (!src.length) { return null; }   // 没有真内容就不造这一片
-    var q = bgQueues[kind];
+    var q = state.bgQueues[kind];
     if (!q.length) {
       // 一轮之内每句只上一次：同屏并排两条一模一样的碎行，一眼就看穿是动画。
       q = src.slice();
@@ -3613,7 +3661,7 @@
         var j = (Math.random() * (i + 1)) | 0;
         var t = q[i]; q[i] = q[j]; q[j] = t;
       }
-      bgQueues[kind] = q;
+      state.bgQueues[kind] = q;
     }
     return q.pop();
   }
@@ -3631,7 +3679,7 @@
   // 位置：不用固定槽位表 —— 碎片宽度差得远（一条广告 240px，一截碎行 60px），
   // 按格子摆会一边挤一边空。先造出来量到实际尺寸，再找一个放得下、又跟别人
   // 不打架的地方；找不到就一级级把缝收紧，宁可密一点，也不要只剩两片像卡住了。
-  var BG_GAPS = [[26, 20], [16, 12], [8, 6], [2, 2]];
+  state.BG_GAPS = [[26, 20], [16, 12], [8, 6], [2, 2]];
 
   function bgPlaceClean(w, h) {
     var sz = bgStageSize();
@@ -3640,23 +3688,23 @@
     var halfW = w / 2, halfH = h / 2;
     if (fw - 2 * mx < w || fh - 2 * my < h) { return null; }
 
-    for (var g = 0; g < BG_GAPS.length; g++) {
-      var gx = BG_GAPS[g][0], gy = BG_GAPS[g][1];
+    for (var g = 0; g < state.BG_GAPS.length; g++) {
+      var gx = state.BG_GAPS[g][0], gy = state.BG_GAPS[g][1];
       var best = null, bestNear = -1;
       for (var t = 0; t < 90; t++) {
-        var x = bgRand(mx + halfW, fw - mx - halfW);
-        var y = bgRand(my + halfH, fh - my - halfH);
+        var x = state.bgRand(mx + halfW, fw - mx - halfW);
+        var y = state.bgRand(my + halfH, fh - my - halfH);
         var box = { l: x - halfW, t: y - halfH, r: x + halfW, b: y + halfH };
 
         // 右下角是「取消」，它必须点得到。
         if (box.r > fw - 170 && box.b > fh - 120) { continue; }
-        if (bgKeepOut &&
-            !(box.r < bgKeepOut.l || box.l > bgKeepOut.r ||
-              box.b < bgKeepOut.t || box.t > bgKeepOut.b)) { continue; }
+        if (state.bgKeepOut &&
+            !(box.r < state.bgKeepOut.l || box.l > state.bgKeepOut.r ||
+              box.b < state.bgKeepOut.t || box.t > state.bgKeepOut.b)) { continue; }
 
         var clash = false, near = 1e9;
-        for (var i = 0; i < bgLive.length; i++) {
-          var o = bgLive[i];
+        for (var i = 0; i < state.bgLive.length; i++) {
+          var o = state.bgLive[i];
           if (!(box.r < o.l - gx || box.l > o.r + gx ||
                 box.b < o.t - gy || box.t > o.b + gy)) { clash = true; break; }
           // 不打架还不够：还要尽量离得远。取"最近的邻居有多远"打分。
@@ -3706,21 +3754,21 @@
     // 先挂到一个不出现在屏上的位置量尺寸（opacity 0 由默认值承担）。
     pc.style.left = "-9999px";
     pc.style.top = "-9999px";
-    bgStage.appendChild(pc);
+    state.bgStage.appendChild(pc);
 
     var spot = bgPlaceClean(pc.offsetWidth, pc.offsetHeight);
     if (!spot) {
-      bgStage.removeChild(pc);
+      state.bgStage.removeChild(pc);
       return false;                  // 屏上实在挤不下，这一枚就算了
     }
 
     pc.style.left = spot.x.toFixed(1) + "px";
     pc.style.top = spot.y.toFixed(1) + "px";
-    pc.style.setProperty("--rot", bgRand(-2.6, 2.6).toFixed(2) + "deg");
+    pc.style.setProperty("--rot", state.bgRand(-2.6, 2.6).toFixed(2) + "deg");
     // 纸有新旧：有的字清楚，有的只剩一点影。红线不跟着淡 —— 它要一直是真的。
-    pc.style.setProperty("--pa", bgRand(0.86, 1).toFixed(2));
+    pc.style.setProperty("--pa", state.bgRand(0.86, 1).toFixed(2));
 
-    bgLive.push(spot.box);
+    state.bgLive.push(spot.box);
     pc._box = spot.box;
     pc.classList.add("in");
 
@@ -3743,8 +3791,8 @@
       pc.classList.remove("in");
       pc.classList.add("out");
       bgLater(function () {
-        var k = bgLive.indexOf(pc._box);
-        if (k >= 0) { bgLive.splice(k, 1); }
+        var k = state.bgLive.indexOf(pc._box);
+        if (k >= 0) { state.bgLive.splice(k, 1); }
         if (pc.parentNode) { pc.parentNode.removeChild(pc); }
       }, 820);
     }, t0);
@@ -3755,7 +3803,7 @@
   // ---- 付梓：一枚字模 ----
 
   function bgBuildSlots() {
-    bgSlots = [];
+    state.bgSlots = [];
     var sz = bgStageSize();
     var fw = sz.w, fh = sz.h;
     if (!fw || !fh) { return; }
@@ -3767,8 +3815,8 @@
       for (var c = 0; c < COLS; c++) {
         var ok = false, x = 0, y = 0;
         for (var t = 0; t < 60 && !ok; t++) {
-          x = 0.06 + ((c + 0.5) / COLS) * 0.88 + bgRand(-0.5, 0.5) * (0.88 / COLS) * 0.82;
-          y = 0.09 + ((r + 0.5) / ROWS) * 0.82 + bgRand(-0.5, 0.5) * (0.82 / ROWS) * 0.82;
+          x = 0.06 + ((c + 0.5) / COLS) * 0.88 + state.bgRand(-0.5, 0.5) * (0.88 / COLS) * 0.82;
+          y = 0.09 + ((r + 0.5) / ROWS) * 0.82 + state.bgRand(-0.5, 0.5) * (0.82 / ROWS) * 0.82;
           if (x < 0.04 || x > 0.96 || y < 0.055 || y > 0.945) { continue; }
           var far = true;
           for (var i = 0; i < placed.length; i++) {
@@ -3792,8 +3840,8 @@
         gl.className = "bg-glyph";
         blk.appendChild(gl);
         slot.appendChild(blk);
-        bgStage.appendChild(slot);
-        bgSlots.push({ x: x, y: y, busy: false, blk: blk, gl: gl });
+        state.bgStage.appendChild(slot);
+        state.bgSlots.push({ x: x, y: y, busy: false, blk: blk, gl: gl });
       }
     }
   }
@@ -3803,9 +3851,9 @@
     var sz = bgStageSize();
     var px = x * sz.w, py = y * sz.h;
     if (px > sz.w - 150 && py > sz.h - 96) { return true; }
-    if (!bgKeepOut) { return false; }
-    return px > bgKeepOut.l && px < bgKeepOut.r &&
-           py > bgKeepOut.t && py < bgKeepOut.b;
+    if (!state.bgKeepOut) { return false; }
+    return px > state.bgKeepOut.l && px < state.bgKeepOut.r &&
+           py > state.bgKeepOut.t && py < state.bgKeepOut.b;
   }
 
   // 取下一枚该印的字。
@@ -3818,19 +3866,19 @@
     if (!src) { return ""; }
     var n = src.length;
     var live = {};
-    for (var i = 0; i < bgSlots.length; i++) {
-      if (bgSlots[i].busy && bgSlots[i].gl) { live[bgSlots[i].gl.textContent] = true; }
+    for (var i = 0; i < state.bgSlots.length; i++) {
+      if (state.bgSlots[i].busy && state.bgSlots[i].gl) { live[state.bgSlots[i].gl.textContent] = true; }
     }
     for (var k = 0; k < n; k++) {
-      var ch = src.charAt((bgGlyphIdx + k) % n);
+      var ch = src.charAt((state.bgGlyphIdx + k) % n);
       if (!live[ch]) {
-        bgGlyphIdx = (bgGlyphIdx + k + 1) % n;
+        state.bgGlyphIdx = (state.bgGlyphIdx + k + 1) % n;
         return ch;
       }
     }
     // 全表恰好在场（字模表比屏幕放得下的还少）：只能按顺序重复了。
-    var one = src.charAt(bgGlyphIdx % n);
-    bgGlyphIdx = (bgGlyphIdx + 1) % n;
+    var one = src.charAt(state.bgGlyphIdx % n);
+    state.bgGlyphIdx = (state.bgGlyphIdx + 1) % n;
     return one;
   }
 
@@ -3839,15 +3887,15 @@
     if (!ch) { return; }   // 没有真字就不占这个位置，也不排队空字模
     slot.busy = true;
     slot.gl.textContent = ch;
-    slot.blk.style.setProperty("--rot", bgRand(-2.4, 2.4).toFixed(1) + "deg");
+    slot.blk.style.setProperty("--rot", state.bgRand(-2.4, 2.4).toFixed(1) + "deg");
     // 每一枚自己的呼吸周期：8–14 秒。全都一样就成了心跳。
-    slot.blk.style.setProperty("--bt", Math.round(bgRand(8000, 14000)) + "ms");
+    slot.blk.style.setProperty("--bt", Math.round(state.bgRand(12000, 18000)) + "ms");
     slot.blk.classList.remove("out");
     slot.blk.classList.add("in");
 
     // 活 9–16 秒，少数活到 22 秒（少数活很久，画面才有"底"）。
-    var hold = bgRand(9000, 16000);
-    if (Math.random() < 0.12) { hold = bgRand(17000, 22000); }
+    var hold = state.bgRand(9000, 16000);
+    if (Math.random() < 0.12) { hold = state.bgRand(17000, 22000); }
 
     bgLater(function () {
       slot.blk.classList.remove("in");
@@ -3862,25 +3910,25 @@
   // ---- 节奏：一片接一片，疏密由一条很慢的正弦调制 ----
   // 不是"一波一波"：波次会让画面读作机器在按批干活。这里连续不断，
   // 只是有时四五片同时在，有时只剩一片。周期 41 秒 —— 比任何一次等待都长。
-  var bgT0 = 0;
+  state.bgT0 = 0;
 
   function bgBreath() {
-    var ph = ((Date.now() - bgT0) / 41000) * Math.PI * 2 - Math.PI / 2;
+    var ph = ((Date.now() - state.bgT0) / 41000) * Math.PI * 2 - Math.PI / 2;
     return (Math.sin(ph) + 1) / 2;   // 0 = 最疏，1 = 最密
   }
 
   function bgTickClean() {
     var b = bgBreath();
     var sz = bgStageSize();
-    var area = (sz.w * sz.h) / BG_AREA0;
+    var area = (sz.w * sz.h) / state.BG_AREA0;
     var scale = Math.min(1.5, Math.max(0.92, area));
     var target = Math.max(4, Math.round((5 + b * 4) * scale));
 
-    if (bgLive.length < target) {
+    if (state.bgLive.length < target) {
       // 这本书里有什么真内容就演什么：只有碎行对时别一直空转 drop。
       // 两种都没有（EPUB、读不出内容）就一片都不造，这一屏安静。
-      var hasDrop = !!(bgFeed && bgFeed.drop && bgFeed.drop.length);
-      var hasMerge = !!(bgFeed && bgFeed.merge && bgFeed.merge.length);
+      var hasDrop = !!(state.bgFeed && state.bgFeed.drop && state.bgFeed.drop.length);
+      var hasMerge = !!(state.bgFeed && state.bgFeed.merge && state.bgFeed.merge.length);
       var kind = (hasDrop && hasMerge) ? (Math.random() < 0.62 ? "drop" : "merge")
                : hasDrop ? "drop" : hasMerge ? "merge" : null;
       if (kind) { bgSpawnClean(kind); }
@@ -3897,8 +3945,8 @@
     }
     var b = bgBreath();
     var live = [], idle = [], i;
-    for (i = 0; i < bgSlots.length; i++) {
-      (bgSlots[i].busy ? live : idle).push(bgSlots[i]);
+    for (i = 0; i < state.bgSlots.length; i++) {
+      (state.bgSlots[i].busy ? live : idle).push(state.bgSlots[i]);
     }
     var target = 5 + Math.round(b * 4);   // 疏时 5 枚，密时 9 枚
 
@@ -3927,16 +3975,16 @@
   // 开工：mode = "clean" 划掉并段 / "ink" 压字模。两套共用同一批可见性规则。
   function bgStart(mode) {
     bgStop();
-    bgMode = mode;
-    bgStage = el("busy-stage");
-    if (!bgStage) { return; }
-    bgStage.className = "busy-stage" + (mode === "ink" ? " is-ink" : "");
-    bgT0 = Date.now();
+    state.bgMode = mode;
+    state.bgStage = state.el("busy-stage");
+    if (!state.bgStage) { return; }
+    state.bgStage.className = "busy-stage" + (mode === "ink" ? " is-ink" : "");
+    state.bgT0 = Date.now();
     bgMeasure();
     if (mode === "ink") {
       // 每次付梓都从这套字模的第一个字开始印；接着上一轮往下数，
       // 第二本书会从上一本的第七个字起步 —— 看不出问题，但不对。
-      bgGlyphIdx = 0;
+      state.bgGlyphIdx = 0;
       bgBuildSlots();
     }
     // 前面留一口气：决定9 —— 快的时候用户根本看不到这一屏。
@@ -3949,38 +3997,38 @@
   // ---------- ② 处理中：进出 ----------
 
   function busyLeave() {
-    if (busyRevealTimer) { clearTimeout(busyRevealTimer); busyRevealTimer = null; }
-    if (busyRotateTimer) { clearTimeout(busyRotateTimer); busyRotateTimer = null; }
-    if (busyFadeTimer) { clearTimeout(busyFadeTimer); busyFadeTimer = null; }
+    if (state.busyRevealTimer) { clearTimeout(state.busyRevealTimer); state.busyRevealTimer = null; }
+    if (state.busyRotateTimer) { clearTimeout(state.busyRotateTimer); state.busyRotateTimer = null; }
+    if (state.busyFadeTimer) { clearTimeout(state.busyFadeTimer); state.busyFadeTimer = null; }
     bgStop();
-    var f = el("busy-fore");
+    var f = state.el("busy-fore");
     if (f) { f.classList.remove("on"); }
-    var ln = el("busy-line");
+    var ln = state.el("busy-line");
     if (ln) { ln.classList.remove("on"); }
-    var c = el("btn-cancel");
+    var c = state.el("btn-cancel");
     if (c) { c.classList.remove("on"); }
   }
 
   // 前 1.1 秒整屏空白（决定9）：清洗快的时候这一屏根本不该被看见。
   function busyEnter(kind, title, back) {
     busyLeave();
-    busyKind = PRAYERS[kind] ? kind : "import";
-    busyIdx = 0;
-    busyReturn = back || "drop";
-    activeJobId = null;
-    var nm = el("busy-name");
+    state.busyKind = state.PRAYERS[kind] ? kind : "import";
+    state.busyIdx = 0;
+    state.busyReturn = back || "drop";
+    state.activeJobId = null;
+    var nm = state.el("busy-name");
     nm.textContent = title || "";
     nm.hidden = !title;
-    var ln = el("busy-line");
+    var ln = state.el("busy-line");
     ln.textContent = "";
     ln.classList.remove("on");
     setView("busy");
     // 付梓是最后一道工序，演压缩字模；其余三种都在动纸上的字。
-    bgStart(busyKind === "build" ? "ink" : "clean");
-    busyRevealTimer = setTimeout(function () {
-      busyRevealTimer = null;
-      el("busy-fore").classList.add("on");
-      el("btn-cancel").classList.add("on");
+    bgStart(state.busyKind === "build" ? "ink" : "clean");
+    state.busyRevealTimer = setTimeout(function () {
+      state.busyRevealTimer = null;
+      state.el("busy-fore").classList.add("on");
+      state.el("btn-cancel").classList.add("on");
       busySay(0);
     }, 1100);
   }
@@ -3988,16 +4036,16 @@
   // 一句话不是"换"上去的，是淡进淡出的：8.4 秒一句，太快就是跑马灯，
   // 人还没读完就换了。
   function busySay(i) {
-    var list = PRAYERS[busyKind] || PRAYERS.import;
-    busyIdx = i % list.length;
-    var ln = el("busy-line");
-    ln.textContent = list[busyIdx];
+    var list = state.PRAYERS[state.busyKind] || state.PRAYERS.import;
+    state.busyIdx = i % list.length;
+    var ln = state.el("busy-line");
+    ln.textContent = list[state.busyIdx];
     ln.classList.add("on");
-    busyRotateTimer = setTimeout(function () {
+    state.busyRotateTimer = setTimeout(function () {
       ln.classList.remove("on");
-      busyFadeTimer = setTimeout(function () {
-        busyFadeTimer = null;
-        busySay(busyIdx + 1);
+      state.busyFadeTimer = setTimeout(function () {
+        state.busyFadeTimer = null;
+        busySay(state.busyIdx + 1);
       }, 900);
     }, 8400);
   }
@@ -4006,7 +4054,7 @@
   // 文件名去掉目录、去掉扩展名 —— 路径不是必要信息（决定8），
   // 用户刚给过；他认得的是书名。
   function metaTitle() {
-    var m = currentPayload && currentPayload.meta;
+    var m = state.currentPayload && state.currentPayload.meta;
     return (m && m.title) || "";
   }
 
@@ -4025,20 +4073,20 @@
     var a = api();
     if (!a) {
       // 桥还没注入完：先记下来，等 pywebviewready 再发。丢文件比报错更让人困惑。
-      pendingPath = path;
+      state.pendingPath = path;
       return;
     }
     stopPolling();
     // 等待页要飘这本书自己的话：拖入的同时只读取几行真内容（不耽误清洗）。
     // 后端没有这个方法、或读不出内容时，这一屏宁可安静也不飘假样例。
-    var seq = ++bgFeedSeq;
-    bgFeed = null;
+    var seq = ++state.bgFeedSeq;
+    state.bgFeed = null;
     busyEnter("import", bookNameOf(path), "drop");
     Promise.resolve(a.import_excerpt ? a.import_excerpt(path) : null)
       .then(function (feed) {
-        if (seq !== bgFeedSeq) { return; }   // 又拖了别的书：别让新屏飘旧书的话
-        bgFeed = normalizeFeed(feed);
-        bgQueues = { drop: [], merge: [] };  // 换了内容源，重新洗牌
+        if (seq !== state.bgFeedSeq) { return; }   // 又拖了别的书：别让新屏飘旧书的话
+        state.bgFeed = normalizeFeed(feed);
+        state.bgQueues = { drop: [], merge: [] };  // 换了内容源，重新洗牌
       })
       .catch(function () { /* 取不到就安静，不必打扰用户 */ });
     a.import_file(path).then(function (res) {
@@ -4047,9 +4095,9 @@
           { step: 2, stepName: "看清洗结果" });
         return;
       }
-      currentJob = res.job_id;
-      activeJobId = res.job_id;
-      poll(currentJob);
+      state.currentJob = res.job_id;
+      state.activeJobId = res.job_id;
+      poll(state.currentJob);
     }).catch(function (err) {
       showError("没能开始", "这本书没能交到清洗那一步。\n\n换个文件再试一次。",
         { step: 2, stepName: "看清洗结果", detail: String(err) });
@@ -4071,17 +4119,17 @@
     stopPolling();
     // 还是同一本书：沿用上次拖入时取到的真内容，不重新读文件（force 走的是
     // 同一个 Session）。忙碌屏的书名还留在 busy-name 里，也直接沿用。
-    ++bgFeedSeq;
-    busyEnter("import", el("busy-name").textContent, "drop");
+    ++state.bgFeedSeq;
+    busyEnter("import", state.el("busy-name").textContent, "drop");
     a.force_import(jobId).then(function (res) {
       if (!res || !res.job_id) {
         showError("没能继续", (res && res.error) || "后端没有给出任务号。",
           { step: 2, stepName: "看清洗结果" });
         return;
       }
-      currentJob = res.job_id;
-      activeJobId = res.job_id;
-      poll(currentJob);
+      state.currentJob = res.job_id;
+      state.activeJobId = res.job_id;
+      poll(state.currentJob);
     }).catch(function (err) {
       showError("没能继续", "这本书没能再洗一遍。\n\n换个文件再试一次。",
         { step: 2, stepName: "看清洗结果", detail: String(err) });
@@ -4112,7 +4160,7 @@
   }
 
   function render(payload) {
-    currentPayload = payload;
+    state.currentPayload = payload;
     if (!payload) { showError("没有拿到结果", "后台没有送回结果。",
       { step: 2, stepName: "看清洗结果", detail: "render() 收到的 payload 是空的。" }); return; }
 
@@ -4124,20 +4172,20 @@
     var lines = payload.lines || {};
     var imp = payload.import || {};
 
-    text(el("r-title"), titleOf(payload));
-    el("r-title").title = payload.file || "";
+    text(state.el("r-title"), titleOf(payload));
+    state.el("r-title").title = payload.file || "";
 
     // 先说"这本书打开有没有东西读"，再给账单：0 字 0 章的版面跟成功一模一样，
     // 是 docs/gui-design.md 的「验收」一节第 5 条实测六种异常路径后剩下的唯一文案缺口。
     // 状态由后端算（_content_state），前端只配句子 —— 别在这儿再判一次字数。
-    var state = payload.content_state || "text";
-    var emptyBox = el("r-empty");
-    if (state === "empty") {
+    var contentState = payload.content_state || "text";
+    var emptyBox = state.el("r-empty");
+    if (contentState === "empty") {
       emptyBox.classList.remove("calm");
       text(emptyBox, "一个字都没剩下 —— 整页都是目录、广告或空行。" +
         "这样打包是一本空白书，先看原文件。");
       emptyBox.hidden = false;
-    } else if (state === "images_only") {
+    } else if (contentState === "images_only") {
       text(emptyBox, "只有 " + num(imp.images_kept) +
         " 张插图。照样能打包，成品里全是图。");
       emptyBox.classList.add("calm");
@@ -4151,7 +4199,7 @@
     // 要不要去复核。字数、编码、文件大小、行数、段落数、平均每章字数全撤 ——
     // 字数没有分母可对照，"改写"那类量级再大也不改变"这本书还能不能读"。
     // 删除量的绝对值本身就是信号，不需要分母。
-    var figs = el("r-figures");
+    var figs = state.el("r-figures");
     figs.innerHTML = "";
     if (isEpub) {
       figs.appendChild(rfig(stats.chapters || 0, "章"));
@@ -4171,7 +4219,7 @@
     var notes = [];
     if (prot.lines) { notes.push("留下 " + num(prot.lines) + " 行该删的"); }
     if (adj.merge_breaks_hit) { notes.push("断开 " + num(adj.merge_breaks_hit) + " 处合并"); }
-    var noteBox = el("r-note");
+    var noteBox = state.el("r-note");
     if (notes.length) { text(noteBox, notes.join(" · ")); noteBox.hidden = false; }
     else { noteBox.hidden = true; }
 
@@ -4180,8 +4228,8 @@
     // 告警最多三行（决定31）。合并、计数、排序全在后端做完了
     // （gui/api.py 的 _alerts），前端只负责画 —— 级别不该由界面猜。
     var alerts = payload.alerts || [];
-    var warnBox = el("r-warnings");
-    var warnList = el("r-warn-list");
+    var warnBox = state.el("r-warnings");
+    var warnList = state.el("r-warn-list");
     warnList.innerHTML = "";
     if (alerts.length) {
       alerts.forEach(function (a) {
@@ -4196,16 +4244,16 @@
 
     // ③ 复核只对 TXT 有意义：它画的是 dropped_lines / 碎行合并，导入的书没有这些。
     // 禁掉而不是隐藏 —— 按钮位置跳来跳去比灰着更让人困惑。
-    el("btn-review").disabled = isEpub;
-    el("btn-review").title = isEpub
+    state.el("btn-review").disabled = isEpub;
+    state.el("btn-review").title = isEpub
       ? "导入的书没有可复核的删除/合并（它没经过清洗）"
       : "看看这次删了什么、合并了什么";
-    el("btn-epub").disabled = false;
-    el("btn-epub").title = "下一步：确认书名与作者";
+    state.el("btn-epub").disabled = false;
+    state.el("btn-epub").title = "下一步：确认书名与作者";
 
     // ★ 复核按钮的名单在这里复位：render 只被「清洗完成」调用一次，
     //   旧书留下的「已看过」不能带到新书上。
-    rv.seen = {};
+    state.rv.seen = {};
 
     setView("result");
   }
@@ -4222,7 +4270,7 @@
   // 再要下一段；点开某一行才要那一行的上下文（决定24/25/27）。
   // 正文只在复核页出现；② 结果页只给形状与计数（决定 12、24）—— 这里不给原文就没法核对。
 
-  var rv = {
+  state.rv = {
     job: "", name: "", groups: [], byKey: {}, key: "",
     sel: -1, detail: {}, seen: {}, picked: {}, base: {}, loading: false
   };
@@ -4239,19 +4287,19 @@
       var on = g.key === "merge" ? r.brk : r.kept;
       if (!on) { return; }
       var k = rvPickKey(g.key, r);
-      rv.picked[k] = true;
-      rv.base[k] = true;
+      state.rv.picked[k] = true;
+      state.rv.base[k] = true;
     });
   }
 
   function rvDirty() {
-    return Object.keys(rv.picked).sort().join(",") !== Object.keys(rv.base).sort().join(",");
+    return Object.keys(state.rv.picked).sort().join(",") !== Object.keys(state.rv.base).sort().join(",");
   }
 
   function rvAdjust() {
     var protect = [], breaks = [];
-    Object.keys(rv.picked).forEach(function (k) {
-      if (!rv.picked[k]) { return; }
+    Object.keys(state.rv.picked).forEach(function (k) {
+      if (!state.rv.picked[k]) { return; }
       var parts = k.split(":");
       var n = parseInt(parts[1], 10);
       if (!n) { return; }
@@ -4265,16 +4313,16 @@
     return out;
   }
 
-  function rvGroup() { return rv.byKey[rv.key] || null; }
+  function rvGroup() { return state.rv.byKey[state.rv.key] || null; }
 
   function rvAllSeen() {
-    if (!rv.groups.length) { return false; }
-    for (var i = 0; i < rv.groups.length; i++) {
-      var g = rv.groups[i];
+    if (!state.rv.groups.length) { return false; }
+    for (var i = 0; i < state.rv.groups.length; i++) {
+      var g = state.rv.groups[i];
       // 判据和左侧那盏灯一致（见 rvDrawDir）：点过了，或者这一类本来就是 0。
       // 数字是 0 说明没有东西要复核，算已看 —— 否则五类全 0 的干净书，
       // 右下角那颗按钮永远不转绿，而那本书根本没有可看的地方。
-      if (rv.seen[g.key] || g.num === 0) { continue; }
+      if (state.rv.seen[g.key] || g.num === 0) { continue; }
       return false;
     }
     return true;
@@ -4282,23 +4330,23 @@
 
   // 五盏灯全绿时按钮转绿底。绿不是闸（决定21）——它只说明"五类都过了眼"。
   function rvSyncGo() {
-    var go = el("btn-accept");
+    var go = state.el("btn-accept");
     if (!go || go.classList.contains("go")) { return; }
     go.classList.toggle("ready", rvAllSeen());
   }
 
   function rvDrawDir() {
-    var host = el("b-dir");
+    var host = state.el("b-dir");
     host.innerHTML = "";
-    rv.groups.forEach(function (g) {
+    state.rv.groups.forEach(function (g) {
       var b = document.createElement("button");
       b.type = "button";
       b.dataset.k = g.key;
-      if (g.key === rv.key) { b.className = "on"; }
+      if (g.key === state.rv.key) { b.className = "on"; }
       var dot = document.createElement("span");
       // 两种亮法：这一类点过了，或者它本来就是 0（没有东西要复核）。
       // 0 的那一类让人先点一下才亮，是多余动作（2026-11-22 开发者定）。
-      dot.className = "sk-seen" + ((rv.seen[g.key] || g.num === 0) ? " on" : "");
+      dot.className = "sk-seen" + ((state.rv.seen[g.key] || g.num === 0) ? " on" : "");
       var nm = document.createElement("span");
       nm.className = "nm";
       nm.textContent = g.name;
@@ -4313,7 +4361,7 @@
   }
 
   function rvDrawHead() {
-    var g = rvGroup(), host = el("b-head");
+    var g = rvGroup(), host = state.el("b-head");
     host.innerHTML = "";
     if (!g) { return; }
     var box = document.createElement("div");
@@ -4334,7 +4382,7 @@
   }
 
   function rvDrawBar() {
-    var g = rvGroup(), host = el("b-bar");
+    var g = rvGroup(), host = state.el("b-bar");
     host.innerHTML = "";
     if (!g) { return; }
     var lead = document.createElement("span");
@@ -4372,7 +4420,7 @@
     // 把每页都拉出来才可能真的全选上。
     rvAllKeys(g).forEach(function (n) {
       var k = g.key + ":" + n;
-      if (on) { rv.picked[k] = true; } else { delete rv.picked[k]; }
+      if (on) { state.rv.picked[k] = true; } else { delete state.rv.picked[k]; }
     });
     rvDrawList();
     rvSyncGo();
@@ -4380,7 +4428,7 @@
 
   function rvRowEl(g, r, i) {
     var li = document.createElement("li");
-    li.className = "sk-row" + (i === rv.sel ? " sel" : "");
+    li.className = "sk-row" + (i === state.rv.sel ? " sel" : "");
     li.dataset.i = i;
     var ln = document.createElement("span");
     ln.className = "ln";
@@ -4403,11 +4451,11 @@
       lab.className = "keep";
       var inp = document.createElement("input");
       inp.type = "checkbox";
-      inp.checked = !!rv.picked[k];
+      inp.checked = !!state.rv.picked[k];
       if (inp.checked) { li.classList.add("kept"); }
       inp.addEventListener("click", function (ev) { ev.stopPropagation(); });
       inp.addEventListener("change", function () {
-        if (inp.checked) { rv.picked[k] = true; } else { delete rv.picked[k]; }
+        if (inp.checked) { state.rv.picked[k] = true; } else { delete state.rv.picked[k]; }
         li.classList.toggle("kept", inp.checked);
         rvSyncGo();
       });
@@ -4473,7 +4521,7 @@
   function rvInlineEl(g, i) {
     var li = document.createElement("li");
     li.className = "b-inline";
-    var d = rv.detail[g.key + ":" + i];
+    var d = state.rv.detail[g.key + ":" + i];
     // 后端理论上不会给空对象，但"给了一份没有内容的对照"比"还在取"更让人困惑，
     // 所以空壳一律按未到处理。
     if (!d || d.pending || (!d.left && !d.right && !d.prose)) {
@@ -4495,7 +4543,7 @@
   }
 
   function rvDrawList() {
-    var g = rvGroup(), host = el("b-list");
+    var g = rvGroup(), host = state.el("b-list");
     host.innerHTML = "";
     if (!g) { return; }
     if (!g.rows.length) {
@@ -4510,7 +4558,7 @@
     }
     g.rows.forEach(function (r, i) {
       host.appendChild(rvRowEl(g, r, i));
-      if (i === rv.sel) { host.appendChild(rvInlineEl(g, i)); }
+      if (i === state.rv.sel) { host.appendChild(rvInlineEl(g, i)); }
     });
   }
 
@@ -4535,21 +4583,21 @@
 
   function rvEnsureDetail(key, i) {
     var ck = key + ":" + i;
-    if (rv.detail[ck]) { return; }
-    rv.detail[ck] = { pending: true };
+    if (state.rv.detail[ck]) { return; }
+    state.rv.detail[ck] = { pending: true };
     var a = api();
     if (!a) { return; }
-    Promise.resolve(a.review_detail(rv.job, key, i)).then(function (d) {
-      rv.detail[ck] = d || {};
-      if (rv.key === key && rv.sel === i) { rvDrawList(); rvReveal(); }
+    Promise.resolve(a.review_detail(state.rv.job, key, i)).then(function (d) {
+      state.rv.detail[ck] = d || {};
+      if (state.rv.key === key && state.rv.sel === i) { rvDrawList(); rvReveal(); }
     }).catch(function (err) {
-      rv.detail[ck] = { error: String(err) };
-      if (rv.key === key && rv.sel === i) { rvDrawList(); }
+      state.rv.detail[ck] = { error: String(err) };
+      if (state.rv.key === key && state.rv.sel === i) { rvDrawList(); }
     });
   }
 
   function rvDraw() {
-    rv.seen[rv.key] = true;
+    state.rv.seen[state.rv.key] = true;
     rvDrawDir();
     rvDrawHead();
     rvDrawBar();
@@ -4561,76 +4609,76 @@
   // 滚到底再要下一段（决定27）。40 行一页，翻到边界时才发请求。
   function rvOnScroll() {
     var w = document.querySelector("#view-review .b-listwrap");
-    if (!w || rv.loading) { return; }
+    if (!w || state.rv.loading) { return; }
     if (w.scrollTop + w.clientHeight < w.scrollHeight - 48) { return; }
     rvMore();
   }
 
   function rvMore() {
     var g = rvGroup();
-    if (!g || !g.more || rv.loading) { return; }
+    if (!g || !g.more || state.rv.loading) { return; }
     var a = api();
     if (!a) { return; }
-    rv.loading = true;
-    Promise.resolve(a.review_more(rv.job, g.key, g.rows.length, 40)).then(function (res) {
-      rv.loading = false;
+    state.rv.loading = true;
+    Promise.resolve(a.review_more(state.rv.job, g.key, g.rows.length, 40)).then(function (res) {
+      state.rv.loading = false;
       if (!res || res.error) { return; }
       (res.rows || []).forEach(function (r) { g.rows.push(r); });
       g.more = !!res.more;
       rvSeed(g);
-      if (rv.key === g.key) { rvDrawList(); rvDrawBar(); }
-    }).catch(function () { rv.loading = false; });
+      if (state.rv.key === g.key) { rvDrawList(); rvDrawBar(); }
+    }).catch(function () { state.rv.loading = false; });
   }
 
   function rvSelect(key) {
-    if (key === rv.key) { return; }
-    rv.key = key;
-    rv.sel = -1;
+    if (key === state.rv.key) { return; }
+    state.rv.key = key;
+    state.rv.sel = -1;
     var g = rvGroup();
-    if (g && g.act && g.rows.length) { rv.sel = 0; }
+    if (g && g.act && g.rows.length) { state.rv.sel = 0; }
     var w = document.querySelector("#view-review .b-listwrap");
     if (w) { w.scrollTop = 0; }
     rvDraw();
-    if (rv.sel >= 0) { rvEnsureDetail(rv.key, rv.sel); }
+    if (state.rv.sel >= 0) { rvEnsureDetail(state.rv.key, state.rv.sel); }
   }
 
   function rvToggleRow(i) {
-    rv.sel = (rv.sel === i ? -1 : i);
+    state.rv.sel = (state.rv.sel === i ? -1 : i);
     rvDrawList();
-    if (rv.sel >= 0) { rvEnsureDetail(rv.key, rv.sel); }
+    if (state.rv.sel >= 0) { rvEnsureDetail(state.rv.key, state.rv.sel); }
     rvReveal();
   }
 
   function renderReview(res) {
-    rv.job = currentJob || "";
-    rv.name = res.name || "";
-    rv.groups = res.groups || [];
-    rv.byKey = {};
-    rv.detail = {};
-    rv.seen = {};
-    rv.picked = {};
-    rv.base = {};
-    rv.loading = false;
-    rv.groups.forEach(function (g) {
-      rv.byKey[g.key] = g;
+    state.rv.job = state.currentJob || "";
+    state.rv.name = res.name || "";
+    state.rv.groups = res.groups || [];
+    state.rv.byKey = {};
+    state.rv.detail = {};
+    state.rv.seen = {};
+    state.rv.picked = {};
+    state.rv.base = {};
+    state.rv.loading = false;
+    state.rv.groups.forEach(function (g) {
+      state.rv.byKey[g.key] = g;
       rvSeed(g);
     });
     // 默认打开第一类有内容的；整本干净（五类都是 0）就打开第一类。
     var first = null;
-    for (var i = 0; i < rv.groups.length; i++) {
-      if (rv.groups[i].num > 0) { first = rv.groups[i]; break; }
+    for (var i = 0; i < state.rv.groups.length; i++) {
+      if (state.rv.groups[i].num > 0) { first = state.rv.groups[i]; break; }
     }
-    if (!first) { first = rv.groups[0] || null; }
-    rv.key = first ? first.key : "";
-    rv.sel = -1;
+    if (!first) { first = state.rv.groups[0] || null; }
+    state.rv.key = first ? first.key : "";
+    state.rv.sel = -1;
     var g = rvGroup();
-    if (g && g.act && g.rows.length) { rv.sel = 0; }
-    var go = el("btn-accept");
+    if (g && g.act && g.rows.length) { state.rv.sel = 0; }
+    var go = state.el("btn-accept");
     go.classList.remove("go");
     go.classList.remove("ready");
     setView("review");
     rvDraw();
-    if (rv.sel >= 0) { rvEnsureDetail(rv.key, rv.sel); }
+    if (state.rv.sel >= 0) { rvEnsureDetail(state.rv.key, state.rv.sel); }
   }
 
   // ④ 页那个 AZW3 勾的状态（0.4.0 格式三档）。
@@ -4646,25 +4694,25 @@
   //   · 不可改只体现在**不响应**：点击不改状态、不发请求、不弹不闪不给话；
   //   · 唯一暗示是 cursor: default（普通箭头），不是手型。
   // 机器没能力（app_info().azw3 === false）是另一件事，走下面那段老办法置灰。
-  var azw3Tick = { checked: false, locked: false };
+  state.azw3Tick = { checked: false, locked: false };
 
   function applyAzw3Tick() {
-    var box = el("m-azw3");
-    var row = el("m-azw3-row");
+    var box = state.el("m-azw3");
+    var row = state.el("m-azw3-row");
     if (!box) { return; }
     // 能力缺失时以置灰为准（下面那个分支接手），这里只管"已定但归偏好页管"。
     if (box.disabled) { return; }
-    box.checked = !!azw3Tick.checked;
-    var locked = !!azw3Tick.locked;
+    box.checked = !!state.azw3Tick.checked;
+    var locked = !!state.azw3Tick.locked;
     if (row) { row.classList.toggle("is-fixed", locked); }
     box.setAttribute("aria-disabled", locked ? "true" : "false");
   }
 
   function renderMeta(payload) {
     var meta = payload.meta || {};
-    el("m-title").value = meta.title || "";
-    el("m-author").value = meta.author || "";
-    el("m-lang").value = meta.language || "zh-CN";
+    state.el("m-title").value = meta.title || "";
+    state.el("m-author").value = meta.author || "";
+    state.el("m-lang").value = meta.language || "zh-CN";
 
     // 「原文 TXT · 一百回 · 已校定」那一行已按 2026-11-28 定稿整行删掉：
     // 这一页的主语是书名和封面，章数/段数/编码在 ② 页已经看过一遍，
@@ -4675,7 +4723,7 @@
     // 否则"收起来"就变成了"藏起来"。
     // 「输出到」**留空**：空 = 听偏好页那一档，用户真填了才算单本覆盖。
     // 旧实现预填会话产物目录，等于每本都单独指定，偏好里的输出目录永远不生效。
-    el("m-outdir").value = "";
+    state.el("m-outdir").value = "";
     syncOutdirClear();
     syncMoreNote();
 
@@ -4685,12 +4733,12 @@
     // 不满意再点「换一个」或「不要封面」，比"什么都没选"少一步。
     // 原书自带封面（EPUB 导入那条路）优先：那本来就是这本书的封面，
     // 丢掉它才需要理由（试用反馈：「输入 EPUB 时该自动用原始封面」）。
-    coverState.mode = "none";
-    coverState.look = null;
-    coverState.lookKey = "";
-    coverState.seen = [];
+    state.coverState.mode = "none";
+    state.coverState.look = null;
+    state.coverState.lookKey = "";
+    state.coverState.seen = [];
     var hasSource = !!(meta.has_source_cover);
-    el("btn-cover-source").hidden = !hasSource;
+    state.el("btn-cover-source").hidden = !hasSource;
     if (hasSource) {
       requestSourceCover();
     } else {
@@ -4709,7 +4757,7 @@
     if (a3 && a3.app_info) {
       a3.app_info().then(function (info) {
         if (info && info.azw3_tick) {
-          azw3Tick = {
+          state.azw3Tick = {
             checked: !!info.azw3_tick.checked,
             locked: !!info.azw3_tick.locked
           };
@@ -4736,55 +4784,47 @@
   //
   // `seen` 记这次会话里给过哪些，让「换一个」优先给没见过的；
   // 全都看过了后端按队列顺序接着转，不会卡在原地。
-  var coverState = { mode: "none", look: null, lookKey: "", seen: [] };
+  state.coverState = { mode: "none", look: null, lookKey: "", seen: [] };
 
   // 版式名压在画面下沿（贴着画，不另起一行自报家门）。右下角那个「3 / 45」
   // 按试用反馈删了：知道一共有 45 种只会让人想去数还剩几种，对选封面没帮助。
   function coverCap(name) {
-    var cap = el("cover-cap");
+    var cap = state.el("cover-cap");
     if (!cap) { return; }
-    el("cover-cap-name").textContent = name || "";
+    state.el("cover-cap-name").textContent = name || "";
     cap.hidden = !name;
   }
 
   // 临时提示条：只说坏消息（画不出来、读不出原书封面）。好消息不占地方。
   function coverNote(msg) {
-    var n = el("cover-note");
+    var n = state.el("cover-note");
     if (!n) { return; }
     n.textContent = msg || "";
     n.hidden = !msg;
   }
 
   // 「更多选项」收起时，summary 上要能看出成品会落在哪个目录。
-  // 整条路径塞进来会把"更多选项"四个字挤掉，所以只留尾部；
-  // 完整路径放在 title 里，鼠标停一下能看到。
-  function shortDir(dir) {
-    if (!dir) { return ""; }
-    if (dir.length <= 42) { return dir; }
-    // 按分隔符取最后两段：按字符数硬切会切在单词中间（"…\b\backups"）。
-    var parts = dir.split(/[\\/]+/).filter(Boolean);
-    if (parts.length <= 2) { return dir; }
-    return "…\\" + parts.slice(-2).join("\\");
-  }
-
+  // 与偏好页共用 fitMiddle() 按实际可用宽度截断；完整路径放在 title，
+  // 展开后的输入框与偏好页输出目录仍提供完整路径。
   function syncMoreNote() {
-    var note = el("more-note");
+    var note = state.el("more-note");
     if (!note) { return; }
-    var dir = el("m-outdir").value.trim();
-    note.textContent = dir ? "输出到 " + shortDir(dir) : "";
+    var dir = state.el("m-outdir").value.trim();
+    if (dir) { fitMiddle(note, dir, "输出到 "); }
+    else { note.textContent = ""; }
     note.title = dir || "";
   }
 
   // ④ 页「输出到」的清空叉：有值才出，空 = 跟随偏好（不动偏好文件）。
   function syncOutdirClear() {
-    var inp = el("m-outdir");
-    var clear = el("m-outdir-clear");
+    var inp = state.el("m-outdir");
+    var clear = state.el("m-outdir-clear");
     if (!inp || !clear) { return; }
     clear.hidden = inp.value.trim() === "";
   }
 
   function showCoverImage(dataUrl) {
-    var frame = el("cover-frame");
+    var frame = state.el("cover-frame");
     frame.innerHTML = "";
     var img = document.createElement("img");
     img.src = dataUrl;
@@ -4793,12 +4833,7 @@
   }
 
   function showCoverEmpty() {
-    var frame = el("cover-frame");
-    frame.innerHTML = "";
-    var d = document.createElement("div");
-    d.className = "empty";
-    d.textContent = "无封面\n阅读器会显示书名";
-    frame.appendChild(d);
+    renderCoverEmpty(state.el("cover-frame"));
   }
 
   // ④ 页书名改了就重新出一次预览：封面上的字必须跟着改。
@@ -4806,26 +4841,26 @@
   // （实测 720×520：14 个字 → scrollWidth 424，可宽度只有 352）。
   // 这里不用省略号 —— 书名决定成品文件名，切掉了等于让人看不见自己要做出一本什么书。
   // 按档降字号：36 是主角的号，24 是还读得清的底线，再长也只能横着滚（有光标可拖）。
-  var TITLE_SIZES = [36, 33, 30, 27, 24];
+  state.TITLE_SIZES = [36, 33, 30, 27, 24];
   function fitTitle() {
-    var t = el("m-title");
+    var t = state.el("m-title");
     if (!t) { return; }
     t.style.fontSize = "";
-    for (var i = 1; i < TITLE_SIZES.length; i++) {
+    for (var i = 1; i < state.TITLE_SIZES.length; i++) {
       if (t.scrollWidth <= t.clientWidth + 1) { break; }
-      t.style.fontSize = TITLE_SIZES[i] + "px";
+      t.style.fontSize = state.TITLE_SIZES[i] + "px";
     }
   }
 
   // 用 400ms 防抖 —— 每敲一个字就画一张 1200×1600 太浪费。
-  var titlePreviewTimer = null;
+  state.titlePreviewTimer = null;
   function scheduleCoverPreview() {
-    if (coverState.mode !== "auto" && coverState.mode !== "source") return;
-    if (titlePreviewTimer) clearTimeout(titlePreviewTimer);
-    titlePreviewTimer = setTimeout(function () {
-      titlePreviewTimer = null;
-      if (coverState.mode === "auto") requestCoverPreview(false);
-      else if (coverState.mode === "source") requestSourceCover();
+    if (state.coverState.mode !== "auto" && state.coverState.mode !== "source") return;
+    if (state.titlePreviewTimer) clearTimeout(state.titlePreviewTimer);
+    state.titlePreviewTimer = setTimeout(function () {
+      state.titlePreviewTimer = null;
+      if (state.coverState.mode === "auto") requestCoverPreview(false);
+      else if (state.coverState.mode === "source") requestSourceCover();
     }, 400);
   }
   // 书名要先按长度降字号（大字在窄格里会溢出），再重画封面。
@@ -4844,29 +4879,29 @@
   function requestCoverPreview(step) {
     var a = api();
     var opts = {
-      title: el("m-title").value.trim(),
-      author: el("m-author").value.trim()
+      title: state.el("m-title").value.trim(),
+      author: state.el("m-author").value.trim()
     };
-    if (coverState.look) { opts.look = coverState.look; }
+    if (state.coverState.look) { opts.look = state.coverState.look; }
     if (step) {
       opts.step = true;
-      opts.current = coverState.lookKey || "";
-      opts.seen = coverState.seen;
+      opts.current = state.coverState.lookKey || "";
+      opts.seen = state.coverState.seen;
     }
     var sent = opts;
-    a.preview_cover(currentJob, opts).then(function (res) {
+    a.preview_cover(state.currentJob, opts).then(function (res) {
       if (!res || res.error) {
         showCoverEmpty();
         coverCap("");
         coverNote((res && res.error) || "封面没画出来");
         return;
       }
-      coverState.mode = "auto";
+      state.coverState.mode = "auto";
       // 后端没回 look 时留着发出去那份，别把状态清空 —— 下一次重画还要用它。
-      coverState.look = res.look || sent.look || null;
-      coverState.lookKey = res.look_key || "";
-      if (coverState.lookKey && coverState.seen.indexOf(coverState.lookKey) < 0) {
-        coverState.seen.push(coverState.lookKey);
+      state.coverState.look = res.look || sent.look || null;
+      state.coverState.lookKey = res.look_key || "";
+      if (state.coverState.lookKey && state.coverState.seen.indexOf(state.coverState.lookKey) < 0) {
+        state.coverState.seen.push(state.coverState.lookKey);
       }
       if (res.data_url) { showCoverImage(res.data_url); }
       coverCap(res.look_name || "");
@@ -4879,16 +4914,16 @@
 
   function requestSourceCover() {
     var a = api();
-    a.preview_cover(currentJob, { source: true }).then(function (res) {
+    a.preview_cover(state.currentJob, { source: true }).then(function (res) {
       if (!res || res.error) {
         showCoverEmpty();
         coverCap("");
         coverNote("原书封面读不出来");
         return;
       }
-      coverState.mode = "source";
-      coverState.look = null;
-      coverState.lookKey = "";
+      state.coverState.mode = "source";
+      state.coverState.look = null;
+      state.coverState.lookKey = "";
       if (res.data_url) { showCoverImage(res.data_url); }
       coverCap("原书封面");
       coverNote("");
@@ -4899,13 +4934,13 @@
   function markCoverButtons() {
     // 已经有自动封面时，这颗按钮的下一个动作是「换一个」——
     // 文案跟着变，省得人去猜「再点一次会给我一张一样的吗」。
-    el("btn-cover-auto").textContent =
-      (coverState.mode === "auto" && coverState.lookKey) ? "换一个" : "自动生成";
-    el("btn-cover-auto").classList.toggle("on", coverState.mode === "auto");
-    el("btn-cover-pick").classList.toggle("on", coverState.mode === "image");
-    el("btn-cover-none").classList.toggle("on", coverState.mode === "none");
-    var src = el("btn-cover-source");
-    if (src) src.classList.toggle("on", coverState.mode === "source");
+    state.el("btn-cover-auto").textContent =
+      (state.coverState.mode === "auto" && state.coverState.lookKey) ? "换一个" : "自动生成";
+    state.el("btn-cover-auto").classList.toggle("on", state.coverState.mode === "auto");
+    state.el("btn-cover-pick").classList.toggle("on", state.coverState.mode === "image");
+    state.el("btn-cover-none").classList.toggle("on", state.coverState.mode === "none");
+    var src = state.el("btn-cover-source");
+    if (src) src.classList.toggle("on", state.coverState.mode === "source");
   }
 
   // ---------- ⑤ 完成页渲染 ----------
@@ -4916,24 +4951,24 @@
     //   currentPayload 一直是 ② 结果页那份（上面没有 epub 键），于是
     //   「打开这本书」静默 return、「打开所在目录」打开的是清洗产物目录 ——
     //   后端辛苦算的 epub/stem/cover 全白给，用户却以为程序没做出书。
-    currentPayload = payload;
+    state.currentPayload = payload;
     if (!payload) { showError("没有拿到打包结果", "后台没有送回结果。",
       { step: 5, stepName: "完成", detail: "renderDone() 收到的 payload 是空的。" }); return; }
 
     // 书名当大标题，不带扩展名（决定35）：`.epub` 对读者零信息，
     // 而"这本书叫什么"才是他等了十分钟想确认的东西。
     // 后端特意分开给了 stem，这里不自己拿 name 去切 —— 书名里本来就可能有点。
-    text(el("d-title"), payload.stem || payload.title || "未命名");
+    text(state.el("d-title"), payload.stem || payload.title || "未命名");
 
-    text(el("d-author"), payload.author || "未署名");
+    text(state.el("d-author"), payload.author || "未署名");
 
     // 篇幅只说章数。段数在 ③ 页已经删过一次（决定12），跑到最后一页又
     // 冒出来是同一件事说两遍；字数同理。章数是这本书的骨架，一页说得完。
     var len = payload.chapters ? (num(payload.chapters) + " 章") : "";
-    text(el("d-length"), len || "—");
+    text(state.el("d-length"), len || "—");
 
     // 封面：这次真打进包里的那一张，不是又一版预览。
-    var frame = el("d-frame");
+    var frame = state.el("d-frame");
     frame.innerHTML = "";
     if (payload.cover) {
       var img = document.createElement("img");
@@ -4941,16 +4976,13 @@
       img.alt = "这本书的封面";
       frame.appendChild(img);
     } else {
-      var d = document.createElement("div");
-      d.className = "empty";
-      d.textContent = "没有封面\n阅读器会显示书名";
-      frame.appendChild(d);
+      renderCoverEmpty(frame);
     }
 
     // 告警（决定30/31/32）：只用 payload.alerts —— 后端已经按"丢了 / 会跳错 /
     // 只是难看"分好级、同类合并成一句带计数的话了。这里不再碰 warnings /
     // problems 原文：那是两条不同来源的流水账，平铺出来就是上一版那面字墙。
-    var box = el("d-alerts");
+    var box = state.el("d-alerts");
     box.innerHTML = "";
     var alerts = payload.alerts || [];
     if (alerts.length) {
@@ -4975,14 +5007,14 @@
   // 但换个说法：这一步不是在清洗，是在排版与打包。
   function startBuild(opts) {
     var a = api();
-    if (!a || !currentJob) { return; }
+    if (!a || !state.currentJob) { return; }
     var meta = {
-      title: el("m-title").value.trim(),
-      author: el("m-author").value.trim(),
-      language: el("m-lang").value.trim() || "zh-CN",
-      outdir: el("m-outdir").value.trim(),
+      title: state.el("m-title").value.trim(),
+      author: state.el("m-author").value.trim(),
+      language: state.el("m-lang").value.trim() || "zh-CN",
+      outdir: state.el("m-outdir").value.trim(),
       // 内嵌字体只由偏好页全局定；这一层不再送 fonts，后端 prefs.resolve() 直接读偏好页当前值。
-      azw3: el("m-azw3").checked
+      azw3: state.el("m-azw3").checked
     };
     // 覆盖确认（第二批两段式）：用户在弹窗里按住左按钮之后才带这个标记
     // 重新发起。后端只认它来跳过「先问一句」，别处不读。
@@ -4991,14 +5023,14 @@
     }
     // 封面模式一起送过去。不给 cover_mode 就是"无封面"——
     // 打包层据此完全不碰 cover_path 参数（docs/gui-design.md 的「`gui/cover.py` 接口」一节：不给 build_epub 加新参数）。
-    if (coverState.mode === "auto" && coverState.look) {
+    if (state.coverState.mode === "auto" && state.coverState.look) {
       meta.cover_mode = "auto";
       // 送整项而不是拆开送 template/theme/background：
       // 队列里两种形态（版式 / 整幅画）字段不同，拆开送会让后端多一层拼装。
-      meta.cover_look = coverState.look;
-    } else if (coverState.mode === "image") {
+      meta.cover_look = state.coverState.look;
+    } else if (state.coverState.mode === "image") {
       meta.cover_mode = "image";
-    } else if (coverState.mode === "source") {
+    } else if (state.coverState.mode === "source") {
       meta.cover_mode = "source";
     }
     stopPolling();
@@ -5009,7 +5041,7 @@
     // 后端撞了同名文件会**同步**回 `needs_confirm`（它一个字节都没写），这里直接
     // 在 ④ 页上弹窗；只有拿到 job_id（真开始打包）才进忙态。
     // 早先是先 busyEnter 再发请求，弹窗浮上来时背景已经是处理页了。
-    a.build_epub(currentJob, meta).then(function (res) {
+    a.build_epub(state.currentJob, meta).then(function (res) {
       if (res && res.needs_confirm) {
         openOverwrite(res.conflict);
         return;
@@ -5020,7 +5052,7 @@
         return;
       }
       busyEnter("build", meta.title || metaTitle(), back);
-      activeJobId = res.job_id;
+      state.activeJobId = res.job_id;
       pollBuild(res.job_id);
     }).catch(function (err) {
       showError("没能开始打包", "打包这一步没能启动。书名、封面、输出目录都还在。",
@@ -5035,7 +5067,7 @@
       { step: 4, stepName: "确认书名与封面",
         detail: "pywebview 的桥没有注入成功（打包缺了 webview 的 hooks 时也会这样）。" }); return; }
     a.job_poll(jobId).then(function (res) {
-      if (jobId !== activeJobId) { return; }
+      if (jobId !== state.activeJobId) { return; }
       if (!res) { showError("后台没有回应", "这一次的结果没能拿回来。书和封面都还在。",
         { step: 4, stepName: "确认书名与封面", back: { view: "meta", label: "回上一步" },
           detail: "job_poll 返回了空值。" }); return; }
@@ -5070,9 +5102,9 @@
         renderDone(res.payload);
         return;
       }
-      pollTimer = setTimeout(function () { pollBuild(jobId); }, 300);
+      state.pollTimer = setTimeout(function () { pollBuild(jobId); }, 300);
     }).catch(function (err) {
-      if (jobId !== activeJobId) { return; }
+      if (jobId !== state.activeJobId) { return; }
       showError("打包时出错", "打包的时候界面和后台失去了一次联系。\n\n退回去再点一次「付梓」就行。",
         { step: 4, stepName: "确认书名与封面",
           detail: String(err), back: { view: "meta", label: "回上一步" } });
@@ -5083,7 +5115,7 @@
 
   // 整个窗口都是落点，但可点的只有裁切线围出的那个框（0.2.2 收窄）：监听挂在
   // 热区 #drop-hot 上，别再挂回 #drop-area —— 两份监听会连弹两次文件框。
-  el("drop-hot").addEventListener("click", function () {
+  state.el("drop-hot").addEventListener("click", function () {
     var a = api();
     if (!a) { return; }
     a.pick_file().then(function (res) {
@@ -5098,25 +5130,33 @@
     });
   });
 
+  state.el("drop-hot").addEventListener("keydown", function (ev) {
+    var key = ev.key || "";
+    if (key !== "Enter" && key !== " " && key !== "Space" && key !== "Spacebar") { return; }
+    ev.preventDefault();
+    if (ev.repeat) { return; }
+    state.el("drop-hot").click();
+  });
+
   // ---------- 偏好（0.4.0）----------
   // 五项读写全走 gui/prefs.py：这一层只显示与收集，规则不在界面上再判一遍。
   // 写失败静默降级：内存值照常生效，只给角落一行小字，不弹错误页。
-  var prefState = {
+  state.prefState = {
     // 与 gui/prefs.py 的 DEFAULTS 一致（single_file 自 2026-11-27 起默认开）。
     // 这里只是 app_info 回来之前的占位，真实值随后端下发。
-    delete_source: false, outdir: "", format: "epub", fonts: true, single_file: true
+    delete_source: false, outdir: "", format: "epub", fonts: true, single_file: true, theme: "system"
   };
-  var prefHintTimer = null;
-  var delArmed = false;
+  state.prefHintTimer = null;
+  state.delArmed = false;
 
   function prefHint(msg) {
-    var n = el("pf-hint");
+    var n = state.el("pf-hint");
     if (!n) { return; }
-    window.clearTimeout(prefHintTimer);
+    window.clearTimeout(state.prefHintTimer);
     if (!msg) { n.hidden = true; return; }
     n.textContent = msg;
     n.hidden = false;
-    prefHintTimer = window.setTimeout(function () { n.hidden = true; }, 3200);
+    state.prefHintTimer = window.setTimeout(function () { n.hidden = true; }, 3200);
   }
 
   // 两块印 ↔ 后端三档。至少点亮一块由调用方守：最后一块亮着的不动。
@@ -5125,20 +5165,22 @@
   }
 
   function setPrefChk(id, on) {
-    var b = el(id);
+    var b = state.el(id);
     if (!b) { return; }
     b.classList.toggle("on", !!on);
     b.setAttribute("aria-checked", on ? "true" : "false");
   }
 
   // 长路径甲方案：先试全文，放不下就「头…尾」——头保留到能放下为止，
-  // 末两级固定。**不复用全站 shortDir()**（那条是 ④ 页的短法，定稿另算）。
-  function fitMiddle(node, full) {
+  // 末两级固定。④ summary 与偏好页共用；lead 只加在输出文字前，不参与路径拆段。
+  function fitMiddle(node, full, lead) {
     // 量文字节点自己：它 overflow:hidden —— scrollWidth 是「内容要多宽」，
     // clientWidth 是「盒子给多宽」，两者一分就能判。量父级不行：父级的
     // scrollWidth 被 overflow 裁成和 clientWidth 一样，永远「放得下」。
+    var prefix = lead || "";
+    var put = function (value) { node.textContent = prefix + value; };
     var fits = function () { return node.scrollWidth <= node.clientWidth + 0.5; };
-    node.textContent = full;
+    put(full);
     if (fits()) { return; }
     var segs = full.split("\\");
     var tailN = Math.min(2, segs.length - 1);
@@ -5146,51 +5188,51 @@
     var lo = 1, hi = segs.length - tailN - 1, best = -1;
     while (lo <= hi) {
       var mid = (lo + hi) >> 1;
-      node.textContent = segs.slice(0, mid).join("\\") + "\\…\\" + tail;
+      put(segs.slice(0, mid).join("\\") + "\\…\\" + tail);
       if (fits()) { best = mid; lo = mid + 1; }
       else { hi = mid - 1; }
     }
     if (best > 0) {
-      node.textContent = segs.slice(0, best).join("\\") + "\\…\\" + tail;
+      put(segs.slice(0, best).join("\\") + "\\…\\" + tail);
       return;
     }
-    node.textContent = "…\\" + segs[segs.length - 1];
+    put("…\\" + segs[segs.length - 1]);
   }
 
   function drawPrefOutdir() {
-    var v = el("pf-outdir-v");
+    var v = state.el("pf-outdir-v");
     if (!v) { return; }
-    var dir = String(prefState.outdir || "").trim();
+    var dir = String(state.prefState.outdir || "").trim();
     v.classList.toggle("pf-pth", !!dir);
     if (dir) { fitMiddle(v, dir); }
     else { v.textContent = "与书稿放在一起"; }
     // 叉的有无跟目录走；箭头在 .pf-pick 里，任何状态都不动它。
-    var clear = el("pf-outdir-clear");
+    var clear = state.el("pf-outdir-clear");
     if (clear) { clear.hidden = !dir; }
   }
 
   function drawPrefs() {
-    var t = prefTicks(prefState.format);
-    el("pf-fmt-epub").classList.toggle("on", t.epub);
-    el("pf-fmt-azw3").classList.toggle("on", t.azw3);
-    setPrefChk("pf-fonts", prefState.fonts);
-    setPrefChk("pf-single", prefState.single_file);
+    var t = prefTicks(state.prefState.format);
+    state.el("pf-fmt-epub").classList.toggle("on", t.epub);
+    state.el("pf-fmt-azw3").classList.toggle("on", t.azw3);
+    setPrefChk("pf-fonts", state.prefState.fonts);
+    setPrefChk("pf-single", state.prefState.single_file);
     // 危险项的长按状态也跟着数据走：重开程序时偏好里是 true，就不该再要求长按。
-    delArmed = !!prefState.delete_source;
-    el("pf-del").classList.toggle("armed", delArmed);
-    el("pf-danger").classList.toggle("show-note", delArmed);
+    state.delArmed = !!state.prefState.delete_source;
+    state.el("pf-del").classList.toggle("armed", state.delArmed);
+    state.el("pf-danger").classList.toggle("show-note", state.delArmed);
     drawPrefOutdir();
   }
 
   // 先吃进内存（写失败也生效），再写盘；写失败只闪一句。
   function prefPatch(patch) {
-    Object.keys(patch).forEach(function (k) { prefState[k] = patch[k]; });
+    Object.keys(patch).forEach(function (k) { state.prefState[k] = patch[k]; });
     drawPrefs();
     var a = api();
     if (!a || !a.prefs_save) { return; }
     a.prefs_save(patch).then(function (res) {
       if (res && res.prefs) {
-        prefState = res.prefs;
+        state.prefState = res.prefs;
         drawPrefs();
       }
       if (!res || !res.ok) {
@@ -5205,7 +5247,7 @@
 
   function openPrefs() {
     // 甲「盖印」：先压深到 .80（120ms），压到底才换页；换页后印回弹。
-    var seal = el("btn-prefs");
+    var seal = state.el("btn-prefs");
     if (seal) { seal.classList.add("pressing"); }
     window.setTimeout(function () {
       if (seal) { seal.classList.remove("pressing"); }
@@ -5219,7 +5261,11 @@
     if (a && a.prefs_load) {
       a.prefs_load().then(function (res) {
         if (res && res.prefs) {
-          prefState = res.prefs;
+          state.prefState = res.prefs;
+          if (res.prefs.theme) {
+            state.themeMode = normalizeTheme(res.prefs.theme);
+            applyTheme(state.themeMode);
+          }
           if (document.body.getAttribute("data-view") === "prefs") { drawPrefs(); }
         }
       }).catch(function () {});
@@ -5229,16 +5275,16 @@
   function closePrefs() { setView("drop"); }
 
   (function () {
-    el("btn-prefs").addEventListener("click", openPrefs);
-    var back = el("pf-back");
+    state.el("btn-prefs").addEventListener("click", openPrefs);
+    var back = state.el("pf-back");
     if (back) { back.addEventListener("click", closePrefs); }
 
     // 输出格式：至少点亮一块 —— 点最后一块亮着的不动。
     [["pf-fmt-epub", "epub"], ["pf-fmt-azw3", "azw3"]].forEach(function (pair) {
-      var btn = el(pair[0]);
+      var btn = state.el(pair[0]);
       if (!btn) { return; }
       btn.addEventListener("click", function () {
-        var t = prefTicks(prefState.format);
+        var t = prefTicks(state.prefState.format);
         var onNow = pair[1] === "epub" ? t.epub : t.azw3;
         var other = pair[1] === "epub" ? t.azw3 : t.epub;
         // toggle：点亮的关掉、点灭的点亮。**只剩一块亮着时，点它自己不动**
@@ -5250,150 +5296,121 @@
       });
     });
 
-    var fonts = el("pf-fonts");
+    var fonts = state.el("pf-fonts");
     if (fonts) {
       fonts.addEventListener("click", function () {
-        prefPatch({ fonts: !prefState.fonts });
+        prefPatch({ fonts: !state.prefState.fonts });
       });
     }
-    var single = el("pf-single");
+    var single = state.el("pf-single");
     if (single) {
       single.addEventListener("click", function () {
-        prefPatch({ single_file: !prefState.single_file });
+        prefPatch({ single_file: !state.prefState.single_file });
       });
     }
-    var outdir = el("pf-outdir");
+    var outdir = state.el("pf-outdir");
     if (outdir) {
       outdir.addEventListener("click", function () {
         var a = api();
         if (!a || !a.pick_dir) { return; }
-        a.pick_dir(prefState.outdir || "").then(function (res) {
+        a.pick_dir(state.prefState.outdir || "").then(function (res) {
           if (!res || !res.path) { return; }
           prefPatch({ outdir: res.path });
         }).catch(function () {});
       });
     }
     // 清空 = 把偏好里的 outdir 置空（回到「与书稿放在一起」），不是写一个空串目录。
-    var clear = el("pf-outdir-clear");
+    var clear = state.el("pf-outdir-clear");
     if (clear) {
       clear.addEventListener("click", function () {
         prefPatch({ outdir: "" });
       });
     }
 
-    // 删去原稿：按住 1000ms 灌色，灌满那一下才算勾上；再点一下撤销。
-    // 浮字在灌满后常驻（不随松手消失），撤销才收起。
-    var del = el("pf-del");
-    var danger = el("pf-danger");
+    // 删去原稿：共享按住确认；浮字在灌满后常驻，撤销才收起。
+    var del = state.el("pf-del");
+    var danger = state.el("pf-danger");
     if (!del || !danger) { return; }
-    var timer = null, swallow = false;
 
-    function stopHold() {
-      window.clearTimeout(timer);
-      timer = null;
-      del.classList.remove("filling");
-      del.classList.add("retract");
-      window.setTimeout(function () { del.classList.remove("retract"); }, 220);
-      if (!delArmed) { danger.classList.remove("show-note"); }
+    function setArmed(on) {
+      state.delArmed = !!on;
+      del.classList.toggle("armed", state.delArmed);
     }
 
-    del.addEventListener("pointerdown", function (e) {
-      if (delArmed) { return; }            // 已勾上：点一下走 click 撤销
-      e.preventDefault();
-      try { del.setPointerCapture(e.pointerId); } catch (err) {}
-      del.classList.remove("retract");
-      danger.classList.add("show-note");
-      del.classList.add("filling");
-      timer = window.setTimeout(function () {
-        timer = null;
-        del.classList.remove("filling");
-        delArmed = true;
-        del.classList.add("armed");
+    var hold = makeHoldButton(del, {
+      isArmed: function () { return state.delArmed; },
+      setArmed: setArmed,
+      onStart: function () { danger.classList.add("show-note"); },
+      onComplete: function () {
         danger.classList.add("show-note");
-        swallow = true;
         prefPatch({ delete_source: true });
-      }, 1000);
+      },
+      onUndo: function () {
+        danger.classList.remove("show-note");
+        prefPatch({ delete_source: false });
+      },
+      onStopWhenDisarmed: function () {
+        if (!state.delArmed) { danger.classList.remove("show-note"); }
+      }
     });
-    del.addEventListener("pointerup", function () {
-      if (timer) { stopHold(); }
-      if (swallow) { window.setTimeout(function () { swallow = false; }, 260); }
-    });
-    del.addEventListener("pointercancel", function () {
-      if (timer) { stopHold(); }
-      if (swallow) { window.setTimeout(function () { swallow = false; }, 260); }
-    });
-    del.addEventListener("pointerleave", function () { if (timer) { stopHold(); } });
-    del.addEventListener("click", function () {
-      if (swallow) { swallow = false; return; }
-      if (!delArmed) { return; }
-      delArmed = false;
-      del.classList.remove("armed", "filling");
-      danger.classList.remove("show-note");
-      prefPatch({ delete_source: false });
-    });
+
+    // 已有测试与调用仍可用这一名；机制已在 makeHoldButton。
+    function stopHold() { return hold.stop(); }
   })();
 
   // ---------- 同名覆盖弹窗（第二批）----------
   // 后端两段式：build 撞车时只回 needs_confirm + conflict，一个字节都不写；
   // 这里弹窗问人，按住 1000ms 确认后才带 confirm_overwrite 发起第二次调用。
   // 「换个位置」/ Esc / 点遮罩 = 什么都不做（第一趟本来就没写东西）。
-  var ovlConflict = null;
-  var ovlArmed = false;
-  var ovlTimer = null;
-  var ovlSwallow = false;
+  state.ovlConflict = null;
+  state.ovlArmed = false;
+  state.ovlTimer = null;
+  state.ovlSwallow = false;
 
   // 两套文案：kind 由后端判，界面只按它挑字。
-  var OVL_COPY = {
+  state.OVL_COPY = {
     source: { line: "文件覆盖，当心！", hold: "删去原稿", toast: "原稿送进回收站，能捡回来" },
     product: { line: "发现同名文件，要覆盖吗？", hold: "覆盖旧的", toast: "旧书送进回收站，能捡回来" }
   };
 
   function ovlIsOpen() {
-    var s = el("ovl");
+    var s = state.el("ovl");
     return !!(s && s.classList.contains("is-open"));
   }
 
   function ovlShowToast(on) {
-    var t = el("ovl-toast");
+    var t = state.el("ovl-toast");
     if (t) { t.classList.toggle("is-shown", !!on); }
   }
 
   function ovlSetArmed(on) {
-    ovlArmed = !!on;
-    var h = el("ovl-hold");
-    if (h) { h.classList.toggle("armed", ovlArmed); }
+    state.ovlArmed = !!on;
+    var h = state.el("ovl-hold");
+    if (h) { h.classList.toggle("armed", state.ovlArmed); }
   }
 
-  function ovlStopHold() {
-    window.clearTimeout(ovlTimer);
-    ovlTimer = null;
-    var h = el("ovl-hold");
-    if (!h) { return; }
-    h.classList.remove("filling");
-    h.classList.add("retract");
-    window.setTimeout(function () { h.classList.remove("retract"); }, 220);
-  }
+  function ovlStopHold() { if (state.ovlHold) { state.ovlHold.stop(); } }
 
   function openOverwrite(conflict) {
     var c = conflict || {};
     var kind = c.kind === "source" ? "source" : "product";
-    var copy = OVL_COPY[kind];
-    ovlConflict = { kind: kind, name: c.name || "", path: c.path || "" };
-    el("ovl-line").textContent = copy.line;
-    el("ovl-hold-label").textContent = copy.hold;
-    el("ovl-toast").textContent = copy.toast;
+    var copy = state.OVL_COPY[kind];
+    state.ovlConflict = { kind: kind, name: c.name || "", path: c.path || "" };
+    state.el("ovl-line").textContent = copy.line;
+    state.el("ovl-hold-label").textContent = copy.hold;
+    state.el("ovl-toast").textContent = copy.toast;
     ovlSetArmed(false);
     ovlShowToast(false);
-    var h = el("ovl-hold");
+    var h = state.el("ovl-hold");
     if (h) { h.classList.remove("filling", "retract"); }
-    el("ovl").classList.add("is-open");
+    state.el("ovl").classList.add("is-open");
     // 键盘用户先看到安全出口
-    var ok = el("ovl-ok");
+    var ok = state.el("ovl-ok");
     if (ok) { ok.focus(); }
   }
 
   function closeOverwrite() {
-    var s = el("ovl");
+    var s = state.el("ovl");
     if (s) { s.classList.remove("is-open"); }
     ovlStopHold();
     // 浮字**不归关窗管**：它常驻，只有撤销才收（稿上四条实测之一）。
@@ -5404,45 +5421,31 @@
     closeOverwrite();
     ovlSetArmed(false);
     ovlShowToast(false);
-    ovlConflict = null;
+    state.ovlConflict = null;
   }
 
   (function () {
-    var hold = el("ovl-hold");
-    var scrim = el("ovl");
-    var ok = el("ovl-ok");
+    var hold = state.el("ovl-hold");
+    var scrim = state.el("ovl");
+    var ok = state.el("ovl-ok");
     if (!hold || !scrim) { return; }
 
-    // 左那颗：按住 1000ms 才生效。未满松手 200ms 收回，一个字都不出。
-    hold.addEventListener("pointerdown", function (e) {
-      if (ovlArmed) { return; }        // 已勾：点一下走 click 撤销
-      e.preventDefault();
-      try { hold.setPointerCapture(e.pointerId); } catch (err) {}
-      hold.classList.remove("retract");
-      hold.classList.add("filling");
-      ovlTimer = window.setTimeout(function () {
-        ovlTimer = null;
-        hold.classList.remove("filling");
-        ovlSetArmed(true);
-        ovlSwallow = true;
+    // 左那颗：共享按住确认；视觉与回调仍为同名覆盖弹窗。
+    state.ovlHold = makeHoldButton(hold, {
+      isArmed: function () { return state.ovlArmed; },
+      setArmed: ovlSetArmed,
+      getSwallow: function () { return state.ovlSwallow; },
+      setSwallow: function (on) { state.ovlSwallow = !!on; },
+      setTimer: function (value) { state.ovlTimer = value; },
+      onComplete: function () {
         ovlShowToast(true);            // 灌满那一下才浮出，之后常驻
         // 确认：关窗、**保留浮字**，带标记重新发起
         closeOverwrite();
         startBuild({ confirm_overwrite: true });
-      }, 1000);
-    });
-    function release() {
-      if (ovlTimer) { ovlStopHold(); }
-      if (ovlSwallow) { window.setTimeout(function () { ovlSwallow = false; }, 260); }
-    }
-    hold.addEventListener("pointerup", release);
-    hold.addEventListener("pointercancel", release);
-    hold.addEventListener("pointerleave", function () { if (ovlTimer) { ovlStopHold(); } });
-    hold.addEventListener("click", function () {
-      if (ovlSwallow) { ovlSwallow = false; return; }
-      if (!ovlArmed) { return; }
-      ovlSetArmed(false);
-      ovlShowToast(false);             // 撤销 = 唯一能让浮字收起的动作
+      },
+      onUndo: function () {
+        ovlShowToast(false);           // 撤销 = 唯一能让浮字收起的动作
+      }
     });
 
     // 右那颗：点一下关窗。不换屏、不重试（第一趟本来就没写东西）。
@@ -5474,13 +5477,13 @@
 
   // 页脚三条去向全部经 js_api 走系统浏览器（方案 C）：地址由 about_links() 给，
   // 这里不出现任何 URL 字面量 —— tests/test_gui.py 的 case_ui_has_no_external_links 钉着这条。
-  var aboutLinks = null;
+  state.aboutLinks = null;
 
   function openAboutUrl(key) {
-    if (!aboutLinks || !aboutLinks[key]) { return; }
+    if (!state.aboutLinks || !state.aboutLinks[key]) { return; }
     var a = api();
     if (!a || !a.open_url) { return; }
-    a.open_url(aboutLinks[key]).catch(function () {});
+    a.open_url(state.aboutLinks[key]).catch(function () {});
   }
 
   function stopAndOpen(key) {
@@ -5491,36 +5494,36 @@
     };
   }
 
-  el("ab-link-xhs").addEventListener("click", stopAndOpen("xiaohongshu"));
-  el("ab-link-gh").addEventListener("click", stopAndOpen("github"));
-  el("ab-btn-donate").addEventListener("click", stopAndOpen("ifdian"));
+  state.el("ab-link-xhs").addEventListener("click", stopAndOpen("xiaohongshu"));
+  state.el("ab-link-gh").addEventListener("click", stopAndOpen("github"));
+  state.el("ab-btn-donate").addEventListener("click", stopAndOpen("ifdian"));
   // 二维码本身不是按钮：点它既不关关于页，也不弹浏览器。
-  el("ab-donate").addEventListener("click", function (e) { e.stopPropagation(); });
+  state.el("ab-donate").addEventListener("click", function (e) { e.stopPropagation(); });
 
   // 彩蛋骨架（2026-11-14 定：本版只留口子，不做可见效果）。
   // 印面可点但不给任何视觉提示（不加光标变化、不弹提示）；1.5 秒内连点 7 次算触发。
-  var eggCount = 0;
-  var eggLast = 0;
-  el("ab-mark").addEventListener("click", function (e) {
+  state.eggCount = 0;
+  state.eggLast = 0;
+  state.el("ab-mark").addEventListener("click", function (e) {
     e.stopPropagation();
     var now = Date.now();
-    eggCount = (now - eggLast > 1500) ? 1 : eggCount + 1;
-    eggLast = now;
-    if (eggCount >= 7) {
-      eggCount = 0;
+    state.eggCount = (now - state.eggLast > 1500) ? 1 : state.eggCount + 1;
+    state.eggLast = now;
+    if (state.eggCount >= 7) {
+      state.eggCount = 0;
       // 口子：彩蛋形式定了再从这儿接，别自己设计。
       document.body.setAttribute("data-egg", "1");
     }
   });
 
-  el("btn-about").addEventListener("click", function (e) {
+  state.el("btn-about").addEventListener("click", function (e) {
     // #btn-about 挂在 #view-drop 里面、但不在 #drop-area 里面 —— 后者自己接
     // click 弹文件选择框。这一行是双保险：将来谁把它挪进去了也不会连弹两次。
     e.stopPropagation();
     openAbout();
   });
 
-  el("view-about").addEventListener("click", closeAbout);
+  state.el("view-about").addEventListener("click", closeAbout);
 
   window.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" && e.keyCode !== 27) { return; }
@@ -5536,38 +5539,38 @@
   // 「换一个文件」/「回上一步」。前者清会话（这次不要了），后者只是退一屏
   // —— 后者是这一页最后一次改动里最要紧的一处：打包失败的成品还没出来，
   // 可书名、封面、输出目录都在，退回去就能改，不该把这一场会话扔掉。
-  el("btn-back").addEventListener("click", function () {
-    if (errBack) {
-      setView(errBack.view);
+  state.el("btn-back").addEventListener("click", function () {
+    if (state.errBack) {
+      setView(state.errBack.view);
       return;
     }
-    currentJob = null;
-    currentPayload = null;
+    state.currentJob = null;
+    state.currentPayload = null;
     setView("drop");
   });
 
-  el("btn-err-reveal").addEventListener("click", function () {
+  state.el("btn-err-reveal").addEventListener("click", function () {
     var a = api();
-    if (!a || !errReveal) { return; }
-    a.reveal_in_explorer(errReveal).catch(function () {});
+    if (!a || !state.errReveal) { return; }
+    a.reveal_in_explorer(state.errReveal).catch(function () {});
   });
 
   // 「仍然继续」：函数由 showError 那一次调用给，没有给就是 hidden，
   // 所以这里不用再判一次"该不该出现"，按钮自己不会亮。
-  el("btn-err-continue").addEventListener("click", function () {
-    var fn = errContinue;
+  state.el("btn-err-continue").addEventListener("click", function () {
+    var fn = state.errContinue;
     if (fn) { fn(); }
   });
 
   // ② 页「复核」：进 ③ 校样页。这一步以前是断的 —— renderReview 有定义、
   // setView("review") 也只在它内部被调，于是按钮永远没有反应，
   // 而按钮明明显示着可点。46 处监听里就少了这一根线。
-  el("btn-review").addEventListener("click", function () {
+  state.el("btn-review").addEventListener("click", function () {
     var a = api();
-    if (!a || !currentJob) { return; }
+    if (!a || !state.currentJob) { return; }
     // 不起处理中那一屏：review() 是同步返回的（清单算一次挂在会话上，
     // 实测 30ms 量级）。为它闪一屏动画反而像卡了一下。
-    Promise.resolve(a.review(currentJob)).then(function (res) {
+    Promise.resolve(a.review(state.currentJob)).then(function (res) {
       if (!res || res.error) {
         showError("打不开复核页", (res && res.error) || "后端没有给出复核数据。",
           { step: 3, stepName: "复核删改", back: { view: "result", label: "回上一步" } });
@@ -5584,24 +5587,24 @@
   // ② 页「取消」：这本书不要了。产物已经落盘，先让后端收进回收站再回首页
   // —— 与 ② 处理中的取消同一个语义：取消 = 这次没发生。
   // 不 await：收摊是后端的事，界面该立刻回到首页，不该等一个"正在取消"。
-  el("btn-discard").addEventListener("click", function () {
-    var jid = currentJob;
-    currentJob = null;
-    currentPayload = null;
+  state.el("btn-discard").addEventListener("click", function () {
+    var jid = state.currentJob;
+    state.currentJob = null;
+    state.currentPayload = null;
     var a = api();
     if (a && jid) { a.discard(jid).catch(function () {}); }
     setView("drop");
   });
 
   // ② 页「打包 EPUB」：进 ④ 元数据页（G2 已接上，这里不再是占位）。
-  el("btn-epub").addEventListener("click", function () {
-    if (!currentPayload) { return; }
-    renderMeta(currentPayload);
+  state.el("btn-epub").addEventListener("click", function () {
+    if (!state.currentPayload) { return; }
+    renderMeta(state.currentPayload);
   });
 
-  el("btn-meta-back").addEventListener("click", function () {
+  state.el("btn-meta-back").addEventListener("click", function () {
     // 改样之后 currentPayload 已经换成新的一份，回上一页要重画 ③ 页。
-    if (currentPayload) { render(currentPayload); }
+    if (state.currentPayload) { render(state.currentPayload); }
   });
 
   // AZW3 那个勾「已勾但不可取消」时，吃掉点击：不改状态、不发请求、不给提示。
@@ -5611,26 +5614,26 @@
   //   · change 兜底把值摆回去 —— 万一有别的路径改了它。
   // 全部只在 locked 时生效；能力缺失走 disabled，浏览器自己就不让点。
   (function () {
-    var box = el("m-azw3");
-    var row = el("m-azw3-row");
+    var box = state.el("m-azw3");
+    var row = state.el("m-azw3-row");
     if (!box) { return; }
-    function lockedNow() { return azw3Tick.locked && !box.disabled; }
+    function lockedNow() { return state.azw3Tick.locked && !box.disabled; }
     function swallow(ev) {
       if (!lockedNow()) { return; }
       ev.preventDefault();
       ev.stopPropagation();
-      box.checked = !!azw3Tick.checked;
+      box.checked = !!state.azw3Tick.checked;
       return false;
     }
     box.addEventListener("click", swallow, true);
     box.addEventListener("keydown", swallow, true);
     box.addEventListener("change", function () {
-      if (lockedNow()) { box.checked = !!azw3Tick.checked; }
+      if (lockedNow()) { box.checked = !!state.azw3Tick.checked; }
     });
     if (row) { row.addEventListener("click", swallow, true); }
   })();
 
-  el("btn-build").addEventListener("click", function () {
+  state.el("btn-build").addEventListener("click", function () {
     startBuild();
   });
 
@@ -5645,34 +5648,34 @@
   // 这一下以前是断的：requestCoverPreview 从来没被传过 step=true，
   // 于是 cover.next_look() 永远够不着，「换一个」只是个挂在注释里的概念。
   // 现在按钮自己会改名，用户不用猜「再点一次会怎样」。
-  el("btn-cover-auto").addEventListener("click", function () {
-    if (!currentJob) { return; }
-    if (coverState.mode === "auto" && coverState.lookKey) {
+  state.el("btn-cover-auto").addEventListener("click", function () {
+    if (!state.currentJob) { return; }
+    if (state.coverState.mode === "auto" && state.coverState.lookKey) {
       requestCoverPreview(true);   // 换一个：往后走一格
       return;
     }
     // 从头开始：不传 look、不传 current，后端按书名给确定性起点。
     // （lookKey 只在自动款时非空，走到这里说明屏幕上不是自动封面。）
-    coverState.mode = "auto";
-    coverState.look = null;
-    coverState.lookKey = "";
-    coverState.seen = [];
+    state.coverState.mode = "auto";
+    state.coverState.look = null;
+    state.coverState.lookKey = "";
+    state.coverState.seen = [];
     requestCoverPreview();
   });
 
-  el("btn-cover-pick").addEventListener("click", function () {
+  state.el("btn-cover-pick").addEventListener("click", function () {
     var a = api();
-    if (!a || !currentJob) { return; }
-    a.pick_cover(currentJob).then(function (res) {
+    if (!a || !state.currentJob) { return; }
+    a.pick_cover(state.currentJob).then(function (res) {
       if (!res || res.cancelled) { return; }
       if (res.error) {
         showError("这张图用不了", res.error,
           { step: 4, stepName: "确认书名与封面", back: { view: "meta", label: "回上一步" } });
         return;
       }
-      coverState.mode = "image";
-      coverState.look = null;
-      coverState.lookKey = "";
+      state.coverState.mode = "image";
+      state.coverState.look = null;
+      state.coverState.lookKey = "";
       if (res.data_url) { showCoverImage(res.data_url); }
       coverCap(res.name || "自己选的图");
       coverNote("");
@@ -5684,10 +5687,10 @@
     });
   });
 
-  el("btn-cover-none").addEventListener("click", function () {
-    coverState.mode = "none";
-    coverState.look = null;
-    coverState.lookKey = "";
+  state.el("btn-cover-none").addEventListener("click", function () {
+    state.coverState.mode = "none";
+    state.coverState.look = null;
+    state.coverState.lookKey = "";
     showCoverEmpty();
     coverCap("");
     coverNote("");
@@ -5695,20 +5698,20 @@
   });
 
   // 「用原书封面」只在 EPUB 导入且原包真有封面时显示（renderMeta 里控制 hidden）。
-  el("btn-cover-source").addEventListener("click", function () {
-    if (!currentJob) { return; }
+  state.el("btn-cover-source").addEventListener("click", function () {
+    if (!state.currentJob) { return; }
     requestSourceCover();
   });
 
   // ④ 页书名一改，封面上的字跟着改（防抖 400ms）。
-  el("m-title").addEventListener("input", onTitleChanged);
-  el("m-author").addEventListener("input", onAuthorChanged);
+  state.el("m-title").addEventListener("input", onTitleChanged);
+  state.el("m-author").addEventListener("input", onAuthorChanged);
   // 窗口一变窄，原来放得下的书名可能就放不下了，得重新量一次。
   window.addEventListener("resize", function () {
     if (document.body.getAttribute("data-view") === "meta") { fitTitle(); }
   });
   // 手填输出目录时，收起的 summary 与清空叉都跟着变。
-  el("m-outdir").addEventListener("input", function () {
+  state.el("m-outdir").addEventListener("input", function () {
     syncOutdirClear();
     syncMoreNote();
   });
@@ -5725,24 +5728,24 @@
   // 有机会冒头。
   //
   // 菜单的样式在「右键菜单」那一段：纸底墨字，深浅跟着主题走，不像系统弹的。
-  var CTX_IDS = ["m-title", "m-author", "m-outdir"];
-  var ctxTarget = null;
+  state.CTX_IDS = ["m-title", "m-author", "m-outdir"];
+  state.ctxTarget = null;
 
   function ctxClose() {
-    var m = el("ctx-menu");
+    var m = state.el("ctx-menu");
     if (m && !m.hidden) { m.hidden = true; }
-    ctxTarget = null;
+    state.ctxTarget = null;
   }
 
   function ctxOpen(input, x, y) {
-    var m = el("ctx-menu");
+    var m = state.el("ctx-menu");
     if (!m) { return; }
     var a = api();
     // 后端没有 paste_text 时「粘贴」置灰但不隐藏：位置不跳，也让人看见这颗按钮
     // 本来是在的（可缺省方法的降级动作，契约见 todo/0.3.0.md 那一节）。
-    el("ctx-paste").disabled = !(a && a.paste_text);
+    state.el("ctx-paste").disabled = !(a && a.paste_text);
     m.hidden = false;
-    ctxTarget = input;
+    state.ctxTarget = input;
     var box = m.getBoundingClientRect();
     var left = Math.min(x, window.innerWidth - box.width - 8);
     var top = Math.min(y, window.innerHeight - box.height - 8);
@@ -5768,13 +5771,13 @@
   }
 
   document.addEventListener("mousedown", function (ev) {
-    var m = el("ctx-menu");
+    var m = state.el("ctx-menu");
     if (ev.button !== 2) {
       if (m && !m.hidden && !m.contains(ev.target)) { ctxClose(); }
       return;
     }
     var t = ev.target;
-    if (!t || CTX_IDS.indexOf(t.id) < 0) { ctxClose(); return; }
+    if (!t || state.CTX_IDS.indexOf(t.id) < 0) { ctxClose(); return; }
     // 这里 preventDefault 是拦「右键按下顺带做的那点默认事」（比如选中变化），
     // 不是为了让系统菜单出来 —— 它本来就不出。
     ev.preventDefault();
@@ -5783,11 +5786,11 @@
 
   document.addEventListener("contextmenu", function (ev) {
     var t = ev.target;
-    if (t && CTX_IDS.indexOf(t.id) >= 0) { ev.preventDefault(); }
+    if (t && state.CTX_IDS.indexOf(t.id) >= 0) { ev.preventDefault(); }
   }, false);
 
-  el("ctx-paste").addEventListener("click", function () {
-    var t = ctxTarget;
+  state.el("ctx-paste").addEventListener("click", function () {
+    var t = state.ctxTarget;
     var a = api();
     ctxClose();
     if (!t || !a || !a.paste_text) { return; }
@@ -5800,8 +5803,8 @@
     });
   });
 
-  el("ctx-selectall").addEventListener("click", function () {
-    var t = ctxTarget;
+  state.el("ctx-selectall").addEventListener("click", function () {
+    var t = state.ctxTarget;
     ctxClose();
     if (!t) { return; }
     t.focus();
@@ -5813,12 +5816,12 @@
   });
 
   // 输出目录：手填或点「选目录」。取消时 pick_dir 返回 {"path": ""}，保持原值。
-  el("btn-outdir").addEventListener("click", function () {
+  state.el("btn-outdir").addEventListener("click", function () {
     var a = api();
     if (!a) { return; }
-    a.pick_dir(el("m-outdir").value.trim()).then(function (res) {
+    a.pick_dir(state.el("m-outdir").value.trim()).then(function (res) {
       if (res && res.path) {
-        el("m-outdir").value = res.path;
+        state.el("m-outdir").value = res.path;
         syncOutdirClear();
         syncMoreNote();
       }
@@ -5830,17 +5833,17 @@
   });
 
   // 清空叉：只清这一本的单本覆盖，退回「跟随偏好」；不写偏好文件。
-  el("m-outdir-clear").addEventListener("click", function () {
-    el("m-outdir").value = "";
+  state.el("m-outdir-clear").addEventListener("click", function () {
+    state.el("m-outdir").value = "";
     syncOutdirClear();
     syncMoreNote();
   });
 
-  el("btn-done-open").addEventListener("click", function () {
+  state.el("btn-done-open").addEventListener("click", function () {
     var a = api();
-    if (!a || !currentPayload) { return; }
+    if (!a || !state.currentPayload) { return; }
     // 完成页打开的是 epub 所在目录，不是清洗产物目录（用户这一刻要的是成品）。
-    var target = currentPayload.epub || currentPayload.outdir;
+    var target = state.currentPayload.epub || state.currentPayload.outdir;
     a.reveal_in_explorer(target).then(function (res) {
       if (res && res.ok === false) {
         showError("打不开目录", (res.error || "") + "\n\n资源管理器没能起来，书还在盘上。" +
@@ -5859,10 +5862,10 @@
   // 打不开（没装阅读器、文件被挪走）时**不回首页**：书就在盘上，
   // 这一页给「回上一步」和「打开所在目录」两个出口 —— 说「左边」是没有的事，
   // 那一页上根本没有第二个按钮。
-  el("btn-done-read").addEventListener("click", function () {
+  state.el("btn-done-read").addEventListener("click", function () {
     var a = api();
-    if (!a || !currentPayload || !currentPayload.epub) { return; }
-    var file = currentPayload.epub;
+    if (!a || !state.currentPayload || !state.currentPayload.epub) { return; }
+    var file = state.currentPayload.epub;
     a.open_file(file).then(function (res) {
       if (res && res.ok === false) {
         showError("打不开这本书", (res.error || "") +
@@ -5884,24 +5887,24 @@
 
   // 「再来一本」：清干净会话回首页。它是最轻的那个动作（纯文字），
   // 因为这一页对"再做一本"的答案是"已经做完了"。
-  el("btn-again").addEventListener("click", function () {
-    currentJob = null;
-    currentPayload = null;
+  state.el("btn-again").addEventListener("click", function () {
+    state.currentJob = null;
+    state.currentPayload = null;
     setView("drop");
   });
 
-  el("btn-review-back").addEventListener("click", function () {
-    setView(currentPayload ? "result" : "drop");
+  state.el("btn-review-back").addEventListener("click", function () {
+    setView(state.currentPayload ? "result" : "drop");
   });
 
   // 目录换类：换过去就把这一类记成"看过"（rvDraw 里做），并把列表滚回顶部。
-  el("b-dir").addEventListener("click", function (ev) {
+  state.el("b-dir").addEventListener("click", function (ev) {
     var b = ev.target.closest("button");
     if (!b || !b.dataset.k) { return; }
     rvSelect(b.dataset.k);
   });
 
-  el("b-list").addEventListener("click", function (ev) {
+  state.el("b-list").addEventListener("click", function (ev) {
     if (ev.target.closest(".keep")) { return; }
     var row = ev.target.closest(".sk-row");
     if (!row) { return; }
@@ -5909,13 +5912,13 @@
   });
 
   // 滚动发生在 .b-listwrap 上（不是 ul），所以要挂在它身上。
-  var rvWrap = document.querySelector("#view-review .b-listwrap");
-  if (rvWrap) { rvWrap.addEventListener("scroll", rvOnScroll); }
+  state.rvWrap = document.querySelector("#view-review .b-listwrap");
+  if (state.rvWrap) { state.rvWrap.addEventListener("scroll", rvOnScroll); }
 
   // 校定 = 转场，不是新命令：点下去描边收成实底、旧字上移、
   // 「装帧」从下面顶上来，翻完自己往下走，不需要再点第二次。
-  el("btn-accept").addEventListener("click", function () {
-    var go = el("btn-accept");
+  state.el("btn-accept").addEventListener("click", function () {
+    var go = state.el("btn-accept");
     if (go.classList.contains("go")) { return; }
     go.classList.add("go");
     var adjust = rvAdjust();
@@ -5923,13 +5926,13 @@
     setTimeout(function () {
       if (!dirty) {
         // 没改过就不用重跑：几十秒的等待换不来任何变化。
-        renderMeta(currentPayload);
+        renderMeta(state.currentPayload);
         return;
       }
       var a = api();
-      if (!a || !currentJob) { renderMeta(currentPayload); return; }
-      busyEnter("rerun", rv.name || metaTitle(), "review");
-      Promise.resolve(a.apply_adjust(currentJob, adjust)).then(function (res) {
+      if (!a || !state.currentJob) { renderMeta(state.currentPayload); return; }
+      busyEnter("rerun", state.rv.name || metaTitle(), "review");
+      Promise.resolve(a.apply_adjust(state.currentJob, adjust)).then(function (res) {
         if (!res || !res.job_id) {
           showError("改样没能开始", (res && res.error) || "后端没有给出任务号。",
             { step: 3, stepName: "复核删改", back: { view: "review", label: "回上一步" } });
@@ -5938,10 +5941,10 @@
         // 新 job 的 id 先不写进 currentJob：中途取消的话，复核页还得能按
         // 原来那个 job 继续用。只有真跑完才换。
         var fresh = res.job_id;
-        activeJobId = fresh;
+        state.activeJobId = fresh;
         poll(fresh, function (payload) {
-          currentJob = fresh;
-          currentPayload = payload;
+          state.currentJob = fresh;
+          state.currentPayload = payload;
           renderMeta(payload);
         });
       }).catch(function (err) {
@@ -5952,9 +5955,9 @@
     }, 330);
   });
 
-  el("btn-cancel").addEventListener("click", function () {
-    var jid = activeJobId;
-    activeJobId = null;
+  state.el("btn-cancel").addEventListener("click", function () {
+    var jid = state.activeJobId;
+    state.activeJobId = null;
     stopPolling();
     // 取消 = 这次没发生（决定10）：后端会把这次刚产出的东西收进回收站，
     // 界面这边立刻退回上一屏 —— 不转圈、不问"确定吗"。退路不该还要审批。
@@ -5962,11 +5965,11 @@
     if (jid && a && a.cancel) {
       Promise.resolve(a.cancel(jid)).catch(function () {});
     }
-    var back = busyReturn || "drop";
+    var back = state.busyReturn || "drop";
     setView(back);
     if (back === "drop") {
-      currentJob = null;
-      currentPayload = null;
+      state.currentJob = null;
+      state.currentPayload = null;
     }
   });
 
@@ -5988,7 +5991,7 @@
   //   l / d  ：浅色档、深色档的 RGB 三元组，喂给 rgba(var(--tone), …)
   //   sl / sd：同一支的实色，题字用
   // 每次拖拽抽一支，整段拖拽不换（跳色像故障）。第一支是兜底默认。
-  var DRAG_COLORS = [
+  state.DRAG_COLORS = [
     { l: "168, 58, 46", d: "214, 94, 77", sl: "#A83A2E", sd: "#D65E4D" },
     { l: "44, 108, 95", d: "111, 167, 154", sl: "#2C6C5F", sd: "#6FA79A" },
     { l: "53, 87, 125", d: "143, 176, 214", sl: "#35577D", sd: "#8FB0D6" },
@@ -5997,8 +6000,8 @@
   ];
 
   function pickDragTone() {
-    var area = el("drop-area");
-    var c = DRAG_COLORS[Math.floor(Math.random() * DRAG_COLORS.length)];
+    var area = state.el("drop-area");
+    var c = state.DRAG_COLORS[Math.floor(Math.random() * state.DRAG_COLORS.length)];
     area.style.setProperty("--tone-l", c.l);
     area.style.setProperty("--tone-d", c.d);
     area.style.setProperty("--solid-l", c.sl);
@@ -6024,28 +6027,28 @@
   // 560px 算的，落在区域左上 280,280 处。要是带着 420ms 的 transform 过渡显形，
   // 墨团会从那儿一路飘到光标，看着像从别处飞过来。所以首次写坐标时先挂上
   // bloom-snap 关掉过渡，写完逼一次样式计算让坐标当场就位，再把类摘掉。
-  var bloomSeated = false;
+  state.bloomSeated = false;
 
   function placeBloom(ev) {
-    var area = el("drop-area");
+    var area = state.el("drop-area");
     var box = area.getBoundingClientRect();
-    var first = !bloomSeated;
+    var first = !state.bloomSeated;
     if (first) { area.classList.add("bloom-snap"); }
     area.style.setProperty("--x", (ev.clientX - box.left) + "px");
     area.style.setProperty("--y", (ev.clientY - box.top) + "px");
     if (first) {
       window.getComputedStyle(area.querySelector(".bloom")).transform;
       area.classList.remove("bloom-snap");
-      bloomSeated = true;
+      state.bloomSeated = true;
     }
   }
 
-  // state: "" 平时 / "drag" 拖着文件（迎宾态：墨团染色 +「请松手」）
-  function setDropState(state) {
-    var area = el("drop-area");
-    if (state) { area.setAttribute("data-drop", state); }
-    else { area.removeAttribute("data-drop"); bloomSeated = false; }
-    document.body.setAttribute("data-drop-active", state ? "1" : "0");
+  // dropState: "" 平时 / "drag" 拖着文件（迎宾态：墨团染色 +「请松手」）
+  function setDropState(dropState) {
+    var area = state.el("drop-area");
+    if (dropState) { area.setAttribute("data-drop", dropState); }
+    else { area.removeAttribute("data-drop"); state.bloomSeated = false; }
+    document.body.setAttribute("data-drop-active", dropState ? "1" : "0");
   }
 
   ["dragenter", "dragover"].forEach(function (name) {
@@ -6053,7 +6056,7 @@
       ev.preventDefault();
       ev.stopPropagation();
       if (ev.dataTransfer) { ev.dataTransfer.dropEffect = "copy"; }
-      var area = el("drop-area");
+      var area = state.el("drop-area");
       // 只在首屏吃这一手：拖着文件从别的屏路过时不该冒出一团墨
       if (document.body.getAttribute("data-view") !== "drop") { return; }
       // 拖的不是文件（网页里选中的文字、拖一个图片链接）就不表态：
@@ -6099,12 +6102,12 @@
   // 同一个函数内；而且 preventDefault 只取消默认动作，不阻止事件送达其它监听器。
   // 所以谁要是想把这句删掉，先看 tests/test_gui.py 的
   // case_ui_drop_listener_blocks_the_default_action。
-  var dropClearTimer = null;
+  state.dropClearTimer = null;
 
   function scheduleDropClear() {
-    if (dropClearTimer) { clearTimeout(dropClearTimer); }
-    dropClearTimer = setTimeout(function () {
-      dropClearTimer = null;
+    if (state.dropClearTimer) { clearTimeout(state.dropClearTimer); }
+    state.dropClearTimer = setTimeout(function () {
+      state.dropClearTimer = null;
       setDropState("");
     }, 750);
   }
@@ -6112,9 +6115,9 @@
   document.addEventListener("drop", function (ev) {
     // 兜底拦默认行为（见上面那段）：与 Python 侧是否已注册无关。
     ev.preventDefault();
-    var area = el("drop-area");
-    var state = area.getAttribute("data-drop");
-    if (state === "drag") {
+    var area = state.el("drop-area");
+    var dropEventState = area.getAttribute("data-drop");
+    if (dropEventState === "drag") {
       scheduleDropClear();
     } else {
       setDropState("");
@@ -6125,7 +6128,7 @@
   // 那一侧可见，JS 这里拿不到，只能由 Python 转回来）。
   // 先取消兜底定时器：否则它会带着旧状态在导入页/错误页里再动一次。
   window.__onDropPath = function (path) {
-    if (dropClearTimer) { clearTimeout(dropClearTimer); dropClearTimer = null; }
+    if (state.dropClearTimer) { clearTimeout(state.dropClearTimer); state.dropClearTimer = null; }
     setDropState("");
     startImport(path);
   };
@@ -6138,16 +6141,35 @@
   //
   // 为什么要存：用户明确要"跟随系统"。跟随系统意味着用户改了系统主题要跟着变，
   // 而 WebView2 的 matchMedia 不会主动通知我们 —— 靠打开窗口时读一次 + 切换时读一次，
-  // 够用（这个应用不会长时间挂着等主题变化）。
-  // 主题不落盘，只活在这一次运行里。
-  // 原来走 localStorage，但这个窗口是用 html= 注入的，location.origin === "null"，
-  // 任何 localStorage 读写都抛 SecurityError —— 所以 readTheme() 的 catch 永远
-  // 返回 "system"，而 cycleTheme() 每次又从 "system" 算下一个，于是永远只在
-  // 「跟随系统 → 深色」之间跳，浅色那一档代码上不可达（决定1 的 bug）。
-  // 跨启动记忆要等后端开口子（乙案），这轮先用内存。
-  var themeMode = "system";
-  var THEME_ORDER = ["system", "dark", "light"];
-  var THEME_LABEL = { system: "跟随系统", dark: "深色", light: "浅色" };
+  // 够用（这个应用不会长时间挂着等主题变化）。三档都由后端 prefs.json 保留。
+  state.themeMode = "system";
+  state.THEME_ORDER = ["system", "dark", "light"];
+  state.THEME_LABEL = { system: "跟随系统", dark: "深色", light: "浅色" };
+  state.THEME_ICONS = {
+    light: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/><circle cx="8" cy="8" r="2.9"/></svg>',
+    dark: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M13.4 9.6A5.6 5.6 0 0 1 6.4 2.6a5.7 5.7 0 1 0 7 7z"/></svg>',
+    system: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"/><path d="M16 12a4 4 0 0 0-4-4"/><path d="M19 5l-1.256 1.256"/><path d="M20 12h2"/></svg>'
+  };
+
+  function verifyRequiredFont() {
+    var root = document.documentElement;
+    root.setAttribute("data-font-status", "checking");
+    if (!document.fonts || !document.fonts.check || !document.fonts.ready) {
+      root.setAttribute("data-font-status", "unsupported");
+      console.error("活板：document.fonts 不可用，内置字体无法验证；已退回系统字体。");
+      return;
+    }
+    document.fonts.ready.then(function () {
+      var loaded = document.fonts.check('13.5px "Noto Serif SC"');
+      root.setAttribute("data-font-status", loaded ? "loaded" : "missing");
+      if (!loaded) {
+        console.error("活板：内置 Noto Serif SC 未加载；已退回系统字体。检查 gui/ + ../fonts 路径与 app.py url= 加载方式。");
+      }
+    }).catch(function (err) {
+      root.setAttribute("data-font-status", "missing");
+      console.error("活板：字体加载检查失败；已退回系统字体。", err);
+    });
+  }
 
   function prefersDark() {
     try {
@@ -6155,28 +6177,52 @@
     } catch (e) { return false; }
   }
 
-  function readTheme() { return themeMode; }
+  function readTheme() { return state.themeMode; }
+
+  function normalizeTheme(mode) {
+    return mode === "dark" || mode === "light" || mode === "system" ? mode : "system";
+  }
 
   function applyTheme(mode) {
+    mode = normalizeTheme(mode);
     var dark = mode === "dark" || (mode === "system" && prefersDark());
     document.documentElement.setAttribute("data-theme", mode);
     document.documentElement.setAttribute("data-dark", dark ? "1" : "0");
-    var btn = el("btn-theme");
+    var btn = state.el("btn-theme");
     if (btn) {
-      btn.title = "主题：" + THEME_LABEL[mode] + "（点一下换一个）";
+      btn.title = "主题：" + state.THEME_LABEL[mode] + "（点一下换一个）";
       btn.setAttribute("aria-label", btn.title);
-      // 深色时把太阳换成月亮：图标本身就是当前状态的说明，
-      // 不用再另加一行文字。
-      btn.innerHTML = dark
-        ? '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M13.4 9.6A5.6 5.6 0 0 1 6.4 2.6a5.7 5.7 0 1 0 7 7z"/></svg>'
-        : '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/><circle cx="8" cy="8" r="2.9"/></svg>';
+      // 图标本身就是当前状态的说明：太阳＝固定浅，月亮＝固定深，日月合璧＝跟随系统。
+      btn.innerHTML = state.THEME_ICONS[mode];
     }
   }
 
+  function restoreSavedTheme(info) {
+    var savedTheme = info && (info.theme || (info.prefs && info.prefs.theme));
+    if (savedTheme) {
+      state.themeMode = normalizeTheme(savedTheme);
+      applyTheme(state.themeMode);   // 页面显形前就恢复 data-dark，避免首屏闪烁。
+    }
+  }
+
+  function persistTheme(mode) {
+    if (state.prefState) { state.prefState.theme = mode; }
+    var a = api();
+    if (!a || !a.prefs_save) { return; }
+    a.prefs_save({ theme: mode }).then(function (res) {
+      if (!res || !res.ok) { prefHint("偏好没能存下来，这次的改动只在本次运行有效"); }
+      else { prefHint(""); }
+    }).catch(function () {
+      prefHint("偏好没能存下来，这次的改动只在本次运行有效");
+    });
+  }
+
   function cycleTheme() {
-    var i = THEME_ORDER.indexOf(readTheme());
-    themeMode = THEME_ORDER[(i + 1) % THEME_ORDER.length];
-    applyTheme(themeMode);
+    var i = state.THEME_ORDER.indexOf(readTheme());
+    if (i < 0) { i = 0; }
+    state.themeMode = state.THEME_ORDER[(i + 1) % state.THEME_ORDER.length];
+    applyTheme(state.themeMode);
+    persistTheme(state.themeMode);   // 每次切换立即异步写盘，不等退出。
   }
 
   // 系统主题变了（且我们是"跟随系统"）就重算一次。
@@ -6190,18 +6236,26 @@
   } catch (e) { /* 老 WebView 没有 matchMedia，跟随系统就退化成浅色 */ }
 
   applyTheme(readTheme());
-  if (el("btn-theme")) { el("btn-theme").addEventListener("click", cycleTheme); }
+  verifyRequiredFont();
+  if (state.el("btn-theme")) { state.el("btn-theme").addEventListener("click", cycleTheme); }
+
+  // WebView2 已注入时尽早恢复；否则等下面的 pywebviewready。两路都只做同一件事。
+  state.earlyApi = api();
+  if (state.earlyApi && state.earlyApi.app_info) {
+    state.earlyApi.app_info().then(restoreSavedTheme).catch(function () { /* pywebviewready 仍可恢复。 */ });
+  }
 
   window.addEventListener("pywebviewready", function () {
-    bridgeReady = true;
+    state.bridgeReady = true;
     var a = api();
     if (a && a.app_info) {
       a.app_info().then(function (info) {
+        restoreSavedTheme(info);
         // 版本号在界面上只出现在一个地方：关于页。决定4 撤掉的是顶栏
         // 每屏都要挂的那个版本号 —— 「这是什么程序」一辈子问一次，
         // 问的时候翻到牌记上看，别的时候它不该占版面。
         if (info && info.version) {
-          var v = el("ab-ver");
+          var v = state.el("ab-ver");
           if (v) { v.textContent = info.version; }
         }
         // AZW3 是内置能力（自研 KF8），不再有「本机没装 Calibre」那条置灰分支。
@@ -6210,7 +6264,7 @@
         // 界面只接值 —— 早先写死 false，偏好选「两个都要」的用户拿不到 AZW3。
         // 拿不到这个键（老后端）就保持默认 {false,false}，行为与 0.4.0 之前一致。
         if (info && info.azw3_tick) {
-          azw3Tick = {
+          state.azw3Tick = {
             checked: !!info.azw3_tick.checked,
             locked: !!info.azw3_tick.locked
           };
@@ -6218,7 +6272,7 @@
         applyAzw3Tick();
         // 偏好页五项：启动时一次拿全，打开偏好页时再刷一次（别人改过文件也不会显示旧值）。
         if (info && info.prefs) {
-          prefState = info.prefs;
+          state.prefState = info.prefs;
           drawPrefs();
         }
       }).catch(function () { /* 版本号拿不到就不显示，不值得为此报错 */ });
@@ -6230,14 +6284,14 @@
         if (!res || !res.links) { return; }
         var l = res.links;
         if (!l.xiaohongshu || !l.github || !l.ifdian) { return; }
-        aboutLinks = l;
-        var f = el("ab-footer");
+        state.aboutLinks = l;
+        var f = state.el("ab-footer");
         if (f) { f.hidden = false; }
       }).catch(function () {});
     }
-    if (pendingPath) {
-      var p = pendingPath;
-      pendingPath = null;
+    if (state.pendingPath) {
+      var p = state.pendingPath;
+      state.pendingPath = null;
       startImport(p);
     }
   }, false);

@@ -18,6 +18,8 @@ from collections.abc import Iterable
 from contextlib import contextmanager
 from pathlib import Path
 
+import platform_layer
+
 __all__ = [
     "TargetLock",
     "WriteConflict",
@@ -306,9 +308,9 @@ def _target_lock_root() -> Path:
     work = os.environ.get("HUOBAN_WORK_ROOT")
     if work:
         return Path(work) / ".locks"
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        return Path(local) / "huoban" / "locks"
+    local = platform_layer.local_app_data()
+    if local is not None:
+        return local / "huoban" / "locks"
     return Path.home() / ".huoban" / "locks"
 
 

@@ -25,8 +25,10 @@ import json
 import os
 import tempfile
 import threading
+import time
 from pathlib import Path
 
+import platform_layer
 from huoban.writes import WriteConflict, file_lock
 
 # 进程内写锁：偏好的读—改—写必须当成一个整体。两个 JS 调用同时改不同的键时，
@@ -43,7 +45,10 @@ VERSION = 1
 # 「仅出 AZW3」时产物只有 .azw3 一个文件、不出 .epub（todo/0.4.0.md 口径 3）。
 FORMATS = ("epub", "epub+azw3", "azw3")
 
-# 内置默认值。五项对应 todo/0.4.0.md 的偏好范围。
+# 主题三档：跟随系统 / 固定浅色 / 固定深色。
+THEMES = ("system", "light", "dark")
+
+# 内置默认值。原有五项对应 todo/0.4.0.md；theme 是界面三态。
 # delete_source=False：危险项默认不勾（只在产物成功后、按用户明确授权才动原文件）。
 # outdir=""：不填就走源文件同目录下的 `<书名>_gui\`（现状）。
 # fonts=True：默认内嵌字体；来自偏好页设置；付梓时直接读偏好值传给 build_epub。
@@ -59,6 +64,7 @@ DEFAULTS: dict = {
     "format": "epub",
     "fonts": True,
     "single_file": True,
+    "theme": "system",
 }
 
 
@@ -82,9 +88,9 @@ def default_path() -> Path:
     override = os.environ.get("HUOBAN_PREFS_PATH")
     if override:
         return Path(override)
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        return Path(local) / "huoban" / "prefs.json"
+    local = platform_layer.local_app_data()
+    if local is not None:
+        return local / "huoban" / "prefs.json"
     return Path.home() / ".huoban" / "prefs.json"
 
 
@@ -108,6 +114,10 @@ def _as_outdir(value) -> str:
 
 def _as_format(value) -> str:
     return value if isinstance(value, str) and value in FORMATS else DEFAULTS["format"]
+
+
+def _as_theme(value, default: str) -> str:
+    return value if isinstance(value, str) and value in THEMES else default
 
 
 def _clean(raw: dict, base: dict | None = None) -> dict:
@@ -135,6 +145,7 @@ def _clean(raw: dict, base: dict | None = None) -> dict:
         "format": fmt,
         "fonts": _as_bool(raw.get("fonts"), base["fonts"]),
         "single_file": _as_bool(raw.get("single_file"), base["single_file"]),
+        "theme": _as_theme(raw.get("theme"), base["theme"]),
     }
 
 
@@ -207,8 +218,17 @@ def save(prefs: dict, path: Path | str | None = None) -> bool:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(merged, fh, ensure_ascii=False, indent=2, sort_keys=True)
             fh.write("\n")
-        os.replace(tmp_name, p)
-        return True
+        # Windows: os.replace fails while a concurrent reader still has prefs.json
+        # open. That reader is short-lived (load/app_info), so retry briefly before
+        # using the existing silent-degrade path. Persistent failure still returns False.
+        for attempt in range(5):
+            try:
+                os.replace(tmp_name, p)
+                return True
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.05)
     except (OSError, ValueError, TypeError):
         # 静默降级：调用方拿到 False，本次运行照旧用内存里的值。
         if tmp_name:

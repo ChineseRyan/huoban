@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>活板</title>
+<!--
+  单文件界面，零构建、零 npm（docs/gui-design.md 的「目标与边界」一节）。
+  界面里的「决定N」见 `docs/notes/ui-round2-decisions.md`（N 即该笔记表格的编号）。
+
+  视觉口径：这本书的工具，界面就该像纸。底色用封面那套「宣纸」(#F1EFE8)，
+  正文用「墨」(#1B1D1E)，唯一的彩色是封面方案里的「印」(#A83A2E)，
+  只出现在主按钮和警告上。不用阴影、不用渐变、不用圆角卡片堆叠 ——
+  这些正是 docs/gui-design.md 的「目标与边界」一节「明确不做」之外最容易让工具显得像演示页的东西。
+
+  换视图只切 body 上的 class（docs/gui-design.md 的「三个实现陷阱」一节陷阱 2：二次 load_html 会丢拖放监听，
+  所以启动只 load 一次）。
+-->
+<style>{{CSS}}</style>
+</head>
+<body data-view="drop">
+
+<template id="icon-back-path"><path d="M9.5 3.5L5 8l4.5 4.5"/></template>
+<template id="icon-clear-path"><path d="M2.4 2.4 8.6 8.6M8.6 2.4 2.4 8.6"/></template>
+<template id="icon-check-path"><path d="M3.7 7.4 6.0 9.7 10.4 4.6"/></template>
+
+<div class="chrome">
+  <!-- 偏好入口：热区只认这枚印本身（28×28），悬停才出竖排「偏好」。 -->
+  <button class="seal-btn" id="btn-prefs" type="button" aria-label="偏好"></button>
+  <span class="seal-label">偏好</span>
+  <button class="theme-btn" id="btn-theme" type="button" aria-label="主题">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none"
+         stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+      <path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/>
+      <circle cx="8" cy="8" r="2.9"/>
+    </svg>
+  </button>
+</div>
+
+<!-- ① 导入 -->
+<div class="view" id="view-drop">
+  <main>
+    <div id="drop-area">
+      <!-- 墨团：一个跟手走的墨晕 + 一圈荡开的环。都在 .marks 下面、正文上面。 -->
+      <div class="bloom" aria-hidden="true"></div>
+      <div class="ripple" aria-hidden="true"></div>
+      <!-- 点击热区：裁切线围出的框以内才可点。排在 .marks 前面，用
+           `#drop-hot:hover ~ .marks i` 让框跟着悬停收笔色；字在它上面但不吃
+           鼠标（.drop-title 是 pointer-events:none），点字照样落到热区。 -->
+      <div id="drop-hot" role="button" tabindex="0" aria-label="把书拖到这里"></div>
+      <div class="marks"><i></i><i></i><i></i><i></i></div>
+      <div class="drop-title">
+        <span class="t-idle">把书拖到这里</span>
+        <span class="t-drag">请松手</span>
+      </div>
+    </div>
+  </main>
+  <!-- 关于。★ 必须放在 #drop-area 外面：里面的热区 #drop-hot 自己接 click 去
+       弹文件选择框，放在里面点一下会同时触发两件事。 -->
+  <button id="btn-about" type="button">关于</button>
+</div>
+
+<!-- ② 处理中 -->
+<div class="view" id="view-busy">
+  <main>
+    <div class="busy-stage" id="busy-stage" aria-hidden="true"></div>
+    <div class="busy-fore" id="busy-fore">
+      <div class="prayer-title" id="busy-name" hidden></div>
+      <div class="prayer-line" id="busy-line"></div>
+    </div>
+    <button class="busy-cancel" id="btn-cancel" type="button">取消</button>
+  </main>
+</div>
+
+<!-- ② 结果 -->
+<div class="view" id="view-result">
+  <main>
+    <div class="sheet">
+      <div class="col">
+        <div class="scroll">
+          <div class="r-title" id="r-title"></div>
+          <div class="blanknote" id="r-empty" hidden></div>
+          <div class="r-body">
+            <div class="r-figs" id="r-figures"></div>
+            <div class="r-note" id="r-note" hidden></div>
+            <!-- 值得看一眼的东西：标题一句话，下面最多三行（决定31）。
+                 同类合并成一句带计数的话，重复的章号不再各占一行。 -->
+            <div class="warnings" id="r-warnings" hidden>
+              <div class="cap">请君端详</div>
+              <ul id="r-warn-list"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <!-- 三颗按钮就是这一页的全部出口（决定16）：往下走（打包）、
+               回头核对（复核）、不要了（取消）。原来的"看报告"和"打开产物
+               目录"删了 —— 前者是给人看的报告本身就不该生成（决定17），
+               后者不能点不能选不能复制，是这一屏唯一的"东西在哪"。 -->
+          <button class="quiet" id="btn-discard">取消</button>
+          <div class="spacer"></div>
+          <button class="ghost" id="btn-review" disabled>复核</button>
+          <button class="primary" id="btn-epub" disabled>装帧</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ③ 复核（校定）：五类事实一列竖目录，点开一行才取上下文 -->
+<div class="view" id="view-review">
+  <button class="sk-back" id="btn-review-back" type="button" aria-label="回上一页">
+    <svg data-icon="back" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+         stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></svg>
+  </button>
+  <main>
+    <div class="sheet sk-sheet">
+      <div class="col sk-col">
+        <div class="b-body">
+          <nav class="b-dir" id="b-dir"></nav>
+          <div class="b-pane">
+            <div id="b-head"></div>
+            <div class="sk-bar" id="b-bar"></div>
+            <div class="b-listwrap"><ul class="sk-list" id="b-list"></ul></div>
+          </div>
+        </div>
+        <div class="actions">
+          <div class="spacer"></div>
+          <button class="ghost" id="btn-accept" type="button">
+            <span class="flip"><span class="a">校定</span><span class="b" aria-hidden="true">下一步</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ④ 元数据与封面 -->
+<div class="view" id="view-meta">
+  <!-- 返回键跟 ③ 复核页同款：贴窗口左上的细箭头，不占版面。页码条
+       因此右让 34px，读起来是「← 04 确认书名与封面」，箭头在页边、
+       字在版心，各归各位。 -->
+  <button class="sk-back" id="btn-meta-back" type="button" aria-label="回上一步">
+    <svg data-icon="back" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+         stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></svg>
+  </button>
+  <main>
+    <div class="sheet wide">
+      <div class="col">
+        <div class="scroll">
+          <div class="pagetop">
+            <span class="pgname">确认书名与封面</span>
+          </div>
+
+          <div class="meta-grid">
+            <div class="meta-cover">
+              <div class="cover-stage">
+                <div class="cover-frame" id="cover-frame">
+                  <div class="empty">没有封面
+阅读器会显示书名</div>
+                </div>
+                <div class="cover-cap" id="cover-cap" hidden>
+                  <span id="cover-cap-name"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="meta-main">
+              <label class="title-label" for="m-title">书名</label>
+              <input class="title-input" type="text" id="m-title"
+                     spellcheck="false" autocomplete="off">
+
+              <div class="pair">
+                <div class="pair-item">
+                  <label for="m-author">作者</label>
+                  <input type="text" id="m-author" spellcheck="false"
+                         autocomplete="off" placeholder="留空则不写作者">
+                </div>
+                <div class="pair-item narrow">
+                  <label for="m-lang">语言</label>
+                  <input type="text" id="m-lang" spellcheck="false" autocomplete="off">
+                </div>
+              </div>
+
+              <details class="more" id="more-options">
+                <summary>
+                  <span>更多选项</span>
+                  <span class="more-note" id="more-note"></span>
+                </summary>
+                <div class="more-body">
+                  <label class="check-row" id="m-azw3-row">
+                    <input type="checkbox" id="m-azw3">
+                    <span class="check-mark" aria-hidden="true"><svg data-icon="check" viewBox="0 0 14 14"></svg></span>
+                    <span id="m-azw3-label">导出 AZW3</span>
+                  </label>
+                  <div class="outdir-row">
+                    <label for="m-outdir">输出到</label>
+                    <input type="text" id="m-outdir" spellcheck="false" autocomplete="off"
+                           placeholder="跟随偏好">
+                    <button class="dd-clear" id="m-outdir-clear" type="button"
+                            aria-label="清空，跟随偏好" hidden>
+                      <svg data-icon="clear" viewBox="0 0 11 11" aria-hidden="true"></svg>
+                    </button>
+                    <button class="quiet" id="btn-outdir" type="button">选目录</button>
+                  </div>
+                </div>
+              </details>
+
+              <div class="cover-tools">
+                <div class="cover-actions">
+                  <button id="btn-cover-auto" type="button">自动生成</button>
+                  <button id="btn-cover-pick" type="button"><span class="pick-name">打开图片</span></button>
+                  <button id="btn-cover-none" type="button">不要封面</button>
+                  <button id="btn-cover-source" type="button" hidden>用原书封面</button>
+                  <span id="cover-note"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <!-- 出口在右下角，跟 ③ 复核、② 结果同一侧 —— 主按钮永远落在同一
+               个位置，人才不用每屏重新找它。
+               这一屏没有次要动作了：往回走是左上角那枚箭头的事，不是按钮
+               的事。硬留一颗「回上一步」在这里，等于把同一个出口说两遍。 -->
+          <div class="spacer"></div>
+          <button class="primary" id="btn-build">付梓</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ⑤ 完成 -->
+<div class="view" id="view-done">
+  <main>
+    <div class="sheet wide">
+      <div class="col">
+        <div class="scroll">
+          <div class="pagetop">
+            <span class="pgname">完成</span>
+          </div>
+
+          <div class="done-grid">
+            <div class="done-stage">
+              <div class="done-frame" id="d-frame">
+                <div class="empty">没有封面
+阅读器会显示书名</div>
+              </div>
+            </div>
+
+            <div class="done-main">
+              <h1 class="done-title" id="d-title"></h1>
+
+              <dl class="done-kv">
+                <dt>作者</dt>
+                <dd id="d-author"></dd>
+              </dl>
+              <dl class="done-kv">
+                <dt>篇幅</dt>
+                <dd id="d-length"></dd>
+              </dl>
+
+              <!-- 打包期才知道的毛病（决定30/31/32）：此刻改不了，
+                   但"这本书里少了什么"必须说清楚 —— 用户看一眼是为了
+                   决定要不要回去重来，不是为了看一句"打包成功"。 -->
+              <div class="done-alerts" id="d-alerts" hidden></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 决定34：这屏唯一的动作是"拿到它"，所以右下角只有两个真按钮：
+             再来一本、打开这本书。"打开所在目录"是给已经知道自己在干什么的人
+             留的后门（做成"打开这本书"下方一行带虚线的小字），
+             它既不该跟主按钮平起平坐，也不该消失。 -->
+        <div class="actions">
+          <div class="spacer"></div>
+          <div class="done-exit">
+            <div class="done-exit-row">
+              <button class="ghost" id="btn-again">再来一本</button>
+              <button class="primary" id="btn-done-read">打开这本书</button>
+            </div>
+            <button class="dashed" id="btn-done-open">打开所在目录</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 错误 -->
+<div class="view" id="view-error">
+  <main>
+    <div class="sheet wide">
+      <div class="col">
+        <div class="pagetop">
+          <span class="pgname" id="e-name">出问题了</span>
+        </div>
+        <div class="scroll">
+          <div class="err-main">
+            <div class="err-head">
+              <div class="err-head-in">
+                <h1 class="err-title" id="e-title">没能处理这个文件</h1>
+                <div class="err-body" id="e-body"></div>
+              </div>
+            </div>
+            <details class="err-more" id="e-more" hidden>
+              <summary>技术细节</summary>
+              <pre id="e-detail"></pre>
+            </details>
+          </div>
+        </div>
+        <div class="actions">
+          <div class="spacer"></div>
+          <div class="err-exit">
+            <button class="ghost" id="btn-back">换一个文件</button>
+            <button class="ghost" id="btn-err-continue" hidden>仍然继续</button>
+            <button class="dashed" id="btn-err-reveal" hidden>打开所在目录</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 关于：一块牌记 + 页脚。Esc 或点空白处回首页；
+     页脚两条外链与「请喝杯茶」都在这一屏里（v2 落地，2026-11-14）。 -->
+<div class="view" id="view-about">
+  <main>
+    <div class="ab-mark" id="ab-mark"></div>
+    <div class="ab-ver" id="ab-ver"></div>
+  </main>
+  <!-- 页脚在 about_links() 回来之前一直 hidden：宁可先不显示，
+       也不给两条点了没反应的链接。 -->
+  <footer class="ab-footer" id="ab-footer" hidden>
+    <div class="ab-links">
+      <a class="ab-link" id="ab-link-xhs" href="#">小红书主页</a>
+      <span class="ab-sep"></span>
+      <a class="ab-link" id="ab-link-gh" href="#">GitHub 项目页</a>
+    </div>
+    <div class="ab-donate" id="ab-donate">
+      <!-- 悬停二维码：浅色是透明底朱印（直接落在纸面上），深色是一块灰纸签。
+           两种图片都自带 4 模组静区；这里只切显示，不换色。 -->
+      <div class="ab-qr" aria-hidden="true">
+        <img class="qr-light" src="{{ASSET_ABOUT_QR_LIGHT}}" alt="爱发电二维码">
+        <img class="qr-dark" src="{{ASSET_ABOUT_QR_DARK}}" alt="爱发电二维码">
+      </div>
+      <button class="ab-btn" id="ab-btn-donate" type="button"><span>请喝杯茶</span></button>
+    </div>
+  </footer>
+</div>
+
+<!-- 偏好（0.4.0）：首屏右上那枚印进来。版式甲「账本」，照 designs 定稿。 -->
+<div class="view" id="view-prefs">
+  <button class="pf-back" id="pf-back" type="button" aria-label="返回">
+    <svg data-icon="back" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"
+         stroke-linecap="round" stroke-linejoin="round"></svg>
+  </button>
+  <div class="pf-sheet">
+    <div class="pf-col">
+      <h2 class="pf-title">偏好</h2>
+
+      <div class="pf-row">
+        <span class="pf-lab">输出格式</span>
+        <div class="pf-ctl">
+          <button class="pf-fmt epub" id="pf-fmt-epub" type="button" data-fmt="epub">EPUB</button>
+          <button class="pf-fmt azw3" id="pf-fmt-azw3" type="button" data-fmt="azw3">AZW3</button>
+        </div>
+      </div>
+
+      <div class="pf-row">
+        <span class="pf-lab">内嵌字体</span>
+        <div class="pf-ctl">
+          <button class="pf-chk" id="pf-fonts" type="button" role="checkbox" aria-checked="false">
+            <span class="box"><svg data-icon="check" viewBox="0 0 14 14" aria-hidden="true"></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pf-row">
+        <span class="pf-lab">只留成书</span>
+        <div class="pf-ctl">
+          <button class="pf-chk" id="pf-single" type="button" role="checkbox" aria-checked="false">
+            <span class="box"><svg data-icon="check" viewBox="0 0 14 14" aria-hidden="true"></svg></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pf-row last">
+        <span class="pf-lab">输出到</span>
+        <div class="pf-ctl">
+          <span class="pf-pick2">
+            <button class="pf-pick" id="pf-outdir" type="button">
+              <span class="v" id="pf-outdir-v">与书稿放在一起</span><svg class="chev" id="pf-chev" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M6 3 L11 8 L6 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="pf-clear" id="pf-outdir-clear" type="button"
+                    aria-label="清空输出目录" hidden>
+              <svg data-icon="clear" viewBox="0 0 11 11" aria-hidden="true"></svg>
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <div class="pf-cut"></div>
+
+      <div class="pf-danger" id="pf-danger">
+        <button class="pf-del" id="pf-del" type="button">
+          <span class="fill"></span>
+          <span class="cap"><span class="tick"><svg data-icon="check" viewBox="0 0 14 14" aria-hidden="true"></svg></span><span class="t">删去原稿</span></span>
+        </button>
+        <p class="pf-note" id="pf-note">原稿送进回收站，能捡回来</p>
+      </div>
+    </div>
+  </div>
+  <!-- 极轻提示：偏好存不下时只在角落闪一行，不弹错误页。 -->
+  <p class="pf-hint" id="pf-hint" hidden></p>
+</div>
+
+<!-- 同名覆盖弹窗（第二批）：一个模子，两套文案按后端给的 conflict.kind 切。
+     点遮罩 / Esc / 「换个位置」都只关窗，不重试、不重写任何东西。 -->
+<div class="ovl-scrim" id="ovl">
+  <div class="ovl-dlg" role="dialog" aria-modal="true" aria-labelledby="ovl-line">
+    <div class="ovl-line"><span class="ovl-mark"></span>
+      <p id="ovl-line">文件覆盖，当心！</p></div>
+    <div class="ovl-exits">
+      <button class="ovl-hold" id="ovl-hold" type="button">
+        <span class="fill"></span>
+        <span class="cap"><span class="tick"><svg data-icon="check" viewBox="0 0 14 14" aria-hidden="true"></svg></span><span class="t" id="ovl-hold-label">删去原稿</span></span>
+      </button>
+      <button class="ovl-ok" id="ovl-ok" type="button">换个位置</button>
+    </div>
+  </div>
+</div>
+<!-- 浮字在遮罩外面：关窗不收它，只有撤销才收。 -->
+<p class="ovl-toast" id="ovl-toast">原稿送进回收站，能捡回来</p>
+
+<!-- 右键菜单：只有书名 / 作者 / 输出目录三个框会亮出它（见「右键菜单」一段）。
+     放在所有视图外面：它是浮在所有屏之上的那一层。 -->
+<div class="ctx-menu" id="ctx-menu" hidden>
+  <button type="button" id="ctx-paste">粘贴</button>
+  <button type="button" id="ctx-selectall">全选</button>
+</div>
+
+<script>{{JS}}</script>
+</body>
+</html>

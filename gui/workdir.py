@@ -29,6 +29,7 @@ import json
 import os
 from pathlib import Path
 
+import platform_layer
 from huoban.writes import atomic_write_text, ensure_safe_directory
 
 
@@ -43,9 +44,9 @@ def work_root() -> Path:
     override = os.environ.get("HUOBAN_WORK_ROOT")
     if override:
         return Path(override)
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        return Path(local) / "huoban" / "work"
+    local = platform_layer.local_app_data()
+    if local is not None:
+        return local / "huoban" / "work"
     return Path.home() / ".huoban" / "work"
 
 

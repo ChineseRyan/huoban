@@ -22,12 +22,16 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import threading
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path
+
+import platform_layer
 
 __all__ = [
     "BACKGROUNDS",
+    "CoverTemplate",
     "TEMPLATES",
     "THEMES",
     "CoverError",
@@ -41,6 +45,9 @@ __all__ = [
     "next_background",
     "next_choice",
     "pick_background",
+    "register",
+    "registered_templates",
+    "unregister",
 ]
 
 # --------------------------------------------------------------------------
@@ -114,15 +121,9 @@ class CoverError(ValueError):
 # 余量：六套配色下 ±8 色阶的最坏文字对比度仍 ≥ 11:1（要求 4.5:1）。
 TEXTURE_AMP = 8
 
-# 版式 → 纹理族。浅底用 *_light，深底用 *_dark。
+# 版式 → 纹理族记录在每个 CoverTemplate.texture；浅底用 *_light，深底用 *_dark。
 # 不按"哪张最好看"挑，按"这张纸该配这款版式"挑：宣纸配书页感的章/框/碑/疏，
-# 麻纸配极简的简，墨洇配沉闷的碑/夜。
-# 注意「对」原本想用 cloth（蓝印花布），但 cloth_light 质检不合格已剔除
-# （浅底文字带 p05=63，深色字压上去不到 4.5:1），所以浅底回落到 grain。
-_TEXTURE_MAP = {
-    "章": "paper", "简": "grain", "框": "paper", "对": "grain", "栏": "metal",
-    "碑": "ink", "印": "cloth", "夜": "ink", "疏": "paper",
-}
+# 麻纸配极简的简，墨洇配沉闷的碑/夜。「印」仍使用 cloth；缺素材时 `_pick_texture` 回落。
 
 # 质检不合格、不入库的两张：cloth_light（浅底文字带 p05=63，深色字压上去不够
 # 4.5:1）、light_03（景物压在上方 60%，与"大字落上方留白"冲突）。
@@ -161,7 +162,8 @@ def _pick_texture(template: str, dark: bool) -> str | None:
     None，那张封面就是纯色块）。回落而不是改映射表，是因为深底 cloth_dark 是好的，
     一张表同时服务明暗两侧，缺哪侧就在哪侧回落。
     """
-    fam = _TEXTURE_MAP.get(template)
+    spec = _TEMPLATES.get(template)
+    fam = spec.texture if spec is not None else None
     if not fam:
         return None
     suffix = "dark" if dark else "light"
@@ -223,42 +225,46 @@ THEME_TABLE: dict[str, dict] = {
 }
 THEMES = ["xuanzhi", "songmo", "qingci", "dianlan", "zheshi", "daiqing"]
 
-TEMPLATES = ["章", "简", "框", "对", "栏", "碑", "印", "夜", "疏"]
+# 单一注册表在模块初始化时由下方 `_register_builtin_templates()` 用字面量填充。
+# 原有 `_TEMPLATE_FUNCS` / `ALLOWED` / `_TEXTURE_MAP` / `POOL_*` 平行表已合并；
+# `TEMPLATES` 与 `ALLOWED` 仅保留对外兼容视图，真实来源只有 `_TEMPLATES`。
+# 池口径：`夜` 只进 short/mid；`章` 不进 long；`印` 一个池都不进（仅手选「签名款」）。
+TEMPLATES: list[str] = []
+ALLOWED: dict[str, list[str]] = {}
+POOL_SHORT: list[str] = []
+POOL_MID: list[str] = []
+POOL_LONG: list[str] = []
+_TEMPLATE_FUNCS: dict[str, Callable[[dict, dict, int, object], object]] = {}
+_TEMPLATES: dict[str, CoverTemplate] = {}
 
-# 版式 → 允许的配色（见 docs/gui-design.md 的「自动挑选」一节）。纸面五款只配浅色（`对` 额外允许松墨）；
-# `夜` 只配深色；`简` 任意；`印` 底色就是强调色，凭色相挑，不参与自动池。
-ALLOWED: dict[str, list[str]] = {
-    "章": ["xuanzhi", "qingci", "zheshi", "daiqing"],
-    "简": list(THEMES),
-    "框": ["xuanzhi", "qingci", "zheshi", "daiqing"],
-    "对": ["xuanzhi", "qingci", "zheshi", "songmo"],   # 排除靛蓝：强调色是金色，铺成一整块太张扬
-    "栏": ["xuanzhi", "qingci", "zheshi", "daiqing"],
-    "碑": ["xuanzhi", "qingci", "zheshi", "daiqing"],
-    "印": ["xuanzhi", "qingci", "zheshi", "daiqing"],
-    "夜": ["songmo", "dianlan"],
-    "疏": ["xuanzhi", "qingci", "zheshi", "daiqing"],
-}
 
-# 按书名长度筛版式（见 docs/gui-design.md 的「自动挑选」一节）。两条池子约束写在这里：
-#   `夜` 只进 SHORT/MID（十几个字的大字距横排会糊成一片）
-#   `章` 不进 LONG（学术单块版式折成三行就散了）
-#   `印` 一个池都不进：存在感最强，只作手选的「签名款」
-POOL_SHORT = ["章", "对", "框", "碑", "夜"]
-POOL_MID = ["章", "简", "框", "碑", "疏", "夜", "对"]
-POOL_LONG = ["简", "栏", "疏"]
+@dataclass(frozen=True)
+class CoverTemplate:
+    """一个封面版式：名→函数→配色→纹理→池；只影响版式与装饰，不接触章节树/清洗结果。"""
+
+    func: Callable[[dict, dict, int, object], object]
+    allowed: tuple[str, ...]
+    texture: str | None
+    pools: dict[str, int]
 
 
 # --------------------------------------------------------------------------
 # 版式池（自动挑选与「换一个」共用；对外接口在文件末尾的「对外接口」一节）
 # docs/gui-design.md 的「自动挑选」一节：种子固定，同一本书永远同一个样子
 # --------------------------------------------------------------------------
+def _pool(name: str) -> list[str]:
+    """从单一注册表取一个自动池；`pools[name]` 的值是池内原顺序。"""
+    members = [(spec.pools[name], template) for template, spec in _TEMPLATES.items() if name in spec.pools]
+    return [template for _order, template in sorted(members)]
+
+
 def _pool_for(title: str) -> list[str]:
     n = len(title.replace(" ", ""))
     if n <= 5:
-        return POOL_SHORT
+        return _pool("short")
     if n <= 9:
-        return POOL_MID
-    return POOL_LONG
+        return _pool("mid")
+    return _pool("long")
 
 
 # --------------------------------------------------------------------------
@@ -458,7 +464,7 @@ _FONT_PATHS: dict[str, str | None] = {}
 
 
 def _font_dirs() -> list[Path]:
-    """可能放中文字体的目录（按优先级）。只返回真实存在的。
+    """可能放中文字体的目录（按优先级）。只返回真实存在的；平台探测在 platform_layer。
 
     第一项是项目自带的 fonts/：开发期是「项目根/fonts」，冻结后 PyInstaller 把它
     放在 _MEIPASS/fonts —— 两种情形下 `Path(__file__).parents[1]` 都指得到，
@@ -467,39 +473,7 @@ def _font_dirs() -> list[Path]:
     这就是"用户没装字体也能出封面"的那一条：发行包自带字库，探测时它排在系统
     目录前面。系统目录只是补充 —— 系统里那份可变字体比自带的静态字体字重更全。
     """
-    dirs: list[Path] = [
-        # 项目根/fonts（源码树）或 _MEIPASS/fonts（打包后）
-        Path(__file__).resolve().parents[1] / "fonts",
-    ]
-    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
-    if windir:
-        dirs.append(Path(windir) / "Fonts")
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        # Windows 10 起"为当前用户安装"的字体落在这里，不在 C:\Windows\Fonts。
-        dirs.append(Path(local) / "Microsoft" / "Windows" / "Fonts")
-    home = Path.home()
-    dirs.extend([
-        home / ".fonts",
-        home / ".local" / "share" / "fonts",
-        home / "Library" / "Fonts",
-        Path("/Library/Fonts"),
-        Path("/System/Library/Fonts"),
-        Path("/usr/share/fonts"),
-        Path("/usr/local/share/fonts"),
-    ])
-    seen: set[str] = set()
-    out: list[Path] = []
-    for d in dirs:
-        try:
-            key = str(d.resolve()).lower()
-        except OSError:  # pragma: no cover - 路径异常时退回原样
-            key = str(d).lower()
-        if key in seen or not d.is_dir():
-            continue
-        seen.add(key)
-        out.append(d)
-    return out
+    return platform_layer.font_dirs(Path(__file__).resolve().parents[1])
 
 
 def _font_path(kind: str) -> str | None:
@@ -1084,10 +1058,72 @@ def _vgrad(img, c0, c1, h):
         d.line([(0, y), (w, y)], fill=col)
 
 
-_TEMPLATE_FUNCS = {
-    "章": t_zhang, "简": t_jian, "框": t_kuang, "对": t_dui, "栏": t_lao,
-    "碑": t_bei, "印": t_yin, "夜": t_ye, "疏": t_shu,
-}
+def _sync_template_views() -> None:
+    TEMPLATES[:] = list(_TEMPLATES)
+    ALLOWED.clear()
+    ALLOWED.update({name: list(spec.allowed) for name, spec in _TEMPLATES.items()})
+    POOL_SHORT[:] = _pool("short")
+    POOL_MID[:] = _pool("mid")
+    POOL_LONG[:] = _pool("long")
+    _TEMPLATE_FUNCS.clear()
+    _TEMPLATE_FUNCS.update({name: spec.func for name, spec in _TEMPLATES.items()})
+
+
+def register(
+    name: str,
+    func: Callable[[dict, dict, int, object], object],
+    allowed: Iterable[str],
+    texture: str | None,
+    pools: Iterable[str] | dict[str, int] = (),
+) -> CoverTemplate:
+    """注册一个只测试/1.x 使用的版式；产品代码不调用。"""
+    if name in _TEMPLATES:
+        raise CoverError(f"版式已存在 {name!r}")
+    themes = tuple(allowed)
+    if not themes or any(theme not in THEME_TABLE for theme in themes):
+        raise CoverError(f"版式 {name!r} 的配色为空或不存在：{themes!r}")
+    if isinstance(pools, dict):
+        pool_map = {pool: int(order) for pool, order in pools.items()}
+    else:
+        pool_map = {pool: order for order, pool in enumerate(pools)}
+    spec = CoverTemplate(func=func, allowed=themes, texture=texture, pools=pool_map)
+    _TEMPLATES[name] = spec
+    _sync_template_views()
+    return spec
+
+
+def unregister(name: str) -> None:
+    """移除一个注册版式并恢复视图；不影响内置版式之外的状态。"""
+    if name not in _TEMPLATES:
+        raise KeyError(name)
+    del _TEMPLATES[name]
+    _sync_template_views()
+
+
+def registered_templates() -> list[str]:
+    """唯一枚举口：返回当前注册表顺序。"""
+    return list(_TEMPLATES)
+
+
+def _register_builtin_templates() -> None:
+    """九个内置版式在模块初始化时用字面量构造；不调用 register 产品路径。"""
+    builtins = (
+        ("章", t_zhang, ("xuanzhi", "qingci", "zheshi", "daiqing"), "paper", {"short": 0, "mid": 0}),
+        ("简", t_jian, tuple(THEMES), "grain", {"mid": 1, "long": 0}),
+        ("框", t_kuang, ("xuanzhi", "qingci", "zheshi", "daiqing"), "paper", {"short": 2, "mid": 2}),
+        ("对", t_dui, ("xuanzhi", "qingci", "zheshi", "songmo"), "grain", {"short": 1, "mid": 6}),
+        ("栏", t_lao, ("xuanzhi", "qingci", "zheshi", "daiqing"), "metal", {"long": 1}),
+        ("碑", t_bei, ("xuanzhi", "qingci", "zheshi", "daiqing"), "ink", {"short": 3, "mid": 3}),
+        ("印", t_yin, ("xuanzhi", "qingci", "zheshi", "daiqing"), "cloth", {}),
+        ("夜", t_ye, ("songmo", "dianlan"), "ink", {"short": 4, "mid": 5}),
+        ("疏", t_shu, ("xuanzhi", "qingci", "zheshi", "daiqing"), "paper", {"mid": 4, "long": 2}),
+    )
+    for name, func, allowed, texture, pools in builtins:
+        _TEMPLATES[name] = CoverTemplate(func=func, allowed=allowed, texture=texture, pools=pools)
+    _sync_template_views()
+
+
+_register_builtin_templates()
 
 
 # --------------------------------------------------------------------------
@@ -1552,7 +1588,7 @@ def _make_cover_locked(title: str, author: str, subtitle: str, source: str,
         step = 256 // _BG_LEVELS
         img = img.point(lambda v: (v // step) * step)
     else:
-        img = _TEMPLATE_FUNCS[template](spec, th, seed, cv)
+        img = _TEMPLATES[template].func(spec, th, seed, cv)
         if audit:
             _audit(cv.text_log, template)
     import io
@@ -1604,7 +1640,7 @@ def make_cover(title: str, author: str = "", subtitle: str = "", source: str = "
         auto_t, auto_th = auto_pick(clean_title)
         template = auto_t if template is None else template
         theme = auto_th if theme is None else theme
-    if template not in _TEMPLATE_FUNCS:
+    if template not in _TEMPLATES:
         raise CoverError(f"不认识的版式 {template!r}；只有 {'、'.join(TEMPLATES)}")
     if theme not in THEME_TABLE:
         raise CoverError(f"不认识的配色 {theme!r}；只有 {'、'.join(THEMES)}")
@@ -1713,7 +1749,7 @@ def _back_paper(look: dict, width: int, height: int):
 
     template = look.get("template")
     theme = look.get("theme")
-    if template not in _TEMPLATE_FUNCS:
+    if template not in _TEMPLATES:
         raise CoverError(f"不认识的版式 {template!r}；只有 {'、'.join(TEMPLATES)}")
     if theme not in THEME_TABLE:
         raise CoverError(f"不认识的配色 {theme!r}；只有 {'、'.join(THEMES)}")
