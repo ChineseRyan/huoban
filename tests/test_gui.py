@@ -2468,9 +2468,14 @@ def _run_resize_check(url: str, sizes: str = "720x520"):
 
 def _rendered_dom(
     render_call: str, evaluate: str, source: Path | None = None, hover: str | None = None,
-    viewport: tuple[int, int] | None = None, unhover: bool = False,
+    viewport: tuple[int, int] | None = None, unhover: bool = False, needs_fonts: bool = True,
 ) -> dict:
-    """Run render_call in real Chrome against rendered DOM, return evaluate() data."""
+    """Run render_call in real Chrome against rendered DOM, return evaluate() data.
+
+    `needs_fonts=True`（默认）：包内 Noto Serif SC 没真加载时抛 `_SkippedCase`，
+    因为整页布局与文字墨迹都不可信（开发者 2026-12-02 定的口径：跳过，不算通过）。
+    只有断言与文字排版无关的用例（纯 DOM 结构 / SVG 几何）才传 False。
+    """
     import subprocess
 
     page_source = source or (ROOT / "gui" / "ui.html")
@@ -2486,6 +2491,11 @@ const check = process.argv[3];
 const chrome = process.argv[4];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let html = fs.readFileSync(sourcePath, 'utf8');
+// 反证/模拟 CI：`fonts/` 被 .gitignore 掉时，@font-face 的 src 是 404。
+// 只把测试页里的字体 URL 指向不存在的文件，页面其余部分一字不动。
+if (process.env.HUOBAN_E2E_NO_FONTS) {
+  html = html.replace('../fonts/NotoSerifCJKsc-Regular.otf', '../fonts/__no_fonts_for_test__.otf');
+}
 html = html.replace('<head>', '<head><base href="file:///G:/wish_project/txt2epub/gui/">');
 html = html.replace('function stopPolling() {', `
   window.__setView=setView;
@@ -2594,6 +2604,28 @@ fs.writeFileSync(tmp, html);
       await sleep(50);
     }
     await js('document.fonts.ready');
+    // 字体前置检查：读 @font-face 的真实加载状态。不用 document.fonts.check()：
+    // 实测它在字体 404、face.status='error' 时仍返回 true，拿它当判据会假绿。
+    const font = await js(`(async function () {
+      var out = {supported: !!(document.fonts && document.fonts.load), load: 0, loaded: 0, error: 0, declared: []};
+      if (!out.supported) { return out; }
+      try { var faces = await document.fonts.load('13.5px "Noto Serif SC"', '测试汉字'); out.load = faces.length; }
+      catch (e) { out.loadErr = String(e); }
+      document.fonts.forEach(function (f) {
+        if (f.family.indexOf('Noto Serif SC') >= 0) {
+          out.declared.push({family: f.family, status: f.status});
+          if (f.status === 'loaded') { out.loaded += 1; }
+          if (f.status === 'error') { out.error += 1; }
+        }
+      });
+      return out;
+    })()`);
+    const fontOk = !!(font && font.supported && font.load > 0 && font.loaded > 0 && font.error === 0);
+    if (!fontOk && process.argv[8] !== '0') {
+      // 缺字体：交回 Python 记 skipped（不算通过、不算失败；判据没放宽）。
+      process.stdout.write('SKIP_FONT:' + JSON.stringify(font) + '\n');
+      return;
+    }
     await js(renderCall);
     for (let i=0;i<60;i++) {
       const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running" && (!a.effect || a.effect.getTiming().iterations !== Infinity);}).length : 0');
@@ -2622,6 +2654,12 @@ fs.writeFileSync(tmp, html);
       }
     }
     const value=await js('(function(){' + check + '})()');
+    if (!fontOk) {
+      // 与文字排版无关的用例照常判：只忽略「缺字体」这一条控制台报错，其它错误照旧红。
+      for (let i = errors.length - 1; i >= 0; i--) {
+        if (JSON.stringify(errors[i]).indexOf('内置 Noto Serif SC 未加载') >= 0) { errors.splice(i, 1); }
+      }
+    }
     if (errors.length) { console.error(JSON.stringify(errors)); process.exitCode=1; return; }
     process.stdout.write(JSON.stringify(value || {}));
     ws.close();
@@ -2634,9 +2672,13 @@ fs.writeFileSync(tmp, html);
     script = script.replace("await send('Page.navigate',{url:pathToFileURL(sourcePath === '__rendered__' ? tmp : sourcePath === tmp ? tmp : tmp).href});\n    // Navigate the prepared in-memory-rendered source written to tmp.\n    ", "")
     proc = subprocess.run(
         ["node", "-e", script, str(page_source), render_call, evaluate, _browser_path(), hover or "",
-         "x".join(str(part) for part in viewport) if viewport else "", "1" if unhover else ""],
+         "x".join(str(part) for part in viewport) if viewport else "", "1" if unhover else "",
+         "1" if needs_fonts else "0"],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
+    if "SKIP_FONT:" in proc.stdout:
+        # 前置条件不满足：缺字体，无法精确量测。不算通过、不算失败。
+        raise _SkippedCase("缺字体，无法精确量测")
     assert proc.returncode == 0, (proc.stdout + "\n" + proc.stderr)[-4000:]
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
@@ -3476,6 +3518,7 @@ def case_ui_every_button_has_a_listener():
         });
         return { ids: ids, count: ids.length, dead: dead };
         """,
+        needs_fonts=False,
     )
     assert got["count"] >= 15, got
     assert got["dead"] == [], got
@@ -6571,6 +6614,7 @@ def case_ui_check_marks_are_real_svg():
           pfOpacity: pfOpacity
         };
         """,
+        needs_fonts=False,
     )
     assert got["count"] >= 4, got
     assert got["allSvgNs"] is True, got
