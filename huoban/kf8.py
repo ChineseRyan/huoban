@@ -1814,6 +1814,37 @@ def _safe_css(text: str) -> str:
     return out
 
 
+# 正文规则：选择器恰好是 body / p。只动这两条，注释、标题、诗词各有自己的行高。
+_KINDLE_TEXT_RULE = re.compile(r"(?m)^([ \t]*)(body|p)([ \t]*)\{([^{}]*)\}")
+
+
+def _kindle_body_css(css: str) -> str:
+    """AZW3/KF8 的正文交给设备（亚马逊《Kindle 电子书发布指南》10.3.2）。
+
+    正文（body / p）不写死 line-height：Kindle 会在书内样式之上再叠设备设置，
+    书里钉死 1.8、设备再放大一档就散得不能看；官方只给下限（不低于 1.2em），
+    没有推荐值。body 的左右 margin 一律 0，读者用设备选项自选。
+    EPUB 那条线不经过这里：1.8 在 W3C《中文排版需求》的 1.5–2.0 之内，本版不动。
+
+    只改选择器恰好是 body / p 的规则；非正文（h1、p.note、p.verse…）原样保留。
+    """
+
+    def fix(match: re.Match) -> str:
+        indent, tag, space, inner = match.groups()
+        inner = re.sub(r"(?m)^[ \t]*line-height[ \t]*:[^;]*;[ \t]*\n?", "", inner)
+        if tag == "body":
+            if re.search(r"(?m)^[ \t]*margin[ \t]*:", inner):
+                inner = re.sub(r"(?m)^([ \t]*)margin[ \t]*:[^;]*;", r"\1margin: 0;", inner)
+            else:
+                inner = "margin: 0;\n" + inner
+            inner = re.sub(
+                r"(?m)^[ \t]*margin-(?:left|right|inline)[ \t]*:[^;]*;[ \t]*\n?", "", inner,
+            )
+        return f"{indent}{tag}{space}{{{inner}}}"
+
+    return _KINDLE_TEXT_RULE.sub(fix, css)
+
+
 class _SafeHtmlParser(html.parser.HTMLParser):
     """白名单序列化正文：保留文字与安全标签，丢事件属性、脚本与主动容器。"""
 
@@ -1990,7 +2021,7 @@ def _kf8_stream(
     # 样式表里的字体 url() 要先换成 kindle:embed，否则 Kindle 找不到字体。
     # 编号要跳过排在前面的图片记录（len(image_map)），见 `_rewrite_font_urls`。
     style = _safe_css("\n".join(
-        _rewrite_font_urls(css.text, css.path, data.fonts, font_base)
+        _kindle_body_css(_rewrite_font_urls(css.text, css.path, data.fonts, font_base))
         for css in data.css
     ))
     style_bytes = style.encode("utf-8")

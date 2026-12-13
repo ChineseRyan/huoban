@@ -756,15 +756,24 @@ def _is_note_marker(label: str) -> bool:
     return bool(_NOTE_MARKER.match((label or "").strip()))
 
 
+def _semantic_words(attrs: dict) -> str:
+    """语义词：type 属性 + class 原文（小写）。
+
+    为什么 class 也算：InDesign 导出的 EPUB 一个 type 属性都没有，只用
+    class 表达脚注语义（`_idFootnoteLink` / `_idFootnoteAnchor` /
+    `_idFootnote` / `_idFootnotes`）。只认 type 的话，整套注释（标记、
+    链接、注文）都会退化成普通正文。
+    """
+    return _type_words(attrs) + " " + (attrs.get("class") or "").lower()
+
+
 def _is_note_box(attrs: dict) -> bool:
     """这个块元素是不是"注释容器"（它的子段落都算注释）？
 
     区分"容器"和"注释本身"没有意义 —— 两种都会让里面的文字变成 note，
     区别只在容器自己没有文字、由子元素认领。
     """
-    if "duokan-footnote" in (attrs.get("class") or "").lower():
-        return True
-    return any(word in _type_words(attrs) for word in _NOTE_WORDS)
+    return any(word in _semantic_words(attrs) for word in _NOTE_WORDS)
 
 
 # 为什么：见 docs/notes/spine-tail-page-pollutes-reflow.md
@@ -798,6 +807,11 @@ def _has_back_marker(items: list[list]) -> bool:
     return any(item[0] == "marker" and item[1] == _BACK_COVER_MARK for item in items)
 
 
+def _doc_token(doc: str) -> str:
+    """文档名 → 能放进 xhtml id 的记号（id 白名单：字母数字 _ . : -）。"""
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", doc)
+
+
 class _DocParser(html.parser.HTMLParser):
     """把一个正文 xhtml 解析成"块序列"。
 
@@ -815,9 +829,13 @@ class _DocParser(html.parser.HTMLParser):
     ParseError；html.parser 是容错的，坏文档也能尽量抠出内容。
     """
 
-    def __init__(self) -> None:
+    def __init__(self, doc_key: str = "", resolve=None) -> None:
         super().__init__(convert_charrefs=True)
         self.items: list[list] = []
+        # 当前文档在包里的条目名（如 OEBPS/Text/part0005.xhtml）与包内引用解析器。
+        # 注释 id 只在文档内唯一，要带上文档身份才不会把分卷重号的注张冠李戴。
+        self.doc_key = doc_key
+        self.resolve = resolve
         # 每帧：[tag, attrs, 直接文本缓冲, 有子块, 有图, 行内引用, 是注释容器, 有序事件]
         # 事件只有 raw（本帧直接文字）与 item（子块/图片）两种，收帧时按 DOM 顺序展开。
         self._frames: list[list] = []
@@ -833,6 +851,28 @@ class _DocParser(html.parser.HTMLParser):
         # 正在收集的注释引用：{"frag": 目标 id, "buf": [显示文字]}
         self._ref: dict | None = None
         self._ref_seq = 0
+
+    def _note_id(self, frag: str, href: str = "") -> str:
+        """把注释 id 限定到它所在的文档：`OEBPS_Text_part0005.xhtml:footnote-441`。
+
+        EPUB 的 id 只在单个文档内唯一：分卷书每卷都从 footnote-1 重新编号，
+        全书会有好几个 footnote-441。章节树里的锚点是全书的，不带文档限定
+        就会张冠李戴（所有链接都指到第一次出现的那一个）。
+        href 给出目标文档（相对本文件解析）；没有 href 文档部分就是本文档。
+        解析不出目标文档时退回裸 id，行为与旧版一致。
+        """
+        if not frag or not self.doc_key:
+            return frag
+        head = (href or "").split("#", 1)[0].strip()
+        if head:
+            if self.resolve is None:
+                return frag
+            target = _resolve_ref(head, posixpath.dirname(self.doc_key), self.resolve) or ""
+        else:
+            target = self.doc_key
+        if not target:
+            return frag
+        return f"{_doc_token(target)}:{frag}"
 
     # -- 内部工具 --
 
@@ -1031,13 +1071,16 @@ class _DocParser(html.parser.HTMLParser):
             self._skip = [tag, 1]
             return
         # 正文里的注释引用：<a type="noteref" href="#note1">[1]</a>。
+        # class 也算语义词：InDesign 只写 class（_idFootnoteLink 是正文标记，
+        # _idFootnoteAnchor 是注文开头的回链），一个 type 都没有。
         # 只认带 #片段 的 href：跨文件的引用（注释块回指正文那种）在本篇里
         # 没有落点，交给 _resolve_refs 还原成纯文字，不硬造死链接。
         if tag == "a":
             href = (a.get("href") or "").strip()
             frag = href.split("#", 1)[1].strip() if "#" in href else ""
-            if "noteref" in _type_words(a):
-                self._ref = {"frag": frag, "buf": [], "cand": False}
+            words = _semantic_words(a)
+            if "noteref" in words or any(word in words for word in _NOTE_WORDS):
+                self._ref = {"frag": self._note_id(frag, href), "buf": [], "cand": False}
                 return
             if frag:
                 # 可能是"没有 type 属性的注释引用"（见 _NOTE_MARKER）：先把
@@ -1082,7 +1125,10 @@ class _DocParser(html.parser.HTMLParser):
                 # 容器的 id（<aside id="note1"> 这种）由它内部的第一个文字块认领：
                 # 文字在子元素里，直接记在容器帧上会在容器"没有自己的文字"
                 # 时丢掉 —— 注释块恰好全是这种形态。
-                self._pending_anchor = anchor_id
+                # 注释容器的 id 带文档限定（见 _note_id）。
+                self._pending_anchor = (
+                    self._note_id(anchor_id) if _is_note_box(a) else anchor_id
+                )
             self._frames.append(
                 [tag, a, [], False, False, [], _is_note_box(a), []],
             )
@@ -1189,8 +1235,14 @@ def _resolve_refs(items: list[list]) -> None:
         kept: list[dict] = []
         pos = 0
         cur = 0
+        strip_next = False
         for m in _REF_SENTINEL.finditer(text):
             chunk = text[pos:m.start()]
+            if strip_next:
+                # 被丢掉的反向链接后面常跟着 &nbsp;（InDesign 的注文就是
+                # “<a>1</a>&nbsp;注文”）：一并去掉，注文开头才不会多一个空格。
+                chunk = chunk.lstrip()
+                strip_next = False
             pieces.append(chunk)
             cur += len(chunk)
             info = by_seq.get(int(m.group(1)))
@@ -1202,14 +1254,17 @@ def _resolve_refs(items: list[list]) -> None:
                 # 多余编号 —— 正文那边已经有指过来的链接了，这里直接丢掉。
                 # 这条判断必须排在"目标存在就保留"之前：反向链接指向的是
                 # 正文里的锚点，全书锚点表里通常真能找到它。
-                pass
+                strip_next = True
             else:
                 # 目标不在本文档也先留着：Calibre 这类书把正文和注释
                 # 分成两个 xhtml 文件，注释的落点在别的文件里。真正的
                 # 有效性由全书锚点表在 _finalize_refs 里统一裁决。
                 kept.append({"at": cur, "note": info[0], "label": info[1]})
             pos = m.end()
-        pieces.append(text[pos:])
+        tail = text[pos:]
+        if strip_next:
+            tail = tail.lstrip()
+        pieces.append(tail)
         item[1] = "".join(pieces)
         item[3] = kept
 
@@ -1289,8 +1344,8 @@ def _finalize_refs(book) -> None:
                 ]
 
 
-def _parse_doc(data: bytes) -> list[list]:
-    parser = _DocParser()
+def _parse_doc(data: bytes, doc_key: str = "", resolve=None) -> list[list]:
+    parser = _DocParser(doc_key, resolve)
     # 按 BOM / XML 声明解：UTF-16 的 XHTML 按 UTF-8 replace 解会变成「字 + NUL」。
     parser.feed(decode_markup(data))
     parser.close()
@@ -1394,11 +1449,29 @@ def _drop_duplicate_heading(items: list[list], title: str) -> list[list]:
     key = _norm_key(title)
     if not key:
         return items
+
+    def _drop(idx: int) -> list[list]:
+        """删掉重复标题块；它若带行内引用（注码），转挂到下一段开头，不丢。
+
+        章标题里带注码是真实形态（中亚史每卷标题上就挂着脚注标记）。整块
+        丢弃会把那个注码一起丢掉，注释变成"没有入口的孤儿"。
+        """
+        refs = items[idx][3] if len(items[idx]) > 3 else []
+        if refs:
+            for later in items[idx + 1:]:
+                if later[0] != "text" or later[2] in ("blank", "note"):
+                    continue
+                if len(later) < 4:
+                    later.append([])
+                later[3] = [dict(r, at=0) for r in refs] + later[3]
+                break
+        return items[:idx] + items[idx + 1:]
+
     for idx, item in enumerate(items):
         if item[0] != "text" or item[2] == "blank":
             continue
         if item[2] != "note" and _norm_key(item[1]) == key:
-            return items[:idx] + items[idx + 1:]
+            return _drop(idx)
         break
     # 扫描范围：正文块不限个数 —— 本工具自己打出的 EPUB 会把"前言"折进第一个
     # 叶子章的章标题**之前**，前言可以很长（死灵之书 53 段，其中还有一个自己的
@@ -1411,7 +1484,7 @@ def _drop_duplicate_heading(items: list[list], title: str) -> list[list]:
         if item[2] == "heading":
             head = _norm_key(item[1])
             if head == key or (len(head) >= 4 and (head in key or key in head)):
-                return items[:idx] + items[idx + 1:]
+                return _drop(idx)
             headings_seen += 1
             if headings_seen >= 3:
                 break
@@ -1942,7 +2015,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
                 continue
             doc_dir[0] = posixpath.dirname(name)
             try:
-                items = _parse_doc(zf.read(name))
+                items = _parse_doc(zf.read(name), name, resolve)
             except KeyError:
                 continue
             if _is_generated_page(items):
@@ -1972,7 +2045,7 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
                 continue
             doc_dir[0] = posixpath.dirname(name)
             try:
-                items = _parse_doc(zf.read(name))
+                items = _parse_doc(zf.read(name), name, resolve)
             except KeyError:
                 continue
             nodes = nodes_by_doc.get(name, [])

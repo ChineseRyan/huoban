@@ -1041,6 +1041,41 @@ def case_mobi7_stylesheet_has_no_dead_urls():
         assert "color: #222" in flow, "同一条规则里的无关声明被连带删掉了"
 
 
+def case_kf8_body_typography_is_left_to_the_device():
+    """AZW3 的正文不写死行高、左右留白交给设备（亚马逊发布指南 10.3.2）。
+
+    Kindle 会在书内样式之上再叠一层设备设置：书里钉死 1.8，设备再放大一档
+    就散得不能看。官方只给下限（行高不低于 1.2em），没有推荐值。
+    EPUB 那条线不经过这里：1.8 在 W3C《中文排版需求》的 1.5–2.0 之内。
+
+    同时钉住「别删过头」：非正文选择器的行高必须原样留着。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = _make_epub(
+            tmp / "book.epub",
+            with_fonts=True,
+            css_extra=(
+                "\nbody { line-height: 1.8; margin: 0 auto; }\n"
+                "p { line-height: 1.8; }\n"
+                ".keeper { line-height: 1.5; }\n"
+            ),
+        )
+        out = tmp / "book.azw3"
+        kf8.build(src, out)
+        data = out.read_bytes()
+        info = kf8.parse_header(data)
+        flow = _flow_bytes(data, info).decode("utf-8")
+
+        assert "line-height: 1.8" not in flow, "正文行高还写死在书里"
+        assert "margin: 0 auto" not in flow, "正文左右留白还写死在书里"
+        body = re.search(r"(?m)^body\s*\{([^}]*)\}", flow)
+        assert body, flow[:400]
+        assert "margin: 0;" in body.group(1), body.group(1)
+        assert "line-height" not in body.group(1), body.group(1)
+        assert ".keeper" in flow and "line-height: 1.5" in flow, "非正文的行高被删过头了"
+
+
 def case_calibre_restores_the_embedded_font():
     """**硬证据**：Calibre 转回 EPUB 后，字体文件在、字节一致、CSS 指得对。
 
@@ -1862,6 +1897,7 @@ _CASES = [
     case_book_without_fonts_has_no_override_flag,
     case_mobi7_never_embeds_fonts,
     case_mobi7_stylesheet_has_no_dead_urls,
+    case_kf8_body_typography_is_left_to_the_device,
     # 第四期：真机四条缺陷（封面 / FCIS / pos_fid / aid / NCX ident / 索引顺序）
     case_cover_goes_into_an_image_record_with_the_kindle_fields,
     case_thumbnail_is_a_jpeg_with_jfif_app0,

@@ -1374,13 +1374,19 @@ def case_calibre_noteref_and_rearnote() -> None:
         allp = _all_paragraphs(book)
         notes_paras = [p for p in allp if p.kind == "note"]
         assert len(notes_paras) == 2, [p.kind for p in allp]
-        # 注释段的编号被剥掉，锚点留着当落点
-        assert [p.anchor for p in notes_paras] == ["rearnote_1", "rearnote_2"], notes_paras
+        # 注释段的编号被剥掉，锚点留着当落点（带文档限定：id 只在文档内唯一）
+        assert [p.anchor for p in notes_paras] == [
+            "OEBPS_Text_notes.xhtml:rearnote_1",
+            "OEBPS_Text_notes.xhtml:rearnote_2",
+        ], notes_paras
         assert notes_paras[0].text == "第一条注。", notes_paras[0].text
         # 正文里的引用必须保住，且目标是注释的 id
         body_paras = [p for p in allp if p.kind == "body"]
         refs = [r for p in body_paras for r in p.refs]
-        assert [r["note"] for r in refs] == ["rearnote_1", "rearnote_2"], refs
+        assert [r["note"] for r in refs] == [
+            "OEBPS_Text_notes.xhtml:rearnote_1",
+            "OEBPS_Text_notes.xhtml:rearnote_2",
+        ], refs
         assert [r["label"] for r in refs] == ["[1]", "[2]"], refs
         # 正文文字里不该再残留 [1]
         assert "[1]" not in body_paras[0].text, body_paras[0].text
@@ -1531,6 +1537,69 @@ def case_note_leading_backlink_dropped() -> None:
         notes = [p for p in _all_paragraphs(book) if p.kind == "note"]
         assert len(notes) == 1, [p.kind for p in _all_paragraphs(book)]
         assert notes[0].text == "注文内容。", notes[0].text
+
+
+def case_indesign_class_footnotes_are_kept() -> None:
+    """InDesign 导出的脚注只有 class，也必须整套保住（标记、链接、注文）。
+
+    原书没有任何 type/epub:type，注码显示文字是裸数字「1」：
+        正文里 <span id="footnote-1-backlink"><a class="_idFootnoteLink"
+                 href="n.xhtml#footnote-1">1</a></span>
+        注文在另一个文件：<div class="_idFootnotes"><div class="_idFootnote"
+                 id="footnote-1"><p class="脚"><a class="_idFootnoteAnchor"
+                 href="b.xhtml#footnote-1-backlink">1</a> 注文一。</p></div></div>
+    只认 type 的旧代码把整套注释退化成普通正文：注码成了死文字、注文混在
+    正文里、正文里没有任何可点的弹注。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        path = _epub(
+            tmp,
+            {
+                "OEBPS/content.opf": _opf(
+                    spine=["b", "n"],
+                    manifest=[
+                        ("b", "Text/b.xhtml", "application/xhtml+xml", ""),
+                        ("n", "Text/n.xhtml", "application/xhtml+xml", ""),
+                        ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+                    ],
+                ),
+                "OEBPS/toc.ncx": _ncx(
+                    _navpoint("第1章", "Text/b.xhtml") + _navpoint("第2章", "Text/n.xhtml"),
+                ),
+                "OEBPS/Text/b.xhtml": XHTML.format(
+                    body=(
+                        "<h2>第1章</h2>"
+                        '<p class="正文">正文'
+                        '<span class="CharOverride-22"><span id="footnote-1-backlink">'
+                        '<a class="_idFootnoteLink _idGenColorInherit" href="n.xhtml#footnote-1">1</a>'
+                        "</span></span>继续。</p>"
+                    ),
+                ),
+                "OEBPS/Text/n.xhtml": XHTML.format(
+                    body=(
+                        "<h2>第2章</h2>"
+                        '<div class="_idFootnotes">'
+                        '<div class="_idFootnote" id="footnote-1">'
+                        '<p class="脚">'
+                        '<a class="_idFootnoteAnchor _idGenColorInherit" href="b.xhtml#footnote-1-backlink">1</a>'
+                        "&nbsp;注文一。</p></div></div>"
+                    ),
+                ),
+            },
+        )
+        book = read_epub(path)
+        allp = _all_paragraphs(book)
+        notes = [p for p in allp if p.kind == "note"]
+        assert len(notes) == 1, [(p.kind, p.text) for p in allp]
+        assert notes[0].anchor == "OEBPS_Text_n.xhtml:footnote-1", notes[0]
+        assert notes[0].text == "注文一。", notes[0].text
+        body = [p for p in allp if p.kind == "body" and "正文" in p.text]
+        assert len(body) == 1, [p.text for p in allp]
+        assert body[0].text == "正文继续。", body[0].text
+        assert body[0].refs == [
+            {"at": 2, "note": "OEBPS_Text_n.xhtml:footnote-1", "label": "1"},
+        ], body[0].refs
 
 
 def case_generated_info_page_skipped() -> None:
@@ -2342,6 +2411,7 @@ def main() -> int:
         case_note_box_container_propagates_kind,
         case_dangling_ref_restored_to_text,
         case_note_leading_backlink_dropped,
+        case_indesign_class_footnotes_are_kept,
         case_generated_info_page_skipped,
         case_back_cover_page_skipped,
         case_back_cover_guide_fallback,

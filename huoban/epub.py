@@ -270,7 +270,7 @@ def _resolve_identifier(identifier, book: Book, title: str) -> str:
 # ---------- 正文渲染 ----------
 
 
-def _inline_html(text: str, refs: list[dict], href_of=None) -> str:
+def _inline_html(text: str, refs: list[dict], href_of=None, ref_id_of=None) -> str:
     """把一段文字渲成 HTML，顺便把行内引用（[1] 这类）变成可点开的链接。
 
     为什么值得单独做：EPUB 的"弹注"不是靠一段注释文字，而是靠
@@ -281,6 +281,7 @@ def _inline_html(text: str, refs: list[dict], href_of=None) -> str:
     href_of 决定链接指向哪儿：注释在别的章节文件里时必须是
     `chap0007.xhtml#id`，只写 `#id` 会跳到当前章里一个不存在的锚点。
     它返回 None 表示"这个落点全书都找不到"，那就只留文字不留链接。
+    ref_id_of 给第一条注码一个 id，注释段末尾的回链（backlink）靠它跳回来。
 
     refs 的 at 是"插在第 at 个字符之前"。越界/逆序的条目一律跳过而不是钳制：
     钳制会把链接插到错误的位置，读者点开看到的是别的注，比点不开更糟。
@@ -301,8 +302,10 @@ def _inline_html(text: str, refs: list[dict], href_of=None) -> str:
         label = _text_of(ref.get("label")) or "·"
         href = f"#{note}" if href_of is None else href_of(note)
         if href:
+            ref_id = _text_of(ref_id_of(note)) if ref_id_of is not None else ""
+            id_attr = f' id="{_esc_attr(ref_id)}"' if ref_id else ""
             parts.append(
-                f'<a class="noteref" epub:type="noteref" href="{_esc_attr(href)}">'
+                f'<a class="noteref" epub:type="noteref"{id_attr} href="{_esc_attr(href)}">'
                 f"{_esc(label)}</a>",
             )
         else:
@@ -315,11 +318,13 @@ def _inline_html(text: str, refs: list[dict], href_of=None) -> str:
 
 def _para_html(
     tag: str, text: str, para: Paragraph | None, cls: str, href_of=None,
+    ref_id_of=None, back_of=None,
 ) -> str:
     """渲一个段落元素，带上 id（被链接的落点）与行内引用。
 
     note 段额外带 epub:type="footnote"：这是阅读器判断"这是一条注"的依据，
     只有它存在时正文里的 noteref 才会被当成弹注而不是普通跳转。
+    注文末尾若有一条回链落点，再补一个 backlink 指回正文的注码。
     """
     attrs = f' class="{cls}"' if cls else ""
     anchor = _text_of(getattr(para, "anchor", "")) if para is not None else ""
@@ -328,7 +333,14 @@ def _para_html(
         if cls == "note":
             attrs += ' epub:type="footnote"'
     refs = list(getattr(para, "refs", []) or []) if para is not None else []
-    return f"<{tag}{attrs}>{_inline_html(text, refs, href_of)}</{tag}>\n"
+    inner = _inline_html(text, refs, href_of, ref_id_of)
+    if cls == "note" and anchor and back_of is not None:
+        back = back_of(anchor)
+        if back:
+            inner += (
+                f'<a class="backlink" epub:type="backlink" href="{_esc_attr(back)}">↩</a>'
+            )
+    return f"<{tag}{attrs}>{inner}</{tag}>\n"
 
 
 def _render_paragraphs(
@@ -339,6 +351,8 @@ def _render_paragraphs(
     front: bool = False,
     images_ok: set[str] | None = None,
     href_of=None,
+    ref_id_of=None,
+    back_of=None,
 ) -> tuple[str, int]:
     """把一串段落渲染成 xhtml 片段，返回 (片段, 已写入的元素个数)。
 
@@ -404,14 +418,15 @@ def _render_paragraphs(
         raw = _sanitize("" if p.text is None else str(p.text))
         # splitlines() 对 "" 返回 []，所以退化成一行空串 —— 空段照样算一个空行。
         lines = raw.splitlines() or [""]
-        # refs 的 at 是"整段"的字符偏移；段被拆成多行时偏移就对不上了。
-        # 这种情况只可能出现在脏中间态（手改 JSON 塞了换行），
-        # 宁可退化成没有链接的纯文本，也不能把链接插到错误的位置。
-        keep = p if len(lines) == 1 and p.refs else (p if p.anchor else None)
+        # refs 的 at 是"整段"的字符偏移，strip 会挪动偏移：段末的引用
+        # （at == len(text)）会被 strip 挤到文字后面，链接就悄悄没了。
+        # 所以只有一行且带 refs 时按原文渲；多行是脏中间态，宁可不带链接。
+        single = len(lines) == 1 and bool(p.refs)
+        keep = p if single else (p if p.anchor else None)
         for line in lines:
-            line = line.strip()
-            if line:
-                items.append((kind, line, keep))
+            shown = line if single else line.strip()
+            if shown.strip():
+                items.append((kind, shown, keep))
             else:
                 items.append(("gap", "", None))
 
@@ -483,7 +498,7 @@ def _render_paragraphs(
             while j < len(squeezed) and squeezed[j][0] == "note":
                 j += 1
             inner = "".join(
-                _para_html("p", t, pr, "note", href_of) for _, t, pr in squeezed[i:j]
+                _para_html("p", t, pr, "note", href_of, ref_id_of, back_of) for _, t, pr in squeezed[i:j]
             )
             out.append(f'<div class="notes">\n{inner}</div>\n')
             count += j - i
@@ -493,12 +508,12 @@ def _render_paragraphs(
         # 换成 .front-title 会让它们同时丢掉 .sub/.note 又匹配不到
         # p.front-title，退化成浏览器默认的又大又粗。
         if front and kind == "body" and _is_title_page_line(text):
-            out.append(_para_html("p", text, para, "front-title", href_of))
+            out.append(_para_html("p", text, para, "front-title", href_of, ref_id_of, back_of))
             count += 1
             i += 1
             continue
         tag, cls = _ELEMENT_BY_KIND[kind]
-        out.append(_para_html(tag, text, para, cls, href_of))
+        out.append(_para_html(tag, text, para, cls, href_of, ref_id_of, back_of))
         count += 1
         i += 1
     return "".join(out), count
@@ -763,12 +778,32 @@ def _render_chapters(
         if anchor:
             anchor_doc.setdefault(anchor, _chapter_filename(last))
 
-    def _href_maker(here: str):
-        """给出"从 here 这个文件跳到 anchor 落点"的相对链接。
+    # 注释 → (正文里第一条 noteref 所在文件, 它的 id)：注文末尾的回链靠它。
+    # 同一条注被引两次时，回链回到第一处。
+    ref_at: dict[str, tuple[str, str]] = {}
 
-        章节文件全在 Text/ 下（_chapter_filename 保证），所以同目录之间
-        用文件名就够，不需要 ../ 之类的相对路径计算。
+    def _record_refs(paras, here: str) -> None:
+        for para in paras:
+            for ref in getattr(para, "refs", None) or []:
+                note = _text_of(ref.get("note"))
+                if note and note not in ref_at:
+                    ref_at[note] = (here, f"ref-{note}")
+
+    for idx, ch in enumerate(book.chapters, start=1):
+        _record_refs(ch.paragraphs, _chapter_filename(idx))
+    _record_refs(book.front_matter, _chapter_filename(front_at))
+    _record_refs(book.tail_matter, _chapter_filename(last))
+
+    def _makers(here: str):
+        """给出三个"从 here 这个文件出发"的解析器。
+
+        - href_of(anchor)：正文注码 → 注释落点（跨文件时带文件名）；
+        - ref_id_of(note)：第一条注码的 id（回链落点），重复引用只给第一处；
+        - back_of(anchor)：注文末尾的回链 → 正文里的注码。
+        章节文件全在 Text/ 下（_chapter_filename 保证），同目录之间用文件名
+        就够，不需要 ../ 之类的相对路径计算。
         """
+        claimed: set[str] = set()
 
         def _href(anchor: str):
             target = anchor_doc.get(anchor)
@@ -778,15 +813,33 @@ def _render_chapters(
                 return f"#{anchor}"
             return f"{target.rsplit('/', 1)[-1]}#{anchor}"
 
-        return _href
+        def _ref_id(note: str) -> str:
+            entry = ref_at.get(note)
+            if not entry or entry[0] != here or note in claimed:
+                return ""
+            claimed.add(note)
+            return entry[1]
 
+        def _back(anchor: str):
+            entry = ref_at.get(anchor)
+            if not entry:
+                return None
+            target, ref_id = entry
+            if target == here:
+                return f"#{ref_id}"
+            return f"{target.rsplit('/', 1)[-1]}#{ref_id}"
+
+        return _href, _ref_id, _back
+
+    front_href, front_ref_id, front_back = _makers(_chapter_filename(front_at))
     front_xml, front_count = _render_paragraphs(
         book.front_matter, warnings, "前言部分", front=True, images_ok=images_ok,
-        href_of=_href_maker(_chapter_filename(front_at)),
+        href_of=front_href, ref_id_of=front_ref_id, back_of=front_back,
     )
+    tail_href, tail_ref_id, tail_back = _makers(_chapter_filename(last))
     tail_xml, tail_count = _render_paragraphs(
         book.tail_matter, warnings, "后记部分", images_ok=images_ok,
-        href_of=_href_maker(_chapter_filename(last)),
+        href_of=tail_href, ref_id_of=tail_ref_id, back_of=tail_back,
     )
     for idx, ch in enumerate(book.chapters, start=1):
         where = f"第 {idx} 个章节"
@@ -804,9 +857,10 @@ def _render_chapters(
             # 前言放在章标题之前：它是整本书的开场，不能躲在第一章标题下面。
             body = front_xml + body
 
+        ch_href, ch_ref_id, ch_back = _makers(_chapter_filename(idx))
         ch_xml, ch_count = _render_paragraphs(
             ch.paragraphs, warnings, where, images_ok=images_ok,
-            href_of=_href_maker(_chapter_filename(idx)),
+            href_of=ch_href, ref_id_of=ch_ref_id, back_of=ch_back,
         )
         body += ch_xml
         body_paragraphs += ch_count
@@ -1428,6 +1482,13 @@ p.note {
 
 .notes p.note:first-child {
     margin-top: 0;
+}
+
+/* 回链：注文末尾返回正文注码的箭头（epub:type=backlink）。低调、不占行。 */
+a.backlink {
+    margin-left: 0.25em;
+    font-size: 0.9em;
+    text-decoration: none;
 }
 
 /* 诗词/韵文：居中、不缩进、换楷体、字号略小、行距收紧。

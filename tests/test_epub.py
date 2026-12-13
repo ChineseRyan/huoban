@@ -473,7 +473,7 @@ def case_css_contract() -> None:
         "Songti SC", "STSong", "宋体", "SimSun", "Noto Serif CJK SC", "serif",
         "Kaiti SC", "STKaiti", "楷体", "KaiTi",
         "text-indent: 2em", "text-align: justify", "text-justify: inter-ideograph",
-        "line-height: 1.8", "font-size: 1.35em", "margin: 2.6em 0 2em",
+        "line-height: 1.8", "margin: 0 auto", "font-size: 1.35em", "margin: 2.6em 0 2em",
         "h1.vol", "font-size: 1.6em", "margin: 4em 0 3em",
         "h2.sub", "p.note", "font-size: 0.9em",
         "p.verse", "line-height: 1.55",
@@ -1305,7 +1305,7 @@ def case_noteref_links_and_footnote_type() -> None:
     ]))
     result = _build(book)
     root = _chapter_roots(result)[0]
-    links = root.findall(".//xhtml:a", NS)
+    links = [a for a in root.findall(".//xhtml:a", NS) if a.get("class") == "noteref"]
     assert len(links) == 1, links
     link = links[0]
     assert link.get("class") == "noteref"
@@ -1314,6 +1314,11 @@ def case_noteref_links_and_footnote_type() -> None:
         "{http://www.idpf.org/2007/ops}type",
     ) == "noteref", dict(link.attrib)
     assert "".join(link.itertext()) == "[1]"
+    # 回链：注文末尾有一条指回正文注码的链接，注码本身带 id。
+    assert link.get("id") == "ref-n1", dict(link.attrib)
+    backs = [a for a in root.findall(".//xhtml:a", NS) if a.get("class") == "backlink"]
+    assert len(backs) == 1, backs
+    assert backs[0].get("href") == "#ref-n1", dict(backs[0].attrib)
 
     notes = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "note"]
     assert len(notes) == 1
@@ -1335,6 +1340,10 @@ def case_noteref_cross_chapter_href() -> None:
     roots = _chapter_roots(result)
     link = roots[0].findall(".//xhtml:a", NS)[0]
     assert link.get("href") == "chap0002.xhtml#n9", link.get("href")
+    # 回链要跨回第一章：注在第二章，注码在第一章。
+    back = [a for a in roots[1].findall(".//xhtml:a", NS) if a.get("class") == "backlink"]
+    assert len(back) == 1, back
+    assert back[0].get("href") == "chap0001.xhtml#ref-n9", dict(back[0].attrib)
 
 
 def case_noteref_dangling_becomes_plain_text() -> None:
