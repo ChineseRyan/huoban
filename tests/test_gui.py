@@ -2408,17 +2408,16 @@ def case_review_zero_group_lights_up_without_a_click():
          按钮永远不转绿 —— 而那本书根本没有东西可看）。
     只改「什么时候亮」，灯的尺寸、颜色、过渡一个字不动。
     """
-    got = _rendered_dom(
-        "window.__renderReview(" + json.dumps({
-            "name": "干净书",
-            "groups": [
-                {"key": "del", "name": "删除", "unit": "行", "act": True,
-                 "hint": "", "num": 0, "rows": [], "keys": [], "note": ""},
-                {"key": "merge", "name": "合并", "unit": "处", "act": True,
-                 "hint": "", "num": 0, "rows": [], "keys": [], "note": ""},
-            ],
-        }, ensure_ascii=False) + ");",
-        """
+    render = "window.__renderReview(" + json.dumps({
+        "name": "干净书",
+        "groups": [
+            {"key": "del", "name": "删除", "unit": "行", "act": True,
+             "hint": "", "num": 0, "rows": [], "keys": [], "note": ""},
+            {"key": "merge", "name": "合并", "unit": "处", "act": True,
+             "hint": "", "num": 0, "rows": [], "keys": [], "note": ""},
+        ],
+    }, ensure_ascii=False) + ");"
+    evaluate = """
         var dots = Array.prototype.slice.call(document.querySelectorAll("#b-dir .sk-seen"));
         var lit = dots.filter(function (d) { return d.classList.contains("on"); });
         var style = lit.length ? getComputedStyle(lit[0]) : null;
@@ -2432,8 +2431,8 @@ def case_review_zero_group_lights_up_without_a_click():
           width: style ? style.width : "missing",
           height: style ? style.height : "missing"
         };
-        """,
-    )
+        """
+    got = _rendered_dom(render, evaluate, color_scheme="light")
     assert got["dotCount"] == 2, got
     assert got["litCount"] == 2, got
     assert got["goWithoutClick"] is True, got
@@ -2441,6 +2440,13 @@ def case_review_zero_group_lights_up_without_a_click():
     assert got["width"] == "5px" and got["height"] == "5px", got
     # 设计定稿的颜色：与 --seen 的实际计算值一致，不写死色号。
     assert got["background"] == "rgb(74, 106, 62)", got
+    # 深色主题同一套几何、各自的颜色（--seen 在深色下是 #8CA478）。
+    dark = _rendered_dom(render, evaluate, color_scheme="dark")
+    assert dark["dotCount"] == 2 and dark["litCount"] == 2, dark
+    assert dark["goWithoutClick"] is True, dark
+    assert dark["opacity"] == "1", dark
+    assert dark["width"] == "5px" and dark["height"] == "5px", dark
+    assert dark["background"] == "rgb(140, 164, 120)", dark
 
 
 # ---------- 界面（gui/ui.html）的静态不变量 ----------
@@ -2469,12 +2475,17 @@ def _run_resize_check(url: str, sizes: str = "720x520"):
 def _rendered_dom(
     render_call: str, evaluate: str, source: Path | None = None, hover: str | None = None,
     viewport: tuple[int, int] | None = None, unhover: bool = False, needs_fonts: bool = True,
+    color_scheme: str | None = None,
 ) -> dict:
     """Run render_call in real Chrome against rendered DOM, return evaluate() data.
 
     `needs_fonts=True`（默认）：包内 Noto Serif SC 没真加载时抛 `_SkippedCase`，
     因为整页布局与文字墨迹都不可信（开发者 2026-12-02 定的口径：跳过，不算通过）。
     只有断言与文字排版无关的用例（纯 DOM 结构 / SVG 几何）才传 False。
+
+    `color_scheme="light"|"dark"`：用 CDP 的 `Emulation.setEmulatedMedia` 固定
+    `prefers-color-scheme`。断言具体色值的用例必须指定 —— 否则结果取决于本机
+    系统主题（2026-12-14 实测：系统切到深色后 5 条浅色断言全红）。
     """
     import subprocess
 
@@ -2564,6 +2575,11 @@ fs.writeFileSync(tmp, html);
       return result.result && result.result.result ? result.result.result.value : undefined;
     };
     await send('Page.enable'); await send('Runtime.enable');
+    const schemeArg=process.argv[9];
+    if (schemeArg) {
+      // 固定 prefers-color-scheme：断言具体色值的用例不能跟着本机系统主题走。
+      await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:schemeArg}]});
+    }
     const viewportArg=process.argv[6];
     if (viewportArg) {
       const parts=viewportArg.split('x').map(Number);
@@ -2673,7 +2689,7 @@ fs.writeFileSync(tmp, html);
     proc = subprocess.run(
         ["node", "-e", script, str(page_source), render_call, evaluate, _browser_path(), hover or "",
          "x".join(str(part) for part in viewport) if viewport else "", "1" if unhover else "",
-         "1" if needs_fonts else "0"],
+         "1" if needs_fonts else "0", color_scheme or ""],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     if "SKIP_FONT:" in proc.stdout:
@@ -4368,9 +4384,8 @@ def case_ui_click_area_is_the_frame_inside():
     什么都不发生。「关于」按钮在框外，仍是独立按钮；标题字不吃鼠标，点字要落到
     底下的热区。
     """
-    got = _rendered_dom(
-        'window.__setView("drop");',
-        """
+    render = 'window.__setView("drop");'
+    evaluate = """
         var area = document.querySelector("#drop-area");
         var hot = document.querySelector("#drop-hot");
         var marks = document.querySelector("#drop-area .marks");
@@ -4432,9 +4447,8 @@ def case_ui_click_area_is_the_frame_inside():
           enterPrevented: enter.defaultPrevented,
           spacePrevented: space.defaultPrevented
         };
-        """,
-        hover="#drop-hot",
-    )
+        """
+    got = _rendered_dom(render, evaluate, hover="#drop-hot", color_scheme="light")
     assert got["hotMatchesHover"] is True, got
     assert got["hoverColor"] == "rgb(27, 29, 30)", got
     assert got["hotPosition"] == "absolute", got
@@ -4454,6 +4468,13 @@ def case_ui_click_area_is_the_frame_inside():
     assert got["spaceCalls"] == 1, got
     assert got["enterPrevented"] is True, got
     assert got["spacePrevented"] is True, got
+    # 深色主题：同一套几何与交互，悬停描边换成深色下的 --ink（#E8E4DA）。
+    dark = _rendered_dom(render, evaluate, hover="#drop-hot", color_scheme="dark")
+    assert dark["hotMatchesHover"] is True, dark
+    assert dark["hoverColor"] == "rgb(232, 228, 218)", dark
+    assert (dark["insetTop"], dark["insetLeft"], dark["insetRight"], dark["insetBottom"]) == (40, 40, 40, 40), dark
+    assert dark["sameBoxAsMarks"] is True, dark
+    assert dark["hotClicks"] == 1 and dark["areaClicks"] == 0, dark
 
 
 def case_ui_font_initial_follows_the_prefs_page():
@@ -4932,13 +4953,12 @@ def case_ui_context_menu_is_the_apps_own_paper():
     粗看要像这身纸墨长出来的一块：纸底、墨字、印色当悬停，深浅交给变量跟着主题走。
     所以这一块里不许出现写死的白 / 灰 —— 那就是 Windows 那套弹层的样子。
     """
-    got = _rendered_dom(
-        """
+    render = """
         document.querySelector("#m-title").dispatchEvent(new MouseEvent("mousedown", {
           bubbles: true, cancelable: true, button: 2, clientX: 120, clientY: 90
         }));
-        """,
         """
+    evaluate = """
         var menu = document.querySelector("#ctx-menu");
         var paste = document.querySelector("#ctx-paste");
         var mc = getComputedStyle(menu);
@@ -4951,9 +4971,8 @@ def case_ui_context_menu_is_the_apps_own_paper():
           menuFont: mc.fontFamily,
           pasteHoverBackground: pc.backgroundColor
         };
-        """,
-        hover="#ctx-paste",
-    )
+        """
+    got = _rendered_dom(render, evaluate, hover="#ctx-paste", color_scheme="light")
     assert got["hidden"] is False, got
     assert got["menuBackground"] == "rgb(241, 239, 232)", got
     assert got["menuBorder"] == "rgba(27, 29, 30, 0.16)", got
@@ -4962,6 +4981,16 @@ def case_ui_context_menu_is_the_apps_own_paper():
     assert "168, 58, 46" in got["pasteHoverBackground"], got
     for bad in ("rgb(255, 255, 255)", "rgb(240, 240, 240)", "rgb(229, 229, 229)", "rgb(243, 243, 243)"):
         assert bad not in (got["menuBackground"], got["menuColor"]), got
+    # 深色主题：同一块纸墨跟着变量走（--paper #15181D / --ink #E8E4DA / --rule）。
+    dark = _rendered_dom(render, evaluate, hover="#ctx-paste", color_scheme="dark")
+    assert dark["hidden"] is False, dark
+    assert dark["menuBackground"] == "rgb(21, 24, 29)", dark
+    assert dark["menuBorder"] == "rgba(232, 228, 218, 0.2)", dark
+    assert dark["menuColor"] == "rgb(232, 228, 218)", dark
+    assert "Noto Sans SC" in dark["menuFont"], dark
+    assert "214, 94, 77" in dark["pasteHoverBackground"], dark
+    for bad in ("rgb(255, 255, 255)", "rgb(240, 240, 240)", "rgb(229, 229, 229)", "rgb(243, 243, 243)"):
+        assert bad not in (dark["menuBackground"], dark["menuColor"]), dark
 
 
 def case_ui_context_menu_paste_degrades_without_api():
@@ -5924,9 +5953,8 @@ def case_ui_overwrite_dialog_has_both_copy_sets():
 
 def case_ui_overwrite_dialog_has_no_filled_primary_button():
     """两颗按钮都描边，**没有墨底主按钮**（定案稿硬要求）。"""
-    got = _rendered_dom(
-        'window.__setView("meta"); window.__openOverwrite({kind: "product", name: "b", path: "b"});',
-        """
+    render = 'window.__setView("meta"); window.__openOverwrite({kind: "product", name: "b", path: "b"});'
+    evaluate = """
         var ok = getComputedStyle(document.querySelector("#ovl-ok"));
         var hold = getComputedStyle(document.querySelector("#ovl-hold"));
         return {
@@ -5937,14 +5965,22 @@ def case_ui_overwrite_dialog_has_no_filled_primary_button():
           okBorderStyle: ok.borderTopStyle,
           primaryBg: getComputedStyle(document.documentElement).getPropertyValue("--primary-bg").trim()
         };
-        """,
-    )
+        """
+    got = _rendered_dom(render, evaluate, color_scheme="light")
     assert got["okBg"] == "rgba(0, 0, 0, 0)", got
     assert got["holdBg"] == "rgba(0, 0, 0, 0)", got
     assert got["okBorderColor"] == "rgb(107, 103, 92)", got
     assert got["okBorderWidth"] == "1px", got
     assert got["okBorderStyle"] == "solid", got
     assert got["okBg"] != got["primaryBg"], got
+    # 深色主题：仍是描边、不铺墨底，描边色跟着 --ink-2（#A8A296）。
+    dark = _rendered_dom(render, evaluate, color_scheme="dark")
+    assert dark["okBg"] == "rgba(0, 0, 0, 0)", dark
+    assert dark["holdBg"] == "rgba(0, 0, 0, 0)", dark
+    assert dark["okBorderColor"] == "rgb(168, 162, 150)", dark
+    assert dark["okBorderWidth"] == "1px", dark
+    assert dark["okBorderStyle"] == "solid", dark
+    assert dark["okBg"] != dark["primaryBg"], dark
 
 
 def case_ui_overwrite_hold_waits_one_thousand_ms():
@@ -6263,9 +6299,8 @@ def case_ui_prefs_outdir_has_a_clear_cross():
       · 悬停不铺底、不缩放（2026-11-28 开发者口径，盖过稿里的 10% 底）；
       · 清空 = `prefPatch({outdir: ""})`，箭头不吃任何状态逻辑。
     """
-    got = _rendered_dom(
-        'window.__setView("prefs"); window.__setPrefOutdir("G:\\\\a\\\\b");',
-        """
+    render = 'window.__setView("prefs"); window.__setPrefOutdir("G:\\\\a\\\\b");'
+    evaluate = """
         var pick = document.querySelector("#pf-outdir");
         var chev = document.querySelector("#pf-chev");
         var clear = document.querySelector("#pf-outdir-clear");
@@ -6297,9 +6332,8 @@ def case_ui_prefs_outdir_has_a_clear_cross():
         pick.click();
         out.pathCalls = window.__calls.slice();
         return out;
-        """,
-        hover="#pf-outdir-clear",
-    )
+        """
+    got = _rendered_dom(render, evaluate, hover="#pf-outdir-clear", color_scheme="light")
     assert got["order"] is True, got
     assert got["pick2"] is True, got
     assert got["chevStable"] is True, got
@@ -6313,6 +6347,16 @@ def case_ui_prefs_outdir_has_a_clear_cross():
     assert [c["args"][0] for c in got["clearClick"]["calls"] if c["method"] == "prefs_save"] == [{"outdir": ""}], got
     assert got["clearClick"]["hiddenAfter"] is True, got
     assert any(c["method"] == "pick_dir" for c in got["pathCalls"]), got
+    # 深色主题：同一套几何与行为，叉的颜色跟着 --seal（#D65E4D）。
+    dark = _rendered_dom(render, evaluate, hover="#pf-outdir-clear", color_scheme="dark")
+    assert dark["order"] is True and dark["pick2"] is True, dark
+    assert dark["clear"]["width"] == 26 and dark["clear"]["height"] == 26, dark
+    assert dark["clear"]["hidden"] is False, dark
+    assert dark["clear"]["color"] == "rgb(214, 94, 77)", dark
+    assert dark["clear"]["background"] in ("rgba(0, 0, 0, 0)", "transparent"), dark
+    assert dark["clear"]["transform"] == "none", dark
+    assert dark["clear"]["svgWidth"] == 11 and dark["clear"]["svgHeight"] == 11, dark
+    assert dark["hiddenWhenEmpty"] is True, dark
 
 
 def case_ui_meta_outdir_follows_prefs_and_clears():
@@ -6626,6 +6670,49 @@ def case_ui_check_marks_are_real_svg():
 
 
 # ---------- 用例表 ----------
+
+def case_noteref_style_is_superscript_and_visible():
+    """成品样式表里注码的真计算样式：小一号、上标、不带动下划线、浅色下是印色。
+
+    KPW3 实测：没有 `a.noteref` 规则时它只是一段普通行内数字，夹在中文长段里
+    几乎看不见。这里在真浏览器里量计算样式，不看源码字符串。
+    深色模式不写死颜色：常规规则里没有 color，浅色块之外一律跟随阅读器
+    （由 test_epub 的深色模式契约守住）。
+    """
+    from huoban.epub import _css_text
+
+    css = _css_text(None)
+    page = Path(tempfile.mkdtemp(prefix="t2e-noteref-")) / "noteref.html"
+    page.write_text(
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        + css
+        + "</style></head><body><p>正文<a class='noteref' href='#n1'>1</a>继续。</p></body></html>",
+        encoding="utf-8",
+    )
+    evaluate = """
+        var a = document.querySelector("a.noteref");
+        var st = getComputedStyle(a);
+        return {
+          fontSize: st.fontSize,
+          verticalAlign: st.verticalAlign,
+          decoration: st.textDecorationLine,
+          color: st.color,
+          bodySize: getComputedStyle(document.body).fontSize
+        };
+        """
+    got = _rendered_dom("", evaluate, source=page, needs_fonts=False, color_scheme="light")
+    assert got["bodySize"] == "16px", got
+    assert got["fontSize"] == "12px", got          # 0.75em × 16px
+    assert got["verticalAlign"] == "super", got
+    assert got["decoration"] == "none", got
+    assert got["color"] == "rgb(168, 58, 46)", got  # 浅色下的印色 #A83A2E
+    # 深色主题：几何不变；颜色**不写死**（浅色块不生效，跟随阅读器）。
+    dark = _rendered_dom("", evaluate, source=page, needs_fonts=False, color_scheme="dark")
+    assert dark["fontSize"] == "12px", dark
+    assert dark["verticalAlign"] == "super", dark
+    assert dark["decoration"] == "none", dark
+    assert dark["color"] != "rgb(168, 58, 46)", dark
+
 
 def case_reimport_reuses_outdir_when_path_has_uppercase():
     """R1-10：源路径含大写字母时，同源重导必须复用目录，不增生 `(2)`。
@@ -7771,6 +7858,7 @@ _CASES = [
     case_ui_prefs_outdir_text_is_not_clipped,
     case_ui_accept_flip_text_fits_the_button,
     case_ui_check_marks_are_real_svg,
+    case_noteref_style_is_superscript_and_visible,
     case_ui_about_qr_settles_hidden_after_hover,
     case_reimport_reuses_outdir_when_path_has_uppercase,
     case_failed_azw3_commit_does_not_claim_source_deleted,

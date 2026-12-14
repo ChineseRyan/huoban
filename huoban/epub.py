@@ -318,18 +318,21 @@ def _inline_html(text: str, refs: list[dict], href_of=None, ref_id_of=None) -> s
 
 def _para_html(
     tag: str, text: str, para: Paragraph | None, cls: str, href_of=None,
-    ref_id_of=None, back_of=None,
+    ref_id_of=None, back_of=None, id_of=None,
 ) -> str:
     """渲一个段落元素，带上 id（被链接的落点）与行内引用。
 
     note 段额外带 epub:type="footnote"：这是阅读器判断"这是一条注"的依据，
     只有它存在时正文里的 noteref 才会被当成弹注而不是普通跳转。
     注文末尾若有一条回链落点，再补一个 backlink 指回正文的注码。
+    id_of 把章节树里的原锚点换成成品用的简单 id（见 _render_docs 的编号）。
     """
     attrs = f' class="{cls}"' if cls else ""
     anchor = _text_of(getattr(para, "anchor", "")) if para is not None else ""
     if anchor:
-        attrs += f' id="{_esc_attr(anchor)}"'
+        shown = id_of(anchor) if id_of is not None else anchor
+        if shown:
+            attrs += f' id="{_esc_attr(shown)}"'
         if cls == "note":
             attrs += ' epub:type="footnote"'
     refs = list(getattr(para, "refs", []) or []) if para is not None else []
@@ -353,6 +356,7 @@ def _render_paragraphs(
     href_of=None,
     ref_id_of=None,
     back_of=None,
+    id_of=None,
 ) -> tuple[str, int]:
     """把一串段落渲染成 xhtml 片段，返回 (片段, 已写入的元素个数)。
 
@@ -498,7 +502,8 @@ def _render_paragraphs(
             while j < len(squeezed) and squeezed[j][0] == "note":
                 j += 1
             inner = "".join(
-                _para_html("p", t, pr, "note", href_of, ref_id_of, back_of) for _, t, pr in squeezed[i:j]
+                _para_html("p", t, pr, "note", href_of, ref_id_of, back_of, id_of)
+                for _, t, pr in squeezed[i:j]
             )
             out.append(f'<div class="notes">\n{inner}</div>\n')
             count += j - i
@@ -508,12 +513,12 @@ def _render_paragraphs(
         # 换成 .front-title 会让它们同时丢掉 .sub/.note 又匹配不到
         # p.front-title，退化成浏览器默认的又大又粗。
         if front and kind == "body" and _is_title_page_line(text):
-            out.append(_para_html("p", text, para, "front-title", href_of, ref_id_of, back_of))
+            out.append(_para_html("p", text, para, "front-title", href_of, ref_id_of, back_of, id_of))
             count += 1
             i += 1
             continue
         tag, cls = _ELEMENT_BY_KIND[kind]
-        out.append(_para_html(tag, text, para, cls, href_of, ref_id_of, back_of))
+        out.append(_para_html(tag, text, para, cls, href_of, ref_id_of, back_of, id_of))
         count += 1
         i += 1
     return "".join(out), count
@@ -778,68 +783,92 @@ def _render_chapters(
         if anchor:
             anchor_doc.setdefault(anchor, _chapter_filename(last))
 
-    # 注释 → (正文里第一条 noteref 所在文件, 它的 id)：注文末尾的回链靠它。
-    # 同一条注被引两次时，回链回到第一处。
-    ref_at: dict[str, tuple[str, str]] = {}
-
-    def _record_refs(paras, here: str) -> None:
+    # 成品里的 id 一律简单 ASCII：注释 `n<序号>`、注码 `r<序号>`，序号全书连续。
+    # 为什么不留原书 id：分卷书的 id 会在多个文件里重复（id 只在文档内唯一），
+    # 导入时用「文档名:原 id」消歧，但 Kindle 的锚点处理对点号、冒号不可靠
+    # （KPW3 实测：点回链不跳）。编号按「前言 → 各章 → 后记」的渲染顺序走。
+    ordered: list[tuple[list, str]] = [(book.front_matter, _chapter_filename(front_at))]
+    ordered += [
+        (ch.paragraphs, _chapter_filename(idx))
+        for idx, ch in enumerate(book.chapters, start=1)
+    ]
+    ordered.append((book.tail_matter, _chapter_filename(last)))
+    note_ids: dict[str, str] = {}
+    for paras, _here in ordered:
+        for para in paras:
+            anchor = _text_of(getattr(para, "anchor", ""))
+            if getattr(para, "kind", "") == "note" and anchor and anchor not in note_ids:
+                note_ids[anchor] = f"n{len(note_ids) + 1}"
+    # 注码 → (回链要跳的文件, 注码 id)；同一条注被引多次时只给第一处编号。
+    ref_ids: dict[str, str] = {}
+    ref_doc: dict[str, str] = {}
+    referenced: set[str] = set()
+    for paras, here in ordered:
         for para in paras:
             for ref in getattr(para, "refs", None) or []:
                 note = _text_of(ref.get("note"))
-                if note and note not in ref_at:
-                    ref_at[note] = (here, f"ref-{note}")
-
-    for idx, ch in enumerate(book.chapters, start=1):
-        _record_refs(ch.paragraphs, _chapter_filename(idx))
-    _record_refs(book.front_matter, _chapter_filename(front_at))
-    _record_refs(book.tail_matter, _chapter_filename(last))
+                if not note:
+                    continue
+                referenced.add(note)
+                if note in note_ids and note not in ref_ids:
+                    ref_ids[note] = f"r{len(ref_ids) + 1}"
+                    ref_doc[note] = here
 
     def _makers(here: str):
-        """给出三个"从 here 这个文件出发"的解析器。
+        """给出四个"从 here 这个文件出发"的解析器。
 
-        - href_of(anchor)：正文注码 → 注释落点（跨文件时带文件名）；
+        - href_of(note)：正文注码 → 注释落点（跨文件时带文件名）；
         - ref_id_of(note)：第一条注码的 id（回链落点），重复引用只给第一处；
+        - id_of(anchor)：注释段的 id（与 href_of 的落点逐字一致）；
         - back_of(anchor)：注文末尾的回链 → 正文里的注码。
         章节文件全在 Text/ 下（_chapter_filename 保证），同目录之间用文件名
         就够，不需要 ../ 之类的相对路径计算。
         """
         claimed: set[str] = set()
 
-        def _href(anchor: str):
-            target = anchor_doc.get(anchor)
+        def _href(note: str):
+            target = anchor_doc.get(note)
             if not target:
                 return None
+            frag = note_ids.get(note, note)
             if target == here:
-                return f"#{anchor}"
-            return f"{target.rsplit('/', 1)[-1]}#{anchor}"
+                return f"#{frag}"
+            return f"{target.rsplit('/', 1)[-1]}#{frag}"
 
         def _ref_id(note: str) -> str:
-            entry = ref_at.get(note)
-            if not entry or entry[0] != here or note in claimed:
+            if ref_doc.get(note) != here or note in claimed:
                 return ""
             claimed.add(note)
-            return entry[1]
+            return ref_ids.get(note, "")
+
+        def _id(anchor: str) -> str:
+            # 只给真正的链接目标写 id：原书里没人指向的锚点（例如注文里那条
+            # "回到正文"的反向链接 id）在成品里是死的，留着还会重名
+            # （id 只在原文档内唯一）。没有任何链接目标的 id 没有意义。
+            if anchor in note_ids:
+                return note_ids[anchor]
+            return anchor if anchor in referenced else ""
 
         def _back(anchor: str):
-            entry = ref_at.get(anchor)
-            if not entry:
+            target = ref_doc.get(anchor)
+            ref_id = ref_ids.get(anchor)
+            if not target or not ref_id:
                 return None
-            target, ref_id = entry
             if target == here:
                 return f"#{ref_id}"
             return f"{target.rsplit('/', 1)[-1]}#{ref_id}"
 
-        return _href, _ref_id, _back
+        return _href, _ref_id, _id, _back
 
-    front_href, front_ref_id, front_back = _makers(_chapter_filename(front_at))
+    front_href, front_ref_id, front_id, front_back = _makers(_chapter_filename(front_at))
     front_xml, front_count = _render_paragraphs(
         book.front_matter, warnings, "前言部分", front=True, images_ok=images_ok,
-        href_of=front_href, ref_id_of=front_ref_id, back_of=front_back,
+        href_of=front_href, ref_id_of=front_ref_id, id_of=front_id, back_of=front_back,
     )
-    tail_href, tail_ref_id, tail_back = _makers(_chapter_filename(last))
+    tail_href, tail_ref_id, tail_id, tail_back = _makers(_chapter_filename(last))
     tail_xml, tail_count = _render_paragraphs(
         book.tail_matter, warnings, "后记部分", images_ok=images_ok,
-        href_of=tail_href, ref_id_of=tail_ref_id, back_of=tail_back,
+        href_of=tail_href, ref_id_of=tail_ref_id, id_of=tail_id, back_of=tail_back,
     )
     for idx, ch in enumerate(book.chapters, start=1):
         where = f"第 {idx} 个章节"
@@ -857,10 +886,10 @@ def _render_chapters(
             # 前言放在章标题之前：它是整本书的开场，不能躲在第一章标题下面。
             body = front_xml + body
 
-        ch_href, ch_ref_id, ch_back = _makers(_chapter_filename(idx))
+        ch_href, ch_ref_id, ch_id, ch_back = _makers(_chapter_filename(idx))
         ch_xml, ch_count = _render_paragraphs(
             ch.paragraphs, warnings, where, images_ok=images_ok,
-            href_of=ch_href, ref_id_of=ch_ref_id, back_of=ch_back,
+            href_of=ch_href, ref_id_of=ch_ref_id, id_of=ch_id, back_of=ch_back,
         )
         body += ch_xml
         body_paragraphs += ch_count
@@ -1491,6 +1520,14 @@ a.backlink {
     text-decoration: none;
 }
 
+/* 正文注码：上标、小一号、不带动下划线。层次色（印色）在末尾的浅色块里。
+   KPW3 实测：没有这条规则时注码就是普通行内数字，夹在中文长段里看不见。 */
+a.noteref {
+    font-size: 0.75em;
+    vertical-align: super;
+    text-decoration: none;
+}
+
 /* 诗词/韵文：居中、不缩进、换楷体、字号略小、行距收紧。
    为什么居中而不是像正文那样两端对齐：韵文每句本来就有自己的长度，
    拉开对齐会把"七言/五言"的节奏感拉平。行距 1.55 比正文 1.8 紧，
@@ -1715,6 +1752,11 @@ nav li.vol > a {
     }
     p.note, figcaption {
         color: #6b6b6b;
+    }
+    /* 注码用印色：与正文和注释都拉开层次，深色模式下整块规则被跳过、
+       跟随阅读器注入的前景色（不会黑字配黑底）。 */
+    a.noteref {
+        color: #A83A2E;
     }
     p.verse {
         color: #33302e;

@@ -484,6 +484,14 @@ def case_css_contract() -> None:
         assert needle in css, f"CSS 缺少 {needle!r}"
     assert "@font-face" not in css and ".ttf" not in css, "不允许内嵌字体（只引用系统字体）"
     assert "page-break-after" not in css and "页眉" not in css, "不做页眉页脚式的装饰"
+    # 注码：真机实测过「没有规则就看不见」，所以样式本身就是契约。
+    assert "a.noteref" in css, "注码没有样式（真机上就是一段看不见的行内数字）"
+    noteref_at = css.index("a.noteref")
+    assert "vertical-align: super" in css[noteref_at:], "注码不是上标"
+    assert "font-size: 0.75em" in css[noteref_at:], "注码没有小一号"
+    assert "a.noteref" in css[css.index("@media (prefers-color-scheme: light)"):], (
+        "浅色块缺少注码的印色"
+    )
     # 深色模式契约：层次色只许出现在 prefers-color-scheme: light 块里，
     # 常规规则里一个 color 都不许写 —— 否则会盖过阅读器注入的前景色，
     # 在深色底上变成黑字配黑底（诗词 p.verse 写死 #33302e 那一版就是这样）。
@@ -1315,10 +1323,12 @@ def case_noteref_links_and_footnote_type() -> None:
     ) == "noteref", dict(link.attrib)
     assert "".join(link.itertext()) == "[1]"
     # 回链：注文末尾有一条指回正文注码的链接，注码本身带 id。
-    assert link.get("id") == "ref-n1", dict(link.attrib)
+    # 成品 id 一律是全书连续的简单 ASCII：注码 r<序号>、注释 n<序号>
+    # （原书 id 可能重复或含点号冒号，Kindle 的锚点处理不认）。
+    assert link.get("id") == "r1", dict(link.attrib)
     backs = [a for a in root.findall(".//xhtml:a", NS) if a.get("class") == "backlink"]
     assert len(backs) == 1, backs
-    assert backs[0].get("href") == "#ref-n1", dict(backs[0].attrib)
+    assert backs[0].get("href") == "#r1", dict(backs[0].attrib)
 
     notes = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "note"]
     assert len(notes) == 1
@@ -1339,11 +1349,41 @@ def case_noteref_cross_chapter_href() -> None:
     result = _build(book)
     roots = _chapter_roots(result)
     link = roots[0].findall(".//xhtml:a", NS)[0]
-    assert link.get("href") == "chap0002.xhtml#n9", link.get("href")
-    # 回链要跨回第一章：注在第二章，注码在第一章。
+    assert link.get("href") == "chap0002.xhtml#n1", link.get("href")
+    # 回链要跨回第一章：注在第二章、注码在第一章；id 是全书连续的简单 ASCII。
     back = [a for a in roots[1].findall(".//xhtml:a", NS) if a.get("class") == "backlink"]
     assert len(back) == 1, back
-    assert back[0].get("href") == "chap0001.xhtml#ref-n9", dict(back[0].attrib)
+    assert back[0].get("href") == "chap0001.xhtml#r1", dict(back[0].attrib)
+
+
+def case_note_ids_are_simple_unique_and_resolve() -> None:
+    """注释/注码 id 只用简单 ASCII 且全书唯一；href 与目标 id 逐字一致。
+
+    KPW3 实测：id 是「文档名:footnote-441」这种带点号、冒号的形式时，
+    点回链不跳。成品统一改成 n<序号> / r<序号>，序号全书连续。
+    """
+    chapters = [
+        _chapter(
+            f"第{i}章",
+            [
+                Paragraph(text="正文一。", refs=[{"at": 2, "note": f"foot-{i}", "label": f"[{i}]"}]),
+                Paragraph(text=f"注{i}。", kind="note", anchor=f"foot-{i}"),
+            ],
+        )
+        for i in range(1, 4)
+    ]
+    result = _build(_book(*chapters))
+    roots = _chapter_roots(result)
+    ids = [el.get("id") for root in roots for el in root.iter() if el.get("id")]
+    assert ids == ["r1", "n1", "r2", "n2", "r3", "n3"], ids
+    assert len(ids) == len(set(ids)), f"id 不唯一：{ids}"
+    for value in ids:
+        assert re.fullmatch(r"[nr][0-9]+", value), value
+    for i, root in enumerate(roots, start=1):
+        link = [a for a in root.findall(".//xhtml:a", NS) if a.get("class") == "noteref"][0]
+        assert link.get("href") == f"#n{i}", link.get("href")
+        back = [a for a in root.findall(".//xhtml:a", NS) if a.get("class") == "backlink"][0]
+        assert back.get("href") == f"#r{i}", back.get("href")
 
 
 def case_noteref_dangling_becomes_plain_text() -> None:
@@ -1662,6 +1702,7 @@ def main() -> int:
         case_page_break_and_spacing,
         case_noteref_links_and_footnote_type,
         case_noteref_cross_chapter_href,
+        case_note_ids_are_simple_unique_and_resolve,
         case_noteref_dangling_becomes_plain_text,
         case_notes_grouped,
         case_volume_title_page_standalone,

@@ -96,7 +96,7 @@ import struct
 import time
 import zipfile
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote
@@ -1172,15 +1172,22 @@ class _EpubData:
 
 @dataclass
 class _Kf8Part:
-    """KF8 文本流里的一份「骨架 + 分块」切分。"""
+    """KF8 文本流里的一份「骨架 + 分块」切分。
+
+    一份文件可以有**多个分块**（注释区单独一块）：KPW3 实测，注码指向同一
+    分块里的注文时设备不动作；指向另一个分块才解析。Calibre 也是把每个文件
+    切成多个 ~8KB 的分块。
+    """
 
     title: str
     skel_pos: int      # 骨架在文本流里的字节偏移
     skel_len: int      # 骨架长度
     insert_pos: int    # 分块插入点（绝对流偏移，落在骨架内部）
-    div_start: int     # 分块在流里的起始偏移（= 骨架末尾）
-    div_len: int       # 分块长度
+    div_start: int     # 第一个分块在流里的起始偏移（= 骨架末尾）
+    div_len: int       # 第一个分块长度
     aid: str           # 分块第一个标签上的 id（NCX 跳转锚点）
+    chunks: list[tuple[int, int]] = field(default_factory=list)   # [(起点, 长度)]
+    chunk_offsets: list[int] = field(default_factory=list)        # 每块在文件正文里的偏移
 
 
 def _ns(tag: str) -> str:
@@ -1933,6 +1940,105 @@ def _sanitize_html(text: str) -> str:
     return "".join(parser.out)
 
 
+# 内部链接：KF8 的正文是一条流，设备按「分块 + 块内偏移」定位，不认 #锚点
+# （KPW3 实测：同文档 #anchor 也不跳）。Calibre 的 KF8 产物全是
+# `kindle:pos:fid:XXXX:off:YYYYYYYYYY`：fid = 分块索引条目下标，
+# off = 从该分块 ident（分块在流里的起始字节）算起的字节偏移。
+_KF8_POS_RE = re.compile(
+    r"""href\s*=\s*(["'])([^"']*)\1""", re.IGNORECASE,
+)
+_ANCHOR_ATTR_RE = re.compile(r"""\bid\s*=\s*["']([^"']+)["']""")
+
+
+def _kindle_pos(value: int, width: int) -> str:
+    """Kindle 的位置编码：base32（与 kindle:embed 同一套字母表），定宽补零。"""
+    out = []
+    for _ in range(width):
+        out.append(_EMBED_DIGITS[value % 32])
+        value //= 32
+    return "".join(reversed(out))
+
+
+def _pos_links(html: str, positions: dict[str, tuple[int, int]]) -> str:
+    """把内部链接改写成 `kindle:pos:fid:<分块下标>:off:<块内字节偏移>`。
+
+    positions 是 id → (分块下标, 从分块起点算起的 UTF-8 字节偏移)。
+    找不到落点的链接原样保留（不给不存在的目标造假链接）。
+    """
+
+    def fix(match: re.Match) -> str:
+        quote, href = match.group(1), match.group(2)
+        low = href.lower()
+        if low.startswith(("http:", "https:", "mailto:", "data:", "kindle:", "javascript:")):
+            return match.group(0)
+        frag = href.split("#", 1)[1] if "#" in href else ""
+        entry = positions.get(frag)
+        if not entry:
+            return match.group(0)
+        fid, off = entry
+        return (
+            f'href={quote}kindle:pos:fid:{_kindle_pos(fid, 4)}'
+            f":off:{_kindle_pos(off, 10)}{quote}"
+        )
+
+    return _KF8_POS_RE.sub(fix, html)
+
+
+def _chunk_pieces(body: str, wrapper: str) -> list[str]:
+    """把一个文件的正文切成若干分块，并套上分块外壳。
+
+    注释区（`<div class="notes">`）单独切一块：KPW3 实测，注码指向**同一分块**
+    里的注文时设备完全不动作；指向另一个分块才会解析并弹出 Footnote。
+    外壳 div 跨两块（第一块开头写开标签、最后一块结尾写闭标签），拼起来仍是
+    合法的 DOM。
+    """
+    at = body.find('<div class="notes">')
+    if at <= 0:
+        return [f"{wrapper}{body}</div>\n"]
+    return [f"{wrapper}{body[:at]}", f"{body[at:]}</div>\n"]
+
+
+def _chunk_layout(bodies: list[str]) -> tuple[list[list[tuple[int, str]]], list[int]]:
+    """算出全书的分块布局。
+
+    返回 (每份文件的分块列表, 每份文件第一个分块的全局下标)。
+    每份文件的分块列表元素是 (块内起始偏移, 块文本)。
+    """
+    per_file: list[list[tuple[int, str]]] = []
+    first_index: list[int] = []
+    cursor = 0
+    for index, body in enumerate(bodies, start=1):
+        wrapper = f'<div id="c{index}" aid="c{index}">'
+        pieces = _chunk_pieces(body, wrapper)
+        first_index.append(cursor)
+        chunks: list[tuple[int, str]] = []
+        offset = 0
+        for piece in pieces:
+            chunks.append((offset, piece))
+            offset += len(piece.encode("utf-8"))
+        per_file.append(chunks)
+        cursor += len(pieces)
+    return per_file, first_index
+
+
+def _anchor_positions(bodies: list[str]) -> dict[str, tuple[int, int]]:
+    """每个 id 的位置：id → (分块下标, 从该分块起点算起的 UTF-8 字节偏移)。
+
+    偏移口径与 Calibre 一致（实测 4077 条 off 全部小于分块长度）。
+    """
+    layout, first_index = _chunk_layout(bodies)
+    positions: dict[str, tuple[int, int]] = {}
+    for file_index, chunks in enumerate(layout):
+        for local, (offset, piece) in enumerate(chunks):
+            fid = first_index[file_index] + local
+            for match in _ANCHOR_ATTR_RE.finditer(piece):
+                start = piece.rfind("<", 0, match.start())
+                if start < 0:
+                    start = match.start()
+                positions.setdefault(match.group(1), (fid, len(piece[:start].encode("utf-8"))))
+    return positions
+
+
 def _flatten_html(title: str, language: str, css_parts: list[str], docs: list[str]) -> str:
     """把多份 XHTML 正文拼成**一份** HTML 串流。
 
@@ -2035,14 +2141,25 @@ def _kf8_stream(
         if style_bytes
         else ""
     )
-    out = bytearray()
-    parts: list[_Kf8Part] = []
+    # 内部链接要写成 kindle:pos（分块下标 + 块内偏移），而偏移取决于最终位置，
+    # 改写本身又会改变长度。先把同样会改长度的图片 src 换掉，再做两轮链接改写：
+    # pos 串是定长的，第一轮之后位置就稳定了，第二轮按稳定位置重写原文。
+    originals: list[str] = []
     for index, body in enumerate(data.docs, start=1):
         # 正文/封底页里的 <img> 换成 kindle:embed；封面页已在 _read_epub 里
         # 剔除，不会走到这里。
         base = data.doc_bases[index - 1] if index - 1 < len(data.doc_bases) else ""
-        body = _sanitize_html(body)
-        body = _rewrite_image_srcs(body, base, image_map)
+        body = _sanitize_html(body).strip()
+        originals.append(_rewrite_image_srcs(body, base, image_map))
+    positions = _anchor_positions(originals)
+    bodies = [_pos_links(body, positions) for body in originals]
+    positions = _anchor_positions(bodies)
+    bodies = [_pos_links(body, positions) for body in originals]
+
+    out = bytearray()
+    parts: list[_Kf8Part] = []
+    layout, first_index = _chunk_layout(bodies)
+    for index, body in enumerate(bodies, start=1):
         # **每个骨架的 aid 必须唯一**：分块表的 CNCX 用它定位「这一块插哪」。
         # 第一版所有骨架都写 `<body aid="0000">`、分块表全指向同一个 aid，
         # Kindle 按「文件号 + aid」定位时就找不到正确的那一块（真机点目录卡死）。
@@ -2063,27 +2180,26 @@ def _kf8_stream(
         ).encode()
         suffix = b"</body>\n</html>\n"
         skeleton = prefix + suffix
-        fragment = (
-            # 同时写 id 与 aid：id 给 NCX 的跳转锚点用，aid 给 Kindle 的
-            # 「分块内定位」用（Calibre 的分块表里那串 `P-//*[@aid='c1']`
-            # 取出来的就是 aid 的值）。
-            f'<div id="{aid}" aid="{aid}">' + body.strip() + "</div>\n"
-        ).encode("utf-8")
         skel_pos = len(out)
         out += skeleton
-        div_start = len(out)
-        out += fragment
+        chunks: list[tuple[int, int]] = []
+        for _offset, piece in layout[index - 1]:
+            raw = piece.encode("utf-8")
+            chunks.append((len(out), len(raw)))
+            out += raw
         parts.append(
             _Kf8Part(
                 title=title,
                 skel_pos=skel_pos,
                 skel_len=len(skeleton),
                 insert_pos=skel_pos + len(prefix),
-                div_start=div_start,
-                div_len=len(fragment),
+                div_start=chunks[0][0],
+                div_len=chunks[0][1],
                 # 分块索引里那串 `P-//*[@aid='XXXX']` 指向骨架的 body；
                 # 每段唯一的 aid 才让 Kindle 找得到自己那一块。
                 aid=body_aid,
+                chunks=chunks,
+                chunk_offsets=[offset for offset, _ in layout[index - 1]],
             ),
         )
     body_bytes = len(out)
@@ -2405,20 +2521,28 @@ def _kf8_indices(
     顺序与指针都在这里定，`build` 只负责按名字排记录、把记录号写进 MOBI 头。
     """
     # ---- 目录条目 ----
+    # 目录条目的 pos 用**分块起点**（与分块表 ident 同一口径）：设备按
+    # 「pos_fid 的分块 + 块内偏移」定位，pos 与它对齐，两种跳转落到同一处。
+    # 一份文件可能有多块（注释区单独一块），pos_fid 要指到它的**第一块**。
+    first_chunk: list[int] = []
+    running = 0
+    for part in parts:
+        first_chunk.append(running)
+        running += len(part.chunks)
     if chapter_titles:
         picked = [
-            (parts[i].insert_pos, parts[i].div_len, text, i)
+            (parts[i].div_start, parts[i].div_len, text, first_chunk[i])
             for i, text in enumerate(chapter_titles)
             if i < len(parts)
         ]
     else:
         picked = [
-            (parts[doc].insert_pos, parts[doc].div_len, label, doc)
+            (parts[doc].div_start, parts[doc].div_len, label, first_chunk[doc])
             for label, doc in toc
             if 0 <= doc < len(parts)
         ]
     if not picked:
-        picked = [(parts[0].insert_pos, parts[0].div_len, title or "正文", 0)]
+        picked = [(parts[0].div_start, parts[0].div_len, title or "正文", 0)]
 
     ncx_items, ncx_labels = _ncx_items(picked, per_part=True)
     # 控制字节显式写 0x8F：TAGX 里声明了 21/22/23，但条目实际不带层级值。
@@ -2429,31 +2553,37 @@ def _kf8_indices(
     # ---- 分块（div）索引 ----
     aid_labels = [f"P-//*[@aid='{part.aid}']" for part in parts]
     aid_offsets = _cncx_offsets(aid_labels)
-    div_items = [
-        (
-            # ident 是**十进制**的插入位置（Calibre 用 `int(text)` 直接转，
-            # 写成十六进制会被当十进制读：`0000000094` 变 94，分块插进
-            # 半个标签里，它报 "The div table ... has incorrect insert
-            # positions"）。真样本 `0000000422` 也是十进制。
-            f"{part.insert_pos:010d}",
-            [
-                aid_offsets[i],   # 2 noffs：这处分块对应的 aid 字串
-                i,                # 3 文件号（第几份 XHTML）
-                i,                # 4 序号（真样本里与文件号同值）
-                0,                # 6 startpos（真样本写 0）
-                part.div_len,     # 6 length
-            ],
-        )
-        for i, part in enumerate(parts)
-    ]
+    div_items: list[tuple[str, list[int]]] = []
+    global_index = 0
+    for i, part in enumerate(parts):
+        for local, (start, length) in enumerate(part.chunks):
+            div_items.append((
+                # ident 是**分块在流里的起始字节**（十进制）。Kindle 解析
+                # `kindle:pos:fid:N:off:M` 时按「ident + M」定位，所以这里必须是
+                # 分块内容的起点 —— 按 Calibre 的 KF8 产物逐条核对过。
+                f"{start:010d}",
+                [
+                    aid_offsets[i],            # 2 noffs：这处分块对应的 aid 字串
+                    i,                         # 3 文件号（第几份 XHTML）
+                    global_index,              # 4 分块序号（全书连续）
+                    part.chunk_offsets[local],  # 6 startpos：块在文件正文里的偏移
+                    length,                    # 6 length
+                ],
+            ))
+            global_index += 1
     # 分块索引的 CNCX 就放 aid 串（真样本这么放）。
     div_block = _index_group(div_items, DIV_TAGS, aid_labels)
 
     # ---- 骨架索引 ----
+    # tag1 = 这份骨架下有几个分块（Calibre 的条目就是「文件 0 有 4 块」这样写），
+    # tag6 = [同样的块数, 骨架起点]。
     skel_items = [
         (
             f"SKEL{i:010d}",
-            [1, 1, part.skel_pos, part.skel_len, part.skel_pos, part.skel_len],
+            [
+                len(part.chunks), len(part.chunks),
+                part.skel_pos, part.skel_len, part.skel_pos, part.skel_len,
+            ],
         )
         for i, part in enumerate(parts)
     ]

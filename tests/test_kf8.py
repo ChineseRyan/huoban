@@ -875,12 +875,12 @@ def case_skeleton_index_mirrors_every_chunk():
             count1, count2, start1, length1, start2, length2 = entry["values"]
             assert count1 == count2 == 1, entry["values"]
             assert (start1, length1) == (start2, length2), entry["values"]
-            # 分块插在骨架**内部**（不是骨架末尾）。真样本就是这么写的：
-            # 骨架 0 占 0..438，它的分块 label 是 422（= body 后面那个插入点）。
-            # 所以正确的式子是「起点 ≤ 插入点 < 起点 + 长度」。
-            insert_pos = int(chunk["entries"][index]["label"])
-            assert start1 <= insert_pos < start1 + length1, (
-                index, start1, length1, insert_pos)
+            # 分块紧跟在它的骨架之后：分块表 ident（分块起点）应当等于
+            # 骨架起点 + 骨架长度。设备按「ident + off」定位，这一条错了
+            # 跳转就会落到别处（真机症状：点注码不跳）。
+            div_start = int(chunk["entries"][index]["label"])
+            assert div_start == start1 + length1, (
+                index, start1, length1, div_start)
             span = _flow_bytes(data, info)[start1:start1 + length1]
             assert b"<body aid=" in span, span[:80]
             assert span.rstrip().endswith(b"</html>"), span[-40:]
@@ -1074,6 +1074,161 @@ def case_kf8_body_typography_is_left_to_the_device():
         assert "margin: 0;" in body.group(1), body.group(1)
         assert "line-height" not in body.group(1), body.group(1)
         assert ".keeper" in flow and "line-height: 1.5" in flow, "非正文的行高被删过头了"
+
+
+def _parse_index_tables(data: bytes, info: dict) -> dict[str, list[tuple[str, dict[int, list[int]]]]]:
+    """解出 KF8 的分块表与骨架表（条目 ident + 各 tag 值）。"""
+    recs = info["record_table"]
+
+    def record(i: int) -> bytes:
+        start = recs[i]["offset"]
+        end = recs[i + 1]["offset"] if i + 1 < len(recs) else len(data)
+        return data[start:end]
+
+    rec0 = record(0)
+    div_record = struct.unpack_from(">I", rec0, 16 + 232)[0]
+    skel_record = struct.unpack_from(">I", rec0, 16 + 236)[0]
+
+    def tagx(buf: bytes, at: int) -> list[tuple[int, int, int]]:
+        end = struct.unpack_from(">I", buf, at + 4)[0]
+        tags, pos = [], at + 12
+        while pos + 4 <= at + end:
+            tag, count, mask, eof = buf[pos:pos + 4]
+            if eof == 1 or tag == 0:
+                break
+            tags.append((tag, count, mask))
+            pos += 4
+        return tags
+
+    def parse(start: int) -> list[tuple[str, dict[int, list[int]]]]:
+        head = record(start)
+        tags = tagx(head, struct.unpack_from(">I", head, 180)[0])
+        out = []
+        for i in range(struct.unpack_from(">I", head, 24)[0]):
+            buf = record(start + 1 + i)
+            count = struct.unpack_from(">I", buf, 24)[0]
+            idxt = struct.unpack_from(">I", buf, 20)[0]
+            for k in range(count):
+                p = struct.unpack_from(">H", buf, idxt + 4 + 2 * k)[0]
+                n = buf[p]
+                p += 1
+                ident = buf[p:p + n].decode()
+                p += n
+                control = buf[p]
+                p += 1
+                values: dict[int, list[int]] = {}
+                for tag, cnt, mask in tags:
+                    if control & mask:
+                        vals = []
+                        for _ in range(cnt):
+                            v, p = kf8.decode_vwi(buf, p)
+                            vals.append(v)
+                        values[tag] = vals
+                out.append((ident, values))
+        return out
+
+    return {"div": parse(div_record), "skel": parse(skel_record)}
+
+
+def case_notes_are_in_their_own_chunk():
+    """注释区必须单独切一个分块，注码与注文必须**跨块**。
+
+    KPW3 实测（2026-12-14）：注码指向同一分块里的注文时，设备命中了链接却
+    完全不动作（不弹层、不跳页、不翻页）；把注释区切成独立分块后就正常了
+    （弹 Footnote 浮层 / 直接跳注文页，回链也能回）。Calibre 的 KF8 产物同样
+    把一个文件切成多个分块。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = _make_epub(
+            tmp / "book.epub",
+            chapters=[
+                (
+                    "第一章",
+                    '正文<a class="noteref" id="r1" href="#n1">1</a>继续。'
+                    '<div class="notes"><p class="note" id="n1">注文一。</p></div>',
+                ),
+            ],
+        )
+        out = tmp / "book.azw3"
+        kf8.build(src, out)
+        data = out.read_bytes()
+        info = kf8.parse_header(data)
+        flow = _flow_bytes(data, info)
+        div = _parse_index_tables(data, info)["div"]
+        assert len(div) == 2, div  # 正文一块 + 注释区一块
+
+        spans = []
+        for i, (ident, values) in enumerate(div):
+            start = int(ident)
+            spans.append((start, start + values[6][1], i))
+
+        def frag_of(byte_pos: int) -> int:
+            for start, end, index in spans:
+                if start <= byte_pos < end:
+                    return index
+            return -1
+
+        got = re.search(rb'href="kindle:pos:fid:([0-9A-Z]+):off:([0-9A-Z]+)"', flow)
+        assert got, "注码没收成 Kindle 位置形式"
+        digits = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
+
+        def decode(text: bytes) -> int:
+            value = 0
+            for ch in text.decode():
+                value = value * 32 + digits.index(ch)
+            return value
+
+        fid = decode(got.group(1))
+        assert fid != frag_of(got.start()), (fid, frag_of(got.start()))
+        landing = flow[int(div[fid][0]) + decode(got.group(2)):][:22]
+        assert landing.startswith(b'<p class="note"'), landing
+
+
+def case_internal_links_use_kindle_positions():
+    """内部链接必须是 `kindle:pos:fid:…:off:…`，且 ident+off 精确落在目标元素上。
+
+    KPW3 实测：`#锚点` 不跳（同文档也不跳）；而 Kindle 认的 pos 是
+    「分块表条目的 ident + 块内字节偏移」。Calibre 的 KF8 产物就是这样：
+    fid = 分块条目下标、ident = 分块在流里的起始字节、off = 块内字节偏移。
+    这条用例解自己的分块表，按设备的算法算落点，逐条核对。
+    """
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = _make_epub(
+            tmp / "book.epub",
+            chapters=[
+                ("第一章", '<a href="chapter-002.xhtml#target">跳到注</a>'),
+                ("第二章", '<span id="target">注文</span>'),
+            ],
+        )
+        out = tmp / "book.azw3"
+        kf8.build(src, out)
+        data = out.read_bytes()
+        info = kf8.parse_header(data)
+        flow = _flow_bytes(data, info)
+        tables = _parse_index_tables(data, info)
+        div = tables["div"]
+        assert len(div) == 2, div  # 两章 = 两个分块
+
+        got = re.search(rb'href="kindle:pos:fid:([0-9A-Z]+):off:([0-9A-Z]+)"', flow)
+        assert got, "内部链接没收成 Kindle 位置形式"
+        digits = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
+
+        def decode(text: bytes) -> int:
+            value = 0
+            for ch in text.decode():
+                value = value * 32 + digits.index(ch)
+            return value
+
+        fid = decode(got.group(1))
+        off = decode(got.group(2))
+        ident = int(div[fid][0])
+        length = div[fid][1][6][1]
+        assert 0 <= off < length, (fid, off, length)
+        landing = flow[ident + off:ident + off + 40]
+        assert landing.startswith(b'<span id="target">'), (ident, off, landing)
+        assert b"chapter-002.xhtml#target" not in flow, "带文件名的锚点还留着"
 
 
 def case_calibre_restores_the_embedded_font():
@@ -1898,6 +2053,8 @@ _CASES = [
     case_mobi7_never_embeds_fonts,
     case_mobi7_stylesheet_has_no_dead_urls,
     case_kf8_body_typography_is_left_to_the_device,
+    case_internal_links_use_kindle_positions,
+    case_notes_are_in_their_own_chunk,
     # 第四期：真机四条缺陷（封面 / FCIS / pos_fid / aid / NCX ident / 索引顺序）
     case_cover_goes_into_an_image_record_with_the_kindle_fields,
     case_thumbnail_is_a_jpeg_with_jfif_app0,
