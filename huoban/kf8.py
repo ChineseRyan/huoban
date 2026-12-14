@@ -2029,7 +2029,7 @@ def _anchor_positions(bodies: list[str]) -> dict[str, tuple[int, int]]:
     layout, first_index = _chunk_layout(bodies)
     positions: dict[str, tuple[int, int]] = {}
     for file_index, chunks in enumerate(layout):
-        for local, (offset, piece) in enumerate(chunks):
+        for local, (_offset, piece) in enumerate(chunks):
             fid = first_index[file_index] + local
             for match in _ANCHOR_ATTR_RE.finditer(piece):
                 start = piece.rfind("<", 0, match.start())
@@ -2159,13 +2159,12 @@ def _kf8_stream(
     out = bytearray()
     parts: list[_Kf8Part] = []
     layout, first_index = _chunk_layout(bodies)
-    for index, body in enumerate(bodies, start=1):
+    for index, _body in enumerate(bodies, start=1):
         # **每个骨架的 aid 必须唯一**：分块表的 CNCX 用它定位「这一块插哪」。
         # 第一版所有骨架都写 `<body aid="0000">`、分块表全指向同一个 aid，
         # Kindle 按「文件号 + aid」定位时就找不到正确的那一块（真机点目录卡死）。
         # 用与 kindle:embed 同一套 base32 字母表：固定 4 位、纯数字/大写。
         body_aid = _embed_code(index)
-        aid = f"c{index}"
         title = data.title
         for label, doc_index in data.toc:
             if doc_index == index - 1:
