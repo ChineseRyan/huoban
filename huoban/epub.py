@@ -697,6 +697,67 @@ def _render_view(book: Book) -> Book:
     return replace(book, front_matter=[], chapters=[front, *book.chapters])
 
 
+def _same_doc_href(target: str, here: str, frag: str) -> str:
+    """同文件写 `#片段`，跨文件写 `文件名#片段`（章节文件都在 Text/ 下）。"""
+    if target == here:
+        return f"#{frag}"
+    return f"{target.rsplit('/', 1)[-1]}#{frag}"
+
+
+def _href_maker(anchor_doc: dict, note_ids: dict, here: str):
+    """正文注码 → 注释落点。"""
+
+    def _href(note: str):
+        target = anchor_doc.get(note)
+        if not target:
+            return None
+        return _same_doc_href(target, here, note_ids.get(note, note))
+
+    return _href
+
+
+def _ref_id_maker(ref_doc: dict, ref_ids: dict, here: str):
+    """第一条注码的 id（回链落点）；重复引用只给第一处。"""
+    claimed: set[str] = set()
+
+    def _ref_id(note: str) -> str:
+        if ref_doc.get(note) != here or note in claimed:
+            return ""
+        claimed.add(note)
+        return ref_ids.get(note, "")
+
+    return _ref_id
+
+
+def _id_maker(note_ids: dict, referenced: set[str]):
+    """注释段的 id（与 href 的落点逐字一致）。
+
+    只给真正的链接目标写 id：原书里没人指向的锚点（例如注文里那条"回到正文"
+    的反向链接 id）在成品里是死的，留着还会重名（id 只在原文档内唯一）。
+    """
+
+    def _id(anchor: str) -> str:
+        if anchor in note_ids:
+            return note_ids[anchor]
+        return anchor if anchor in referenced else ""
+
+    return _id
+
+
+def _back_maker(ref_doc: dict, ref_ids: dict, here: str):
+    """注文末尾的回链 → 正文里的注码。"""
+
+    def _back(anchor: str):
+        target = ref_doc.get(anchor)
+        ref_id = ref_ids.get(anchor)
+        if not target or not ref_id:
+            return None
+        return _same_doc_href(target, here, ref_id)
+
+    return _back
+
+
+
 def _render_chapters(
     book: Book,
     lang: str,
@@ -815,50 +876,14 @@ def _render_chapters(
                     ref_doc[note] = here
 
     def _makers(here: str):
-        """给出四个"从 here 这个文件出发"的解析器。
+        """给出四个"从 here 这个文件出发"的解析器（实现见模块级的 _*_maker）。"""
+        return (
+            _href_maker(anchor_doc, note_ids, here),
+            _ref_id_maker(ref_doc, ref_ids, here),
+            _id_maker(note_ids, referenced),
+            _back_maker(ref_doc, ref_ids, here),
+        )
 
-        - href_of(note)：正文注码 → 注释落点（跨文件时带文件名）；
-        - ref_id_of(note)：第一条注码的 id（回链落点），重复引用只给第一处；
-        - id_of(anchor)：注释段的 id（与 href_of 的落点逐字一致）；
-        - back_of(anchor)：注文末尾的回链 → 正文里的注码。
-        章节文件全在 Text/ 下（_chapter_filename 保证），同目录之间用文件名
-        就够，不需要 ../ 之类的相对路径计算。
-        """
-        claimed: set[str] = set()
-
-        def _href(note: str):
-            target = anchor_doc.get(note)
-            if not target:
-                return None
-            frag = note_ids.get(note, note)
-            if target == here:
-                return f"#{frag}"
-            return f"{target.rsplit('/', 1)[-1]}#{frag}"
-
-        def _ref_id(note: str) -> str:
-            if ref_doc.get(note) != here or note in claimed:
-                return ""
-            claimed.add(note)
-            return ref_ids.get(note, "")
-
-        def _id(anchor: str) -> str:
-            # 只给真正的链接目标写 id：原书里没人指向的锚点（例如注文里那条
-            # "回到正文"的反向链接 id）在成品里是死的，留着还会重名
-            # （id 只在原文档内唯一）。没有任何链接目标的 id 没有意义。
-            if anchor in note_ids:
-                return note_ids[anchor]
-            return anchor if anchor in referenced else ""
-
-        def _back(anchor: str):
-            target = ref_doc.get(anchor)
-            ref_id = ref_ids.get(anchor)
-            if not target or not ref_id:
-                return None
-            if target == here:
-                return f"#{ref_id}"
-            return f"{target.rsplit('/', 1)[-1]}#{ref_id}"
-
-        return _href, _ref_id, _id, _back
 
     front_href, front_ref_id, front_id, front_back = _makers(_chapter_filename(front_at))
     front_xml, front_count = _render_paragraphs(

@@ -1432,6 +1432,66 @@ def _split_positions(items: list[list], nodes: list[_NavNode]) -> list[int]:
     return [int(p or 0) for p in pos]
 
 
+def _carry_refs_to_next(items: list[list], idx: int) -> None:
+    """把第 idx 块带的行内引用（注码）转挂到后面第一段正文，不丢。
+
+    章标题里带注码是真实形态（中亚史每卷标题上就挂着脚注标记）。整块丢弃
+    会把那个注码一起丢掉，注释变成"没有入口的孤儿"。
+    """
+    refs = items[idx][3] if len(items[idx]) > 3 else []
+    if not refs:
+        return
+    for later in items[idx + 1:]:
+        if later[0] != "text" or later[2] in ("blank", "note"):
+            continue
+        if len(later) < 4:
+            later.append([])
+        later[3] = [dict(r, at=0) for r in refs] + later[3]
+        return
+
+
+def _drop_item(items: list[list], idx: int) -> list[list]:
+    """删掉第 idx 块（先把它的注码转挂给下一段）。"""
+    _carry_refs_to_next(items, idx)
+    return items[:idx] + items[idx + 1:]
+
+
+def _same_heading(head: str, key: str) -> bool:
+    """两个标题算不算同一个（`第一章` 与 `第一章　劫后梦醒` 是同一章）。"""
+    return head == key or (len(head) >= 4 and (head in key or key in head))
+
+
+def _first_block_duplicate(items: list[list], key: str) -> int:
+    """规则 1：章首第一个非空文本块逐字等于目录标题 → 返回它的下标，否则 -1。"""
+    for idx, item in enumerate(items):
+        if item[0] != "text" or item[2] == "blank":
+            continue
+        if item[2] != "note" and _norm_key(item[1]) == key:
+            return idx
+        return -1
+    return -1
+
+
+def _heading_duplicate(items: list[list], key: str) -> int:
+    """规则 2：前 3 个标题块里互相包含 → 返回下标，否则 -1。
+
+    扫描范围只限前 3 个标题块：本工具自己打出的 EPUB 会把"前言"折进第一个
+    叶子章的章标题**之前**，前言可以很长（死灵之书 53 段，其中还有一个自己的
+    小标题）；而章内后段再出现的同名标题是作者的分节写法，不该删。
+    """
+    headings_seen = 0
+    for idx, item in enumerate(items):
+        if item[0] != "text" or item[2] == "blank":
+            continue
+        if item[2] == "heading":
+            if _same_heading(_norm_key(item[1]), key):
+                return idx
+            headings_seen += 1
+            if headings_seen >= 3:
+                return -1
+    return -1
+
+
 def _drop_duplicate_heading(items: list[list], title: str) -> list[list]:
     """去掉章节开头那个"和目录标题重复"的标题块。
 
@@ -1449,46 +1509,12 @@ def _drop_duplicate_heading(items: list[list], title: str) -> list[list]:
     key = _norm_key(title)
     if not key:
         return items
-
-    def _drop(idx: int) -> list[list]:
-        """删掉重复标题块；它若带行内引用（注码），转挂到下一段开头，不丢。
-
-        章标题里带注码是真实形态（中亚史每卷标题上就挂着脚注标记）。整块
-        丢弃会把那个注码一起丢掉，注释变成"没有入口的孤儿"。
-        """
-        refs = items[idx][3] if len(items[idx]) > 3 else []
-        if refs:
-            for later in items[idx + 1:]:
-                if later[0] != "text" or later[2] in ("blank", "note"):
-                    continue
-                if len(later) < 4:
-                    later.append([])
-                later[3] = [dict(r, at=0) for r in refs] + later[3]
-                break
-        return items[:idx] + items[idx + 1:]
-
-    for idx, item in enumerate(items):
-        if item[0] != "text" or item[2] == "blank":
-            continue
-        if item[2] != "note" and _norm_key(item[1]) == key:
-            return _drop(idx)
-        break
-    # 扫描范围：正文块不限个数 —— 本工具自己打出的 EPUB 会把"前言"折进第一个
-    # 叶子章的章标题**之前**，前言可以很长（死灵之书 53 段，其中还有一个自己的
-    # 小标题）。改为限制"最多看前 3 个标题块"：章首重复标题基本都在这个窗口里，
-    # 而章内后段再出现的同名标题是作者的分节写法，不该删。
-    headings_seen = 0
-    for idx, item in enumerate(items):
-        if item[0] != "text" or item[2] == "blank":
-            continue
-        if item[2] == "heading":
-            head = _norm_key(item[1])
-            if head == key or (len(head) >= 4 and (head in key or key in head)):
-                return _drop(idx)
-            headings_seen += 1
-            if headings_seen >= 3:
-                break
-    return items
+    idx = _first_block_duplicate(items, key)
+    if idx < 0:
+        idx = _heading_duplicate(items, key)
+    if idx < 0:
+        return items
+    return _drop_item(items, idx)
 
 
 def _merge_pieces(chapters: list[Chapter]) -> tuple[list[Chapter], int, int]:

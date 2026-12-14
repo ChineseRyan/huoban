@@ -1076,58 +1076,65 @@ def case_kf8_body_typography_is_left_to_the_device():
         assert ".keeper" in flow and "line-height: 1.5" in flow, "非正文的行高被删过头了"
 
 
+def _kf8_record(data: bytes, recs: list[dict], index: int) -> bytes:
+    """取第 index 条记录（PalmDB 记录表给出起点，下一条的起点是终点）。"""
+    start = recs[index]["offset"]
+    end = recs[index + 1]["offset"] if index + 1 < len(recs) else len(data)
+    return data[start:end]
+
+
+def _kf8_tagx(buf: bytes, at: int) -> list[tuple[int, int, int]]:
+    """解 TAGX：每条 (tag, 值个数, 控制字节掩码)。"""
+    end = struct.unpack_from(">I", buf, at + 4)[0]
+    tags, pos = [], at + 12
+    while pos + 4 <= at + end:
+        tag, count, mask, eof = buf[pos:pos + 4]
+        if eof == 1 or tag == 0:
+            break
+        tags.append((tag, count, mask))
+        pos += 4
+    return tags
+
+
+def _kf8_parse_index(data: bytes, recs: list[dict], start: int) -> list[tuple[str, dict[int, list[int]]]]:
+    """解一组 INDX 索引：头记录给 TAGX 与条目记录数，每条条目按 IDXT 偏移读。"""
+    head = _kf8_record(data, recs, start)
+    tags = _kf8_tagx(head, struct.unpack_from(">I", head, 180)[0])
+    out = []
+    for i in range(struct.unpack_from(">I", head, 24)[0]):
+        buf = _kf8_record(data, recs, start + 1 + i)
+        count = struct.unpack_from(">I", buf, 24)[0]
+        idxt = struct.unpack_from(">I", buf, 20)[0]
+        for k in range(count):
+            p = struct.unpack_from(">H", buf, idxt + 4 + 2 * k)[0]
+            n = buf[p]
+            p += 1
+            ident = buf[p:p + n].decode()
+            p += n
+            control = buf[p]
+            p += 1
+            values: dict[int, list[int]] = {}
+            for tag, cnt, mask in tags:
+                if control & mask:
+                    vals = []
+                    for _ in range(cnt):
+                        v, p = kf8.decode_vwi(buf, p)
+                        vals.append(v)
+                    values[tag] = vals
+            out.append((ident, values))
+    return out
+
+
 def _parse_index_tables(data: bytes, info: dict) -> dict[str, list[tuple[str, dict[int, list[int]]]]]:
     """解出 KF8 的分块表与骨架表（条目 ident + 各 tag 值）。"""
     recs = info["record_table"]
-
-    def record(i: int) -> bytes:
-        start = recs[i]["offset"]
-        end = recs[i + 1]["offset"] if i + 1 < len(recs) else len(data)
-        return data[start:end]
-
-    rec0 = record(0)
+    rec0 = _kf8_record(data, recs, 0)
     div_record = struct.unpack_from(">I", rec0, 16 + 232)[0]
     skel_record = struct.unpack_from(">I", rec0, 16 + 236)[0]
-
-    def tagx(buf: bytes, at: int) -> list[tuple[int, int, int]]:
-        end = struct.unpack_from(">I", buf, at + 4)[0]
-        tags, pos = [], at + 12
-        while pos + 4 <= at + end:
-            tag, count, mask, eof = buf[pos:pos + 4]
-            if eof == 1 or tag == 0:
-                break
-            tags.append((tag, count, mask))
-            pos += 4
-        return tags
-
-    def parse(start: int) -> list[tuple[str, dict[int, list[int]]]]:
-        head = record(start)
-        tags = tagx(head, struct.unpack_from(">I", head, 180)[0])
-        out = []
-        for i in range(struct.unpack_from(">I", head, 24)[0]):
-            buf = record(start + 1 + i)
-            count = struct.unpack_from(">I", buf, 24)[0]
-            idxt = struct.unpack_from(">I", buf, 20)[0]
-            for k in range(count):
-                p = struct.unpack_from(">H", buf, idxt + 4 + 2 * k)[0]
-                n = buf[p]
-                p += 1
-                ident = buf[p:p + n].decode()
-                p += n
-                control = buf[p]
-                p += 1
-                values: dict[int, list[int]] = {}
-                for tag, cnt, mask in tags:
-                    if control & mask:
-                        vals = []
-                        for _ in range(cnt):
-                            v, p = kf8.decode_vwi(buf, p)
-                            vals.append(v)
-                        values[tag] = vals
-                out.append((ident, values))
-        return out
-
-    return {"div": parse(div_record), "skel": parse(skel_record)}
+    return {
+        "div": _kf8_parse_index(data, recs, div_record),
+        "skel": _kf8_parse_index(data, recs, skel_record),
+    }
 
 
 def case_notes_are_in_their_own_chunk():
