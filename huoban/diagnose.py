@@ -57,6 +57,13 @@ CHAPTER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # `CH1.198`（同一本书里的异体写法），两行都是真章行，不兼容就会少两章。
     # 放到标题里之前统一成 `CH.N`，见 model 的 _STAR_CHAPTER_TITLE。
     ("星号 Chapter", re.compile(r"^[\s\u3000]*[☆★]\s*[、.．]\s*[Cc][Hh][0-9]{0,2}\s*[.．]\s*[0-9]{1,4}\s*$")),
+    # 「☆、短标题」式分篇（0.6.0 第④类）：行首一颗星 + 顿号/点号，后面是标题。
+    # 《吃肉之旅》全书 186 个这种标题，一条都没认出来（清洗 0 章）。
+    # 必须排在「星号 Chapter」之后：`☆、CH.1` 那种机器编号由那一族认走，
+    # 这一族收的是没有编号的短标题（序号留 None，见 model 的 _LEVEL_BY_FAMILY）。
+    # 星星连写三条是分隔线（`☆☆☆`），不归这里 —— 判据要求星后紧跟顿号/点号。
+    # 书级闸门见 star_short_is_structure（唯一标题 ≥10 且行长 ≤40）。
+    ("星号短标题", re.compile(r"^[\s\u3000]*[☆★]\s*[、.．]\s*\S")),
     ("卷首特殊章", re.compile(r"^\s*(?:序章|序言|楔子|引子|前言|引言|后记|尾声|终章|大结局|番外|外传|附录|目录)")),
     # 单独一个「序」也是一章（《书G》正文第 33 行就是裸「序」）。
     # 必须整行匹配：卷首特殊章上面那条是前缀匹配，直接往里加「序」会把
@@ -65,6 +72,27 @@ CHAPTER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # 「（一）」「（二）」式的括号分节（《书F》全书 130 章都用这个）。
     # 整行匹配：正文里「（一）他说」这种行不能算标题。
     ("括号分节", re.compile(r"^\s*[（(]\s*[0-9０-９〇零一二三四五六七八九十百]{1,4}\s*[）)]\s*$")),
+    # 裸汉字编号 / 单侧括号（0.6.0 第②类）：整行只有一个汉字数字，可能带
+    # 单侧括号（「一」「十五）」「二十三）」「（八」）。《左阳回忆录》缺的正是
+    # 这三条；已有的「括号分节」只认两侧都带括号的写法。
+    # **两侧都带括号的不进这一族**：那由「括号分节」认，它有自己的书级闸门
+    # （编号不许回头、条数与最大编号都要够），放开这半边等于绕过闸门，正文里
+    # 的「（一）（二）（三）」枚举会凭空变成章节。
+    # 单行判据分不开"分节"和"枚举行"，所以 clean.py 里还要过书级闸门
+    # （见 bare_cn_is_structure）。
+    (
+        "裸汉字编号",
+        re.compile(
+            r"^\s*(?:[一二三四五六七八九十百]{1,4}"
+            r"|[（(][一二三四五六七八九十百]{1,4}"
+            r"|[一二三四五六七八九十百]{1,4}[）)])\s*$",
+        ),
+    ),
+    # 「正文 【NNN】」式编号（0.6.0 第③类）：《封神夺艳记》全书 131 行都是这个
+    # 形态（000–130 连续），一条都没认出来，清洗只有 4 章。
+    # **必须行首锚定「正文」**：正文里引用「【012】」的行不许切成章。
+    # 书级闸门见 square_num_is_structure（≥20 条且编号连续）。
+    ("正文方括号", re.compile(r"^正文\s*【\s*[0-9]{1,4}\s*】")),
     ("Markdown 标题", re.compile(r"^\s*#{1,6}\s+\S")),
     ("纯数字行", re.compile(r"^\s*[0-9]{1,4}\s*$")),
     ("分隔线", re.compile(r"^\s*[-=*_~—·☆★]{3,}\s*$")),
@@ -206,12 +234,132 @@ _EN_NUM_TITLE = re.compile(r"^\s*[Cc][Hh][Aa][Pp][Tt][Ee][Rr]\s*([0-9]{1,4})" + 
 _STAR_NUM_TITLE = re.compile(r"^[\s\u3000]*[☆★]\s*[、.．]\s*[Cc][Hh][0-9]{0,2}\s*[.．]\s*([0-9]{1,4})\s*$")
 
 
+# 「第N章(k)」续篇标记（0.6.0 第①类纯文本规则）：同一章被源文件拆成几段，
+# 每段都顶着「第N章(k)」。《骗子世家》实测 129 个这样的续篇，清洗出 134 章、
+# 人工判 33 章。判据必须**整行**：编号 + 章 + 括号里的续篇序号，后面不许再挂
+# 标题正文 —— 挂了正文的就是另一章（同号不同内容），不许并。
+# 与 clean.py 的 `_merge_continuation_chapters` 共用这一份判据：体检少算了几章，
+# 报告和章节树就对不上。
+_CONTINUATION_TITLE = re.compile(
+    r"^\s*第\s*([0-9０-９零一二三四五六七八九十百]{1,6})\s*章\s*"
+    r"[（(]\s*([0-9一二三四五六七八九十]{1,3})\s*[）)]\s*$",
+)
+
+
+# 站点水印前缀（「正文 第01章」）：体检侧也要剥。为什么必须剥 —— 清洗的
+# `_heading_of` 先剥前缀再解析，体检不剥就会对同一本书报「5 章」而清洗切出 33 章
+# （《骗子世家》134 个章行里 106 行顶着「正文 」）。
+# 判据刻意比 clean.py 那份**窄**：只认"行首找不到标题、编号在行内、前缀很短、
+# 剥完的尾巴像标题"这一种。剥不动的行一个字都不动。
+_SITE_PREFIX_HEAD = re.compile(
+    r"第\s*[0-9０-９〇零一二三四五六七八九十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,8}\s*[卷部集篇章回节幕话話]"
+    r"|Chapter\s*[0-9０-９]{1,4}"
+)
+_SITE_PREFIX_MAX = 6
+_SITE_PREFIX_STOP = "。！？…;；"
+_SITE_PREFIX_TAIL_MAX = 12
+_SITE_PREFIX_TAIL_STOP = "。！？…;；，,、"
+
+
+def strip_site_prefix(line: str) -> str:
+    """剥掉章节编号之前的短水印前缀（「正文 第01章」→「第01章」）；没有就原样返回。
+
+    只给体检的章数统计用（find_chapters / _numbering）：清洗那边有自己的
+    `_heading_of` 剥前缀逻辑，两边口径必须一致，否则报告与章节树对不上。
+    行首本来就能认出标题、前缀超过 6 字、前缀带句末标点、剥完不像标题的，
+    一律原样返回 —— 宁可少剥，不许把正文句变成章。
+    """
+    s = strip_frame(line).lstrip(" \u3000\t")
+    if match_chapter(s) is not None:
+        return s
+    m = _SITE_PREFIX_HEAD.search(s)
+    if m is None or m.start() == 0:
+        return s
+    prefix = s[: m.start()]
+    squeezed = squeeze(prefix)
+    if not squeezed or len(squeezed) > _SITE_PREFIX_MAX:
+        return s
+    if not any(ch.isalnum() for ch in squeezed):
+        return s
+    if any(ch in _SITE_PREFIX_STOP for ch in prefix):
+        return s
+    rest = s[m.start():]
+    tail = squeeze(rest[m.end():])
+    if len(tail) > _SITE_PREFIX_TAIL_MAX:
+        return s
+    if any(ch in _SITE_PREFIX_TAIL_STOP for ch in tail):
+        return s
+    return rest
+
+
+def continuation_base(line: str) -> int | None:
+    """「第01章(2)」→ 1；不是续篇标记返回 None。
+
+    返回的是**并回哪一章**的章号，不是括号里的续篇序号 —— 续篇序号只用于
+    确认"这是一个续篇标记"，不参与落点（落点永远是同号章）。
+    """
+    m = _CONTINUATION_TITLE.match(strip_frame(line))
+    if m is None:
+        return None
+    return cn_to_int(m.group(1))
+
+
+# 「第N卷/部/集/篇」整行：编号统计里"换组"的分界（卷内章号各自从 1 数）。
+_VOLUME_TITLE = re.compile(
+    r"^\s*第\s*[0-9０-９〇零一二三四五六七八九"
+    r"十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10}\s*[卷部集篇]" + _HEADING_BOUNDARY
+)
+
+
+def _title_number(core: str) -> tuple[int | None, bool]:
+    """这一行章标题的章号，以及"认出了编号族却转不出数"这个标记。
+
+    三个族（中文第N章 / Chapter N / 星号 Chapter）的取号判据集中在这里：
+    `_numbering` 要记 unparsed，`_chapter_number_of`（续篇作用域）只要章号，
+    两处共用一份，免得同一条判据各演化各的。
+    """
+    m = _NUM_TITLE.match(core)
+    if m is not None:
+        value = cn_to_int(m.group(1))
+        return value, value is None
+    m_en = _EN_NUM_TITLE.match(core)
+    if m_en is not None:
+        return int(m_en.group(1)), False
+    m_star = _STAR_NUM_TITLE.match(core)
+    if m_star is not None:
+        return int(m_star.group(1)), False
+    return None, False
+
+
+def _count_title_number(core: str, nums: list[int], seen: set[int]) -> bool:
+    """把这一行的章号记进 nums/seen；返回"认出了编号族却转不出数"。
+
+    「第N章(k)」续篇（0.6.0 ①）走同号去重：同号已经数过就不再算一章，
+    否则体检会报 134 章、清洗只有 33 章。普通章号照旧逐条记（重复号要能被
+    报告的 duplicate_numbers 数出来）。
+    """
+    base = continuation_base(core)
+    if base is not None:
+        if base not in seen:
+            nums.append(base)
+            seen.add(base)
+        return False
+    value, unparsed = _title_number(core)
+    if value is not None:
+        nums.append(value)
+        seen.add(value)
+    return unparsed
+
+
 def _numbering(lines: list[str]) -> dict:
     """按卷分组统计章节序号；中文、英文 Chapter N 与星号章都计入。"""
     groups: list[dict] = []
     current_name = "全书（无卷）"
     nums: list[int] = []
     bad = 0
+    # 本组已出现过的章号。续篇标记（0.6.0 ①）靠它判"并回同号章"：
+    # 同号已经数过一次，就不许再算一个新章，否则"报告 5 章、清洗出 2 章"。
+    seen: set[int] = set()
 
     def push() -> None:
         nonlocal nums, bad
@@ -229,32 +377,16 @@ def _numbering(lines: list[str]) -> dict:
             "unparsed": bad,
         })
         nums, bad = [], 0
+        seen.clear()
 
     for line in lines:
-        core = strip_frame(line)
-        if re.match(
-            r"^\s*第\s*[0-9０-９〇零一二三四五六七八九" r"十百千万两壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]{1,10}\s*[卷部集篇]"
-            + _HEADING_BOUNDARY,
-            core,
-        ):
+        core = strip_site_prefix(line)
+        if _VOLUME_TITLE.match(core):
             push()
             current_name = core.strip()
             continue
-        m = _NUM_TITLE.match(core)
-        if m:
-            value = cn_to_int(m.group(1))
-            if value is None:
-                bad += 1
-            else:
-                nums.append(value)
-            continue
-        m_en = _EN_NUM_TITLE.match(core)
-        if m_en:
-            nums.append(int(m_en.group(1)))
-            continue
-        m_star = _STAR_NUM_TITLE.match(core)
-        if m_star:
-            nums.append(int(m_star.group(1)))
+        if _count_title_number(core, nums, seen):
+            bad += 1
     push()
     # 这里只汇总计数与组内连续性；range 用各组实际范围，避免把跨卷重号当重复。
     total = sum(g["numeric_titles"] for g in groups)
@@ -272,13 +404,136 @@ def _numbering(lines: list[str]) -> dict:
     }
 
 
+# 「裸汉字编号 / 单侧括号」整行（0.6.0 第②类）：一 / 十五） / 二十三） / （八。
+# 闸门数的是**所有**这类行 —— 两侧都带括号的「（二）」也在内（那些本来就由
+# 「括号分节」认走，这里只回答"这本书是不是按汉字编号排列"）。判据与
+# backups/wps-eval/gate_check.py 的 bare_ok 同口径：≥8 条且编号成串
+# （最大最小跨度不许远大于条数）。
+_BARE_CN_LINE = re.compile(r"^[（(]?\s*([一二三四五六七八九十百]{1,4})\s*[）)]?$")
+_BARE_CN_MIN_LINES = 8
+_BARE_CN_SLACK = 1.3
+
+
+def bare_cn_is_structure(lines: list[str]) -> bool:
+    """全书判断：整行只有汉字编号的行，是这本书的骨架还是一段枚举。
+
+    为什么必须看书级：h官场合集只有 6 条「一」「二」…，那只是正文里的枚举行，
+    单行判据看不出来。编号跳得太散（一、十、二十…）同样不是骨架：真分章书
+    的编号是连续的，跨度不会远大于条数。
+    """
+    nums: list[int] = []
+    for raw in lines:
+        m = _BARE_CN_LINE.match(squeeze(raw))
+        if m is None:
+            continue
+        n = cn_to_int(m.group(1))
+        if n is not None:
+            nums.append(n)
+    if len(nums) < _BARE_CN_MIN_LINES:
+        return False
+    if (max(nums) - min(nums) + 1) > len(nums) * _BARE_CN_SLACK:
+        return False
+    # 编号**回头**就不是一本书的骨架：真分章书的编号从一往上数（左阳 1..40），
+    # 而正文里每章重数的小节号会反复回到一（乱伦秘史 2..7 重数、m选集 1..4 重数）。
+    # 这条是基线复核逼出来的：只按条数与跨度判，六本合集会被切成上百个假章。
+    return all(b >= a for a, b in zip(nums, nums[1:], strict=False))
+
+
+# 「正文 【NNN】」整行（0.6.0 第③类）：行首就是「正文」，后面跟方括号编号。
+# 判据与 gate_check.py 的 sq_ok 同口径：≥20 条且编号**连续**（不许跳号）。
+# 正文里零星引用「正文 【001】」的行单行判据挡不住，书级闸门才分得开。
+_SQUARE_NUM_LINE = re.compile(r"^正文\s*【\s*([0-9]{1,4})\s*】")
+_SQUARE_NUM_MIN_LINES = 20
+
+
+def square_num_is_structure(lines: list[str]) -> bool:
+    """全书判断：「正文 【NNN】」行是章节骨架，还是正文里的零星引用。
+
+    两道闸缺一不可：条数够（≥20）、编号连续（等于 min..max 逐 1 递增）。
+    真书的编号是一条不缺的（《封神夺艳记》000–130），跳号的多半是挖坑未填
+    或混进了别的写法，这时候宁可整条不生效。
+    """
+    nums: list[int] = []
+    for raw in lines:
+        m = _SQUARE_NUM_LINE.match(squeeze(raw))
+        if m is None:
+            continue
+        nums.append(int(m.group(1)))
+    if len(nums) < _SQUARE_NUM_MIN_LINES:
+        return False
+    return nums == list(range(min(nums), max(nums) + 1))
+
+
+# 「☆、短标题」整行（0.6.0 第④类）：星号 + 顿号/点号 + 标题。
+# 判据与 gate_check.py 的星号闸门同口径：唯一标题 ≥10 且行长 ≤40。
+# 为什么要唯一计数：正文里同一个分节符号重复出现是排版噪声，不是骨架；
+# 为什么限长：真标题是短标签，长行是被折行切断的正文。
+_STAR_SHORT_LINE = re.compile(r"^[\s\u3000]*[☆★]\s*[、.．]\s*\S")
+_STAR_SHORT_MAX_LEN = 40
+_STAR_SHORT_MIN_UNIQUE = 10
+
+
+def star_short_is_structure(lines: list[str]) -> bool:
+    """全书判断：整行「☆、xxx」的分节标是章节骨架，还是零星的星标噪声。
+
+    只数**短行**（去空白后 ≤40 字）且按整行去重：重复星标不算新章节，
+    长行是正文被折断的半截，两样都不进入候选。
+    """
+    titles: set[str] = set()
+    for raw in lines:
+        s = squeeze(raw)
+        if _STAR_SHORT_LINE.match(s) is None:
+            continue
+        if len(s) > _STAR_SHORT_MAX_LEN:
+            continue
+        titles.add(s)
+    return len(titles) >= _STAR_SHORT_MIN_UNIQUE
+
+
+def _chapter_number_of(core: str) -> int | None:
+    """这一行章标题的章号（中文 / Chapter N / 星号 Chapter 三族）；取不到返回 None。
+
+    只给 find_chapters 的续篇作用域用 —— 它要判"这一行是不是已经数过的同号章"。
+    取号判据与 `_numbering` 的那三族是同一条（那边还要记 unparsed，留在原地）。
+    """
+    return _title_number(core)[0]
+
+
 def find_chapters(lines: list[str], limit: int = 15) -> dict:
     families: Counter[str] = Counter()
     hits: list[int] = []
     samples: list[tuple[int, str]] = []
+    # 0.6.0 的 ②③④ 三族都有书级闸门：闸门不达标时清洗一条都不切，
+    # 体检也不许把它们计成章（否则"报告 N 章、清洗出 0 章"）。
+    gates = {
+        "裸汉字编号": bare_cn_is_structure(lines),
+        "正文方括号": square_num_is_structure(lines),
+        "星号短标题": star_short_is_structure(lines),
+    }
+    # 续篇标记的作用域：同一卷内同号只计一章（见 `_numbering` 的同一条口径）。
+    seen: set[int] = set()
     for i, line in enumerate(lines):
-        fam = match_chapter(line)
+        # 先剥水印前缀再判家族：不清洗那边先剥再解析，同一本书两边会给出不同的章数
+        # （《骗子世家》「正文 第01章」106 行）。剥不动的行原样返回。
+        core = strip_site_prefix(line)
+        fam = match_chapter(core)
         if fam:
+            if not gates.get(fam, True):
+                continue
+            if fam == "第N卷部类":
+                # 换卷重开作用域：多卷书每卷章号都从 1 重新数。
+                seen.clear()
+            else:
+                base = continuation_base(core)
+                if base is not None:
+                    if base in seen:
+                        # 续篇并回同号章：不算新章（清洗那边也就并掉了）。
+                        continue
+                    seen.add(base)
+                else:
+                    n = _chapter_number_of(core)
+                    if n is not None:
+                        seen.add(n)
             families[fam] += 1
             hits.append(i + 1)
             if len(samples) < limit:

@@ -22,10 +22,14 @@ sys.path.insert(0, str(ROOT))
 
 from huoban.diagnose import (  # noqa: E402
     _numbering,
+    bare_cn_is_structure,
     cn_to_int,
+    find_chapters,
     judge_ad_line,
     match_chapter,
     paragraph_shape,
+    square_num_is_structure,
+    star_short_is_structure,
     strip_frame,
     whole_book_in_one_line,
 )
@@ -263,6 +267,108 @@ def case_paragraph_shape_uses_full_zero_width_set() -> None:
     assert got["zero_width_count"] == 2, got
 
 
+def case_continuation_titles_do_not_inflate_chapter_count() -> None:
+    """0.6.0 ①：`第N章(k)` 续篇在体检侧不许计成新章。
+
+    体检（find_chapters）与清洗必须给出同一个章数：清洗把续篇并回第 N 章，
+    体检却按行数报 5 章，用户就会看到「报告 5 章、清洗出 2 章」。
+    编号统计同理：续篇不是重复章号，`duplicate_numbers` 不许被它抬起来。
+    """
+    lines = [
+        "第1章 起", "正文一。",
+        "第1章(2)", "续篇二。",
+        "第2章 承", "正文二。",
+        "第2章(2)", "续篇三。",
+        "第2章(3)", "续篇四。",
+    ]
+    got = find_chapters(lines)
+    assert got["count"] == 2, got["count"]
+    numbered = _numbering(lines)
+    assert numbered["numeric_titles"] == 2, numbered
+    assert numbered["duplicate_numbers"] == 0, numbered
+
+
+def case_bare_cn_book_gate_requires_a_sequence() -> None:
+    """0.6.0 ②：「裸汉字编号」要有书级闸门 —— ≥8 条且编号成串才启用。
+
+    单行判据分不开「按裸汉字分章」和「正文里的枚举行」：h官场合集只有 6 条，
+    闸门必须整条挡掉（实测 6 条，按 ≥8 挡）；而编号跳得太散（一、十、二十…）
+    也不是一本书的骨架。
+    """
+    assert match_chapter("一") == "裸汉字编号"
+    assert match_chapter("十五）") == "裸汉字编号"
+    # 两侧都带括号的由「括号分节」认，闸门也按那个家族的规矩走
+    assert match_chapter("（二）") == "括号分节"
+    seq = ["一", "二", "三", "四", "五", "六", "七", "八"]
+    assert bare_cn_is_structure(seq) is True
+    assert bare_cn_is_structure(seq[:6]) is False, "6 条（h官场合集）必须被挡"
+    spread = ["一", "十", "二十", "三十", "四十", "五十", "六十", "八十"]
+    assert bare_cn_is_structure(spread) is False, "编号跳得太散不算成串"
+    # 编号**回头**（每章内部的小节号重数）不算全书骨架 —— 这是基线复核逼出来的：
+    # 乱伦秘史 2..7 重数、Mz爱情 3..6 重数、精選沴藏 二..十三 重数、
+    # m选集 1..4 重数，照宽松闸门会被切成上百个假章；左阳 1..40 单调才该放行。
+    reset = ["一", "二", "三", "四", "一", "二", "三", "四"]
+    assert bare_cn_is_structure(reset) is False, "编号回头不算成串"
+    assert bare_cn_is_structure([]) is False
+
+
+def case_square_num_book_gate_requires_consecutive_numbers() -> None:
+    """0.6.0 ③：「正文 【NNN】」要有书级闸门 —— ≥20 条且编号连续才启用。
+
+    单行判据挡不住正文里零星的「正文 【001】」式引用；真分章书的编号是连续的
+    （《封神夺艳记》000–130 一条不缺），所以条数与连续性一起判。
+    """
+    assert match_chapter("正文 【012】风起云涌") == "正文方括号"
+    consec = [f"正文 【{i:03d}】标题" for i in range(20)]
+    assert square_num_is_structure(consec) is True
+    assert square_num_is_structure(consec[:19]) is False, "19 条不许触发"
+    gap = [f"正文 【{i:03d}】标题" for i in range(0, 40, 2)]
+    assert square_num_is_structure(gap) is False, "跳号不算连续"
+    assert square_num_is_structure([]) is False
+
+def case_star_short_book_gate_needs_ten_unique_short_titles() -> None:
+    """0.6.0 ④：「☆、」短标题要有书级闸门 —— 唯一标题 ≥10 且行长 ≤40。
+
+    单行判据挡不住正文里零星的分隔星标；h官场合集的 5 个「☆☆☆」分隔行
+    既不够数、也不是这一族（它归「分隔线」）。长行与重复标题都不计入。
+    """
+    assert match_chapter("☆、试衣间里的秘密") == "星号短标题"
+    assert match_chapter("☆☆☆") == "分隔线"
+    short = [f"☆、第{i}个故事" for i in range(1, 11)]
+    assert star_short_is_structure(short) is True
+    assert star_short_is_structure(short[:9]) is False, "9 条不许触发"
+    dup = ["☆、同一个故事"] * 12
+    assert star_short_is_structure(dup) is False, "重复标题只算一条"
+    long_titles = ["☆、" + "很长的标题正文" * 6 + f"{i}" for i in range(12)]
+    assert all(len(t) > 40 for t in long_titles), "造的长行必须都超过 40 字"
+    assert star_short_is_structure(long_titles) is False, "长行不算短标题"
+    assert star_short_is_structure([]) is False
+
+def case_site_prefixed_heading_lines_still_count() -> None:
+    """0.6.0 ①：体检侧也要剥水印前缀，否则报告与清洗的章数对不上。
+
+    《骗子世家》134 个章行里 106 行顶着「正文 」，清洗剥前缀后切出 33 章；
+    体检不剥就只数到 5 章（续篇去重之后）—— 用户会看到「报告 5 章、清洗出 33 章」。
+    剥前缀的判据必须窄：正文句里提到章号、前缀太长、前缀带句读的，一律不剥。
+    """
+    prefixed = [
+        "正文 第1章 起", "", "正文一。",
+        "正文 第1章(2)", "", "续篇。",
+        "正文 第2章 承", "", "正文二。",
+    ]
+    got = find_chapters(prefixed)
+    assert got["count"] == 2, got["count"]
+    assert got["families"] == {"第N章类": 2}, got["families"]
+    plain = ["第1章 起", "", "正文一。", "", "第2章 承", "", "正文二。"]
+    assert find_chapters(plain)["count"] == 2
+    # 正文句里提到章号 / 前缀太长：都不剥，一条都不算章
+    prose = [
+        "他说第三章的故事很精彩。",
+        "我读到第5章就不看了。",
+        "这是一段很长的前缀呀 第6章 标题",
+    ]
+    assert find_chapters(prose)["count"] == 0, find_chapters(prose)["count"]
+
 def main() -> int:
     cases = [
         case_ones_and_tens,
@@ -281,6 +387,16 @@ def main() -> int:
         case_comma_after_chapter_unit_is_not_heading,
         case_numbering_groups_volumes_and_counts_english,
         case_paragraph_shape_uses_full_zero_width_set,
+        # 0.6.0 ①：`第N章(k)` 续篇在体检侧不许计成新章
+        case_continuation_titles_do_not_inflate_chapter_count,
+        # 0.6.0 ②：裸汉字编号的书级闸门
+        case_bare_cn_book_gate_requires_a_sequence,
+        # 0.6.0 ③：「正文 【NNN】」的书级闸门
+        case_square_num_book_gate_requires_consecutive_numbers,
+        # 0.6.0 ④：「☆、」短标题的书级闸门
+        case_star_short_book_gate_needs_ten_unique_short_titles,
+        # 0.6.0 ①：体检与清洗必须都剥水印前缀（否则报告与章节树对不上）
+        case_site_prefixed_heading_lines_still_count,
     ]
     failed = 0
     for c in cases:

@@ -438,6 +438,72 @@ def case_comma_narrative_is_not_heading() -> None:
     assert parse_heading("第一章：他走了") is not None
 
 
+def case_bare_chinese_number_title_is_a_heading() -> None:
+    """0.6.0 ②：裸汉字编号 / 单侧括号（「一」「十五）」「二十三）」）是章行。
+
+    来由（todo/0.6.0.md 的「章节识别：四类纯文本规则」一节的第②类）：
+    《左阳回忆录》缺的正是「一」「十五）」「二十三）」这三条 —— 已有的
+    「括号分节」只认两侧都带括号的写法，裸汉字与单侧括号一条都挂空。
+
+    为什么两侧都带括号的仍归「括号分节」：那一族有自己的书级闸门（编号不许
+    回头、条数与最大编号都要够），被新家族顶掉就等于绕过了闸门，正文里的
+    「（一）（二）（三）」枚举会凭空变成章节。
+    """
+    for line, want in (("一", 1), ("十五）", 15), ("二十三）", 23), ("（八", 8), (" 十二 ", 12)):
+        h = parse_heading(line)
+        assert h is not None, line
+        assert h.family == "裸汉字编号", (line, h)
+        assert h.number == want, (line, h)
+        assert h.level == 1, (line, h)
+    # 两侧都带括号的仍归原有的「括号分节」
+    assert parse_heading("（一）").family == "括号分节"
+    # 带标题正文 / 是句子 / 揉进正文的行都不是裸编号
+    assert parse_heading("十五）他说这话。") is None
+    assert parse_heading("一。他说。") is None
+    assert parse_heading("他说第一章写得很好。") is None
+
+
+def case_square_bracket_number_title_is_a_heading() -> None:
+    """0.6.0 ③：「正文 【NNN】」行是章行，章号取方括号里的数。
+
+    来由（todo/0.6.0.md 的「章节识别：四类纯文本规则」一节的第③类）：
+    《封神夺艳记》全书「正文 【000】」…「正文 【130】」131 行一条都没认出来，
+    清洗只有 4 章。判据必须行首锚定「正文」：正文里引用「【012】」的行不算。
+    """
+    h = parse_heading("正文 【012】风起云涌")
+    assert h is not None
+    assert h.family == "正文方括号", h
+    assert h.number == 12, h
+    assert h.level == 1, h
+    h0 = parse_heading("正文　【000】引子")
+    assert h0 is not None and h0.number == 0, h0
+    # 反证：不是行首「正文」、没有方括号编号的行都不算
+    assert parse_heading("这是正文 【012】的一部分。") is None
+    assert parse_heading("正文里没有编号的一行。") is None
+    assert parse_heading("正文 【012】") is not None  # 只有编号、没有标题正文也算
+
+def case_star_short_title_is_a_heading() -> None:
+    """0.6.0 ④：「☆、短标题」整行是章行，没有序号（number=None）、层级 1。
+
+    来由（todo/0.6.0.md 的「章节识别：四类纯文本规则」一节的第④类）：
+    《吃肉之旅》全书 186 个「☆、」标题一条都没认出来，清洗 0 章。
+    判据必须行首锚定那颗星 + 顿号/点号：正文里提到 ☆ 的句子不算。
+
+    为什么没有序号：这类标题是机器装饰出来的分篇名，原文不带编号；
+    硬编一个号会让目录里出现原文没有的「第 N 章」。
+    """
+    h = parse_heading("☆、试衣间里的秘密")
+    assert h is not None
+    assert h.family == "星号短标题", h
+    assert h.number is None, h
+    assert h.level == 1, h
+    assert parse_heading("★、另一种星号") is not None
+    # 反证：星星不在行首 / 只有装饰 / 三连星（那是分隔线）都不算这一族
+    assert parse_heading("他说☆、这里有个陷阱。") is None
+    assert parse_heading("☆、") is None
+    assert parse_heading("☆☆☆").family == "分隔线"
+    assert parse_heading("☆、CH.1").family == "星号 Chapter", "已有的星号 Chapter 家族不许被顶掉"
+
 def case_image_name_rejects_drive_relative_and_allows_nested() -> None:
     """A20：驱动器相对名必须拒绝，安全的嵌套子目录图片仍合法。"""
     bad = Book(encoding="utf-8", chapters=[Chapter(
@@ -508,6 +574,9 @@ def main() -> int:
         case_v1_tree_reserializes_unchanged,
         case_framed_heading_keeps_its_number,
         case_comma_narrative_is_not_heading,
+        case_bare_chinese_number_title_is_a_heading,
+        case_square_bracket_number_title_is_a_heading,
+        case_star_short_title_is_a_heading,
         case_image_name_rejects_drive_relative_and_allows_nested,
         case_overflow_chapter_number_is_a_readable_error,
         case_overflow_width_degrades_to_default,

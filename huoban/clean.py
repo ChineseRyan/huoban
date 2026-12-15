@@ -31,11 +31,15 @@ from pathlib import Path
 from . import model
 from .diagnose import (
     TERMINAL,
+    bare_cn_is_structure,
     cn_to_int,
+    continuation_base,
     detect_toc,
     find_ad_signal,
     judge_ad_line,
+    square_num_is_structure,
     squeeze,
+    star_short_is_structure,
     strip_frame,
     whole_book_in_one_line,
 )
@@ -992,6 +996,13 @@ def _strip_site_prefix(raw: str) -> str:
 # 「（一）」「（十二）」整行。与 diagnose 的家族同名，但这里必须自己再扫一遍：
 # "这是分节标题还是正文里的行内枚举"要看全书，逐行看不出来。
 _BRACKET_FAMILY = "括号分节"
+# 裸汉字编号 / 单侧括号（0.6.0 第②类）的家族名：与 diagnose 的同名家族对齐，
+# 书级闸门在 diagnose.bare_cn_is_structure（体检与清洗共用一份判据）。
+_BARE_CN_FAMILY = "裸汉字编号"
+# 「正文 【NNN】」（0.6.0 第③类）的家族名：书级闸门在 diagnose.square_num_is_structure。
+_SQUARE_FAMILY = "正文方括号"
+# 「☆、短标题」（0.6.0 第④类）的家族名：书级闸门在 diagnose.star_short_is_structure。
+_STAR_SHORT_FAMILY = "星号短标题"
 _BRACKET_SECTION_LINE = re.compile(
     r"^[（(]\s*([0-9０-９〇零一二三四五六七八九十百]{1,4})\s*[）)]$",
 )
@@ -1263,6 +1274,9 @@ def _heading_of(
     *,
     allow_bracket_section: bool = True,
     allow_numbered_section: bool = True,
+    allow_bare_cn: bool = True,
+    allow_square_num: bool = True,
+    allow_star_short: bool = True,
 ) -> model.Heading | None:
     """认章节标题；分隔线之类的弱信号在这里就被挡掉。
 
@@ -1304,6 +1318,15 @@ def _heading_of(
     if h.family == _BRACKET_FAMILY and not allow_bracket_section:
         return None
     if h.family == _NUM_SECTION_FAMILY and not allow_numbered_section:
+        return None
+    # 裸汉字编号同样要过书级闸门：不通过就当正文（h官场合集那 6 条枚举行）。
+    if h.family == _BARE_CN_FAMILY and not allow_bare_cn:
+        return None
+    # 「正文 【NNN】」同样要过书级闸门：条数不够 / 跳号时整条不生效。
+    if h.family == _SQUARE_FAMILY and not allow_square_num:
+        return None
+    # 「☆、短标题」同样要过书级闸门：唯一标题不够 10 条时整条不生效。
+    if h.family == _STAR_SHORT_FAMILY and not allow_star_short:
         return None
     # 裸数字行（「2」）不在这里挡：它要不要算章节取决于**整本书**有没有成串的
     # 编号（见 _bare_number_is_structure），单行视野看不出来，闸门在 _scan 里。
@@ -2606,6 +2629,9 @@ def _scan(
     *,
     bracket_sections: bool = True,
     numbered_sections: bool = True,
+    bare_cn_numbers: bool = True,
+    square_numbers: bool = True,
+    star_short_titles: bool = True,
     bare_numbers: bool = True,
     story_titles: frozenset[int] = frozenset(),
     protect: frozenset[int] = frozenset(),
@@ -2724,6 +2750,9 @@ def _scan(
                 cl.text,
                 allow_bracket_section=bracket_sections,
                 allow_numbered_section=numbered_sections,
+                allow_bare_cn=bare_cn_numbers,
+                allow_square_num=square_numbers,
+                allow_star_short=star_short_titles,
             )
         )
         # 短篇集的分篇标题：整本没有章节标记时由 _story_title_lines 认出来的行，
@@ -4252,6 +4281,54 @@ def _drop_note_rules(chapters: list) -> int:  # noqa: ARG001 - 参数保留：�
     return 0
 
 
+def _merge_continuation_chapters(book: Book) -> int:
+    """把「第N章(k)」续篇段并回同号章的正文；返回并掉的章数。
+
+    来由（todo/0.6.0.md 的「章节识别：四类纯文本规则」一节的第①类）：
+    《骗子世家》源文件把一章拆成「第01章」「第01章(2)」…「第01章(5)」，
+    清洗出 134 章、人工判 33 章 —— 129 个续篇段被当成了独立章。
+
+    判据只有一条：标题**整行**是「第N章(k)」（`diagnose.continuation_base`）。
+    为什么不做成「同号就并」（开发者 2026-11-22 定）：多卷书每卷章号都从 1
+    重新数，同号不同内容的两章并掉就是丢正文。所以只有带续篇标记的才并，
+    没有标记的同号章仍按 `_merge_identical_chapters` 的老口径（内容逐段相同）走。
+
+    并进哪一条：**同一卷内最近的同号章**（卷容器行换作用域，与重复章合并同
+    一口径）；找不到同号章时自己留成一章 —— 不许按「排在谁后面就并进谁」凑数。
+    正文按原顺序整段接上，一段都不许丢（标题保留先出现那一条的文字）。
+    """
+    if not book.chapters:
+        return 0
+
+    kept: list[model.Chapter] = []
+    by_number: dict[int, model.Chapter] = {}
+    merged = 0
+    for ch in book.chapters:
+        if ch.level >= 2:
+            # 卷标题本身不参与合并，并且开门换作用域。
+            by_number.clear()
+            kept.append(ch)
+            continue
+        base = continuation_base(ch.title) if ch.number is not None else None
+        if base is None or base != ch.number:
+            # 普通章：登记成「同号续篇落到这里」的载体（后来的同号章覆盖前面的）。
+            if ch.number is not None:
+                by_number[ch.number] = ch
+            kept.append(ch)
+            continue
+        target = by_number.get(base)
+        if target is None:
+            # 没有同号章可并：这一条自己就是一章，后面的续篇落它身上。
+            by_number[base] = ch
+            kept.append(ch)
+            continue
+        target.paragraphs.extend(ch.paragraphs)
+        merged += 1
+    if merged:
+        book.chapters[:] = kept
+    return merged
+
+
 def _merge_identical_chapters(book: Book) -> int:
     """把"章号相同、正文也逐段相同"的重复章并成一条；返回并掉的章数。
 
@@ -4458,6 +4535,9 @@ def _build_book(items: list[_Line], *, source: str, encoding: str) -> tuple[Book
             book.title = fname_title
         if not book.author:
             book.author = fname_author
+    # 0.6.0 ①：带 (k) 续篇标记的「第N章」并回同号章（正文一段不丢）。
+    # 必须排在重复章合并之前：续篇并回之后，这本书才只剩真正的重复章。
+    _merge_continuation_chapters(book)
     # 整章重复：源文件把同一章印了两遍甚至三遍（分页扫描合并时的常见残迹），
     # 章号相同**而且**正文逐段完全相同才合并。见 _merge_identical_chapters。
     # 合并数经第二个返回值交给报告 —— 不许静默合并，用户得知道章为什么少了。
@@ -4918,12 +4998,21 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
     # 裸数字行（整行只有一个数字）同样先在全书上判身份：一条「2」是扫描残留的
     # 页码，一串「1 2 3…」才可能是分节。
     bare_numbers = _bare_number_is_structure(lines)
+    # 裸汉字编号 / 单侧括号（0.6.0 ②）同样要在全书上判一次身份：
+    # h官场合集只有 6 条「一」「二」…，那是正文里的枚举行，不是骨架。
+    bare_cn_numbers = bare_cn_is_structure(lines)
+    # 「正文 【NNN】」（0.6.0 ③）同口径：≥20 条且编号连续才算骨架。
+    square_numbers = square_num_is_structure(lines)
+    # 「☆、短标题」（0.6.0 ④）同口径：唯一短标题 ≥10 条才算骨架。
+    star_short_titles = star_short_is_structure(lines)
     if not numbered_sections:
         # 兜底：整本书一条别的章节结构都认不出来时，顿号分节的门槛降到 5
         # （7 节的短书《书T》靠 8 过不去）。书里已有别的标题就绝不降，
         # 否则会把好书从中间切开（《书U》110 章 / 7 条顿号编号）。
         probe_items, _ = _scan(
             lines, bracket_sections=bracket_sections, numbered_sections=False,
+            bare_cn_numbers=bare_cn_numbers, square_numbers=square_numbers,
+            star_short_titles=star_short_titles,
             bare_numbers=bare_numbers, protect=adj.protect, on_step=on_step,
         )
         if not any(it.is_title for it in probe_items):
@@ -4932,6 +5021,8 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
             )
     items, ad_info = _scan(
         lines, bracket_sections=bracket_sections, numbered_sections=numbered_sections,
+        bare_cn_numbers=bare_cn_numbers, square_numbers=square_numbers,
+        star_short_titles=star_short_titles,
         bare_numbers=bare_numbers, protect=adj.protect, on_step=on_step,
     )
     # 短篇集：整本一条章节标记都没有（诗文集、论坛体、短篇合集）时，故事标题
@@ -4944,6 +5035,8 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
             items, ad_info = _scan(
                 lines, bracket_sections=bracket_sections,
                 numbered_sections=numbered_sections, bare_numbers=bare_numbers,
+                bare_cn_numbers=bare_cn_numbers, square_numbers=square_numbers,
+                star_short_titles=star_short_titles,
                 story_titles=frozenset(story_titles), protect=adj.protect,
                 on_step=on_step,
             )

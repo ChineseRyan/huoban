@@ -185,6 +185,13 @@ _STAR_CHAPTER_TITLE = re.compile(
 # 「（一）」「（十二）」式分节的序号。括号里的数字同样是"第几个"，
 # 所以照样交给 cn_to_int() 转，不另写一套中文数字转换。
 _BRACKET_SECTION = re.compile(r"^\s*[（(]\s*([0-9０-９〇零一二三四五六七八九十百]{1,4})\s*[）)]\s*$")
+# 裸汉字编号 / 单侧括号（0.6.0 第②类）的序号：「一」「十五）」「（八」。
+# 与 diagnose 的「裸汉字编号」家族是同一条判据的两半 —— 那边判"是不是章行"，
+# 这里抽"第几章"。两侧都带括号的走上面的 _BRACKET_SECTION（括号分节）。
+_BARE_CN_TITLE = re.compile(r"^\s*[（(]?\s*([一二三四五六七八九十百]{1,4})\s*[）)]?\s*$")
+# 「正文 【NNN】」式编号（0.6.0 第③类）的序号：方括号里的阿拉伯数字是原文
+# 的章号（《封神夺艳记》000–130），直接 int()，不经过中文数字转换。
+_SQUARE_NUM_TITLE = re.compile(r"^\s*正文\s*【\s*([0-9]{1,4})\s*】")
 # 「1、掳君（1）」式分节的序号，在顿号前面。
 _NUM_SECTION = re.compile(r"^\s*((?:[0-9０-９]{1,4}|[一二三四五六七八九十百]{1,4}))\s*[、.．]")
 
@@ -200,6 +207,9 @@ _LEVEL_BY_FAMILY = {
     "Chapter N": 1,
     "卷首特殊章": 1,
     "括号分节": 1,
+    "裸汉字编号": 1,
+    "正文方括号": 1,
+    "星号短标题": 1,
     "数字顿号分节": 1,
     "Markdown 标题": 1,
     "纯数字行": 1,
@@ -280,6 +290,16 @@ def parse_heading(line: str) -> Heading | None:
             m_br = _BRACKET_SECTION.match(line)
             if m_br is not None:
                 number = cn_to_int(m_br.group(1))
+        elif family == "裸汉字编号":
+            # 整行就是那个汉字数字（可能只带一侧括号）：序号直接转。
+            m_bare = _BARE_CN_TITLE.match(line)
+            if m_bare is not None:
+                number = cn_to_int(m_bare.group(1))
+        elif family == "正文方括号":
+            # 「正文 【012】…」：章号在方括号里。
+            m_sq = _SQUARE_NUM_TITLE.match(line)
+            if m_sq is not None:
+                number = int(m_sq.group(1))
     return Heading(number, level, family)
 
 

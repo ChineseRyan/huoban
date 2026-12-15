@@ -4718,6 +4718,228 @@ def case_short_same_title_chapters_with_different_content_are_kept() -> None:
     assert "第一段。" in bodies and "第二段。" in bodies, bodies
 
 
+def case_continuation_heading_merges_into_its_numbered_chapter() -> None:
+    """0.6.0 ①：`第N章(k)` 续篇并回第 N 章，正文按原顺序一段不丢。
+
+    来由（todo/0.6.0.md 的「章节识别：四类纯文本规则」一节）：《骗子世家》
+    源文件把一章切成了「第01章」「第01章(2)」…「第01章(5)」，清洗出 134 章，
+    人工判 33 章。判据只认「同号 + 带 (k) 续篇标记」，不是「同号就并」。
+
+    为什么断言标题留在先出现的那一条：合并的是章号结构，新造一个标题就是
+    凭空改用户看到的章名；保留第一条（它在原文件里更靠前）才有据可查。
+    """
+    text = _text(
+        "第1章 起",
+        "",
+        "正文一。",
+        "",
+        "第1章(2)",
+        "",
+        "续篇二。",
+        "",
+        "第1章(3)",
+        "",
+        "续篇三。",
+        "",
+        "第2章 承",
+        "",
+        "正文二。",
+    )
+    res = clean_text(text, source="假书.txt")
+    titles = [c.title for c in res.book.chapters]
+    assert titles == ["第1章\u3000起", "第2章\u3000承"], titles
+    bodies = _bodies(res.book.chapters[0])
+    assert bodies == ["正文一。", "续篇二。", "续篇三。"], bodies
+    assert _bodies(res.book.chapters[1]) == ["正文二。"], _bodies(res.book.chapters[1])
+
+
+def case_continuation_heading_accepts_fullwidth_parens() -> None:
+    """0.6.0 ①：全角括号 `（2）` 与中文数字章号写法都算续篇标记。
+
+    源文件的括号半边全角半边半角是常事（《左阳回忆录》的 `（二）` 与 `(九)`
+    混排就是实证），只认半角会让整本书的续篇又变回独立章。
+    """
+    text = _text(
+        "第三章 起",
+        "",
+        "正文一。",
+        "",
+        "第三章（2）",
+        "",
+        "续篇二。",
+    )
+    res = clean_text(text, source="假书.txt")
+    titles = [c.title for c in res.book.chapters]
+    assert len(res.book.chapters) == 1, titles
+    assert titles == ["第三章\u3000起"], titles
+    assert _bodies(res.book.chapters[0]) == ["正文一。", "续篇二。"], _bodies(res.book.chapters[0])
+
+
+def case_same_number_without_continuation_marker_is_not_merged() -> None:
+    """0.6.0 ① 反证：同号但**没有** (k) 标记的两章不许并（既有口径）。
+
+    多卷书每卷章号都从 1 重新数；把两个内容不同的「第1章」并掉就是丢正文。
+    """
+    text = _text(
+        "第1章 甲",
+        "",
+        "正文甲。",
+        "",
+        "第1章 乙",
+        "",
+        "正文乙。",
+    )
+    res = clean_text(text, source="假书.txt")
+    titles = [c.title for c in res.book.chapters]
+    assert len(res.book.chapters) == 2, titles
+    bodies = [p.text for c in res.book.chapters for p in c.paragraphs]
+    assert "正文甲。" in bodies and "正文乙。" in bodies, bodies
+
+
+def case_continuation_marker_without_base_chapter_stays_put() -> None:
+    """0.6.0 ① 反证：没有同号的第 N 章可并时，`第N章(k)` 自己就是一章。
+
+    不许按「排在谁后面就并进谁」凑数 —— 那会把第 2 章的续篇塞进第 1 章。
+    """
+    text = _text(
+        "第1章 起",
+        "",
+        "正文一。",
+        "",
+        "第2章(2)",
+        "",
+        "这是第 2 章的续篇，不该并进第 1 章。",
+    )
+    res = clean_text(text, source="假书.txt")
+    titles = [c.title for c in res.book.chapters]
+    assert len(res.book.chapters) == 2, titles
+    assert _bodies(res.book.chapters[0]) == ["正文一。"], _bodies(res.book.chapters[0])
+    # normalize 会把行内空白删掉（正文本来就是连写），断言只看得到的内容
+    assert _bodies(res.book.chapters[1]) == ["这是第2章的续篇，不该并进第1章。"], _bodies(res.book.chapters[1])
+
+
+def case_continuation_merge_does_not_cross_volume_boundary() -> None:
+    """0.6.0 ① 反证：续篇合并只在同一卷内，跨卷同号不许并。
+
+    与重复章合并同一条作用域口径（见 `_merge_identical_chapters`）：换卷就重开
+    一张表，否则两卷各自的「第1章」会被并成一条。
+    """
+    text = _text(
+        "第一卷 上",
+        "",
+        "第1章 甲",
+        "",
+        "正文甲。",
+        "",
+        "第二卷 下",
+        "",
+        "第1章(2)",
+        "",
+        "正文乙。",
+    )
+    res = clean_text(text, source="假书.txt")
+    titles = [c.title for c in res.book.chapters]
+    # 两个卷容器 + 两卷各自的第 1 章：续篇没被并进上一卷的那条
+    assert len(res.book.chapters) == 4, titles
+    assert _bodies(res.book.chapters[1]) == ["正文甲。"], _bodies(res.book.chapters[1])
+    assert _bodies(res.book.chapters[3]) == ["正文乙。"], _bodies(res.book.chapters[3])
+
+
+def case_bare_chinese_number_chapters_need_the_gate() -> None:
+    """0.6.0 ②：裸汉字编号成串（≥8）才切章；6 条被书级闸门整条挡掉。
+
+    正例覆盖三种写法：裸汉字（「一」）、右侧单括号（「四）」）、左侧单括号
+    （「（三」）。反例是 h官场合集那种只有 6 条的书 —— 闸门不达标时这些行
+    退回正文，一个字都不许丢。
+    """
+    nums = ("一", "二", "（三", "四）", "五", "六", "七", "八")
+    lines: list[str] = []
+    for i, n in enumerate(nums):
+        lines.extend([n, "", f"第{i + 1}节的正文，写得很正常。", ""])
+    res = clean_text(_text(*lines), source="假书.txt")
+    titles = [c.title for c in res.book.chapters]
+    assert len(res.book.chapters) == 8, titles
+    assert titles == list(nums), titles
+    assert [c.number for c in res.book.chapters] == [1, 2, 3, 4, 5, 6, 7, 8], titles
+    assert _bodies(res.book.chapters[0]) == ["第1节的正文，写得很正常。"], _bodies(res.book.chapters[0])
+
+    # 6 条：闸门不过，一条都不许切成章；正文原样保留
+    six = lines[:24]
+    short = clean_text(_text(*six), source="假书.txt")
+    assert short.book.chapters == [], [c.title for c in short.book.chapters]
+    joined = "\n".join(
+        [p.text for p in short.book.front_matter]
+        + [p.text for c in short.book.chapters for p in c.paragraphs]
+    )
+    for i in range(1, 7):
+        assert f"第{i}节的正文" in joined, joined
+
+    # 两侧都带括号的 6 条仍归「括号分节」，不许被新家族捡走
+    brackets: list[str] = []
+    for i, n in enumerate("一二三四五六"):
+        brackets.extend([f"（{n}）", "", f"第{i + 1}节的正文。", ""])
+    b = clean_text(_text(*brackets), source="假书.txt")
+    assert b.book.chapters == [], [c.title for c in b.book.chapters]
+
+
+def case_square_bracket_number_chapters_need_the_gate() -> None:
+    """0.6.0 ③：「正文 【NNN】」连续 ≥20 条才切章；19 条被闸门挡掉。
+
+    《封神夺艳记》实测 131 条（000–130 连续），闸门必须放行；条数不够时
+    这些行退回正文，一个字都不许丢。章名取完整标题行（编号后面的标题正文
+    是用户真正要看的章名，不许被截断）。
+    """
+    lines: list[str] = []
+    for i in range(1, 21):
+        lines.extend([f"正文 【{i:03d}】第{i}回的故事", "", f"第{i}回正文。", ""])
+    res = clean_text(_text(*lines), source="假书.txt")
+    titles = [c.title for c in res.book.chapters]
+    assert len(res.book.chapters) == 20, titles
+    assert [c.number for c in res.book.chapters] == list(range(1, 21)), titles
+    assert titles[0] == "正文\u3000【001】第1回的故事", titles[0]
+    assert _bodies(res.book.chapters[0]) == ["第1回正文。"], _bodies(res.book.chapters[0])
+
+    # 19 条：闸门不过，一条都不许切成章；正文原样保留
+    short = clean_text(_text(*lines[: 19 * 4]), source="假书.txt")
+    assert short.book.chapters == [], [c.title for c in short.book.chapters]
+    joined = "\n".join(
+        [p.text for p in short.book.front_matter]
+        + [p.text for c in short.book.chapters for p in c.paragraphs]
+    )
+    assert "第19回正文。" in joined, joined
+
+    # 跳号的 20 条：同样不触发（编号必须连续）
+    gap: list[str] = []
+    for i in range(0, 40, 2):
+        gap.extend([f"正文 【{i:03d}】标题", "", "正文。", ""])
+    g = clean_text(_text(*gap), source="假书.txt")
+    assert g.book.chapters == [], [c.title for c in g.book.chapters]
+
+def case_star_short_title_chapters_need_the_gate() -> None:
+    """0.6.0 ④：「☆、」短标题 ≥10 个才切章；9 个被书级闸门挡掉。
+
+    正例是《吃肉之旅》那种形态（标题带 ☆、 前缀，闸门达标）；反例是
+    h官场合集那种零星星标 —— 闸门不达标时这些行退回正文，一个字都不许丢。
+    """
+    lines: list[str] = []
+    for i in range(1, 11):
+        lines.extend([f"☆、第{i}个故事", "", f"第{i}段正文，写得很正常。", ""])
+    res = clean_text(_text(*lines), source="假书.txt")
+    titles = [c.title for c in res.book.chapters]
+    assert len(res.book.chapters) == 10, titles
+    assert titles == [f"☆、第{i}个故事" for i in range(1, 11)], titles
+    assert all(c.number is None for c in res.book.chapters), titles
+    assert _bodies(res.book.chapters[0]) == ["第1段正文，写得很正常。"], _bodies(res.book.chapters[0])
+
+    # 9 个：闸门不过，一条都不许切成章；正文原样保留
+    short = clean_text(_text(*lines[: 9 * 4]), source="假书.txt")
+    assert short.book.chapters == [], [c.title for c in short.book.chapters]
+    joined = "\n".join(
+        [p.text for p in short.book.front_matter]
+        + [p.text for c in short.book.chapters for p in c.paragraphs]
+    )
+    assert "第9段正文，写得很正常。" in joined, joined
+
 _CASES = [
     case_plain_structure,
     case_start_line_is_original,
@@ -4954,6 +5176,18 @@ _CASES = [
     case_on_step_reports_both_stages,
     case_on_step_exception_escapes_clean_text,
     case_clean_file_passes_on_step_through,
+    # 0.6.0 ①：`第N章(k)` 续篇并回同号章（四条纯文本规则之一）
+    case_continuation_heading_merges_into_its_numbered_chapter,
+    case_continuation_heading_accepts_fullwidth_parens,
+    case_same_number_without_continuation_marker_is_not_merged,
+    case_continuation_marker_without_base_chapter_stays_put,
+    case_continuation_merge_does_not_cross_volume_boundary,
+    # 0.6.0 ②：裸汉字编号 / 单侧括号（书级闸门 ≥8 且成串）
+    case_bare_chinese_number_chapters_need_the_gate,
+    # 0.6.0 ③：「正文 【NNN】」（书级闸门 ≥20 且编号连续）
+    case_square_bracket_number_chapters_need_the_gate,
+    # 0.6.0 ④：「☆、」短标题（书级闸门：唯一标题 ≥10 且行长 ≤40）
+    case_star_short_title_chapters_need_the_gate,
 ]
 
 
