@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>活板 · 0.6.0 手机档 偏好页 · 三稿</title>
+<style>
+  @font-face {
+    font-family: "Noto Serif SC";
+    src: url("../fonts/NotoSerifCJKsc-Regular.otf") format("opentype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+  }
+  * { box-sizing: border-box; }
+  html { margin: 0; padding: 0; }
+  body {
+    margin: 0;
+    background: var(--desk);
+    color: var(--ink);
+    font-family: var(--serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  body[data-theme="light"] {
+    --desk: #E4E0D5;
+    --paper: #F1EFE8;
+    --paper-2: #E9E6DD;
+    --ink: #1B1D1E;
+    --ink-2: #6B675C;
+    --ink-3: #928C7E;
+    --seal: #A83A2E;
+    --seal-rgb: 168, 58, 46;
+    --seal-on: #F6F3EC;
+    --dai: #35577D;
+    --dai-rgb: 53, 87, 125;
+    --hover: rgba(27, 29, 30, .05);
+    --rule: rgba(27, 29, 30, .16);
+    --rule-soft: rgba(27, 29, 30, .09);
+  }
+  body[data-theme="dark"] {
+    --desk: #0E1115;
+    --paper: #15181D;
+    --paper-2: #1D2128;
+    --ink: #E8E4DA;
+    --ink-2: #A8A296;
+    --ink-3: #77726A;
+    --seal: #D65E4D;
+    --seal-rgb: 214, 94, 77;
+    --seal-on: #15181D;
+    --dai: #8FB0D6;
+    --dai-rgb: 143, 176, 214;
+    --hover: rgba(232, 228, 218, .07);
+    --rule: rgba(232, 228, 218, .20);
+    --rule-soft: rgba(232, 228, 218, .11);
+  }
+  :root {
+    --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+    --sans: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--seal); outline-offset: 3px; }
+
+  /* ---------- 审阅台（不进入手机界面） ---------- */
+  .board { width: 100%; max-width: 1320px; margin: 0 auto; padding: 24px 28px 32px; }
+  .board-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; border-bottom: 1px solid var(--rule); padding-bottom: 14px; }
+  .board h1 { margin: 0; font-size: 30px; line-height: 1.25; font-weight: 400; letter-spacing: .02em; }
+  .board .sub { margin: 8px 0 0; font-family: var(--sans); font-size: 13.5px; line-height: 1.65; color: var(--ink-2); }
+  .board .tool-note { max-width: 330px; text-align: right; font-family: var(--sans); font-size: 12px; line-height: 1.65; color: var(--ink-3); }
+  .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 14px 0 18px; }
+  .group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .group-label { flex: none; margin-right: 2px; font-family: var(--sans); font-size: 12px; letter-spacing: .06em; color: var(--ink-3); white-space: nowrap; }
+  .tbtn { min-width: 78px; height: 36px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 0; background: transparent; color: var(--ink-2); font-family: var(--sans); font-size: 13.5px; letter-spacing: .02em; white-space: nowrap; cursor: pointer; }
+  .tbtn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .phones { display: grid; grid-template-columns: repeat(3, 390px); justify-content: center; align-items: start; gap: 28px; }
+  .draft { min-width: 0; }
+  .draft-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; padding: 0 2px; }
+  .draft-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 22px; padding: 0 4px; border: 1px solid var(--seal); color: var(--seal); font-family: var(--sans); font-size: 12px; line-height: 1; letter-spacing: .04em; }
+  .draft h2 { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 400; letter-spacing: .03em; }
+  .draft-one { margin: 0 0 14px; min-height: 44px; padding: 0 2px; font-family: var(--sans); font-size: 13.5px; line-height: 1.65; color: var(--ink-2); }
+  .verdict { display: flex; align-items: baseline; gap: 16px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--rule); }
+  .verdict-k { flex: none; font-family: var(--sans); font-size: 12px; letter-spacing: .12em; color: var(--seal); }
+  .verdict p { margin: 0; font-size: 15px; line-height: 1.75; }
+  .board-foot { margin: 18px 0 0; font-family: var(--sans); font-size: 12px; line-height: 1.8; color: var(--ink-3); }
+  .board-foot p { margin: 0 0 4px; }
+  .board-foot b { font-weight: 600; color: var(--ink-2); }
+  .board-foot code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+
+  /* ---------- 手机共用：纸 · 墨 · 印 ---------- */
+  .phone {
+    position: relative;
+    width: 390px;
+    height: 844px;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 15px;
+    line-height: 1.5;
+    isolation: isolate;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .phone button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .phone .page { position: absolute; inset: 0; animation: pf-fade-in 180ms linear; }
+  @keyframes pf-fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .phone .page { animation: none; } }
+
+  /* 返回：照现役左上细箭头；热区 44，图标 20。 */
+  .back { position: absolute; top: 8px; left: 6px; z-index: 30; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 2px; background: none; color: var(--ink-3); transition: color 180ms linear, background-color 180ms linear; }
+  .back:active { color: var(--ink); background: var(--hover); }
+  .back svg { display: block; width: 20px; height: 20px; }
+
+  /* 印：EPUB 绑朱、AZW3 绑黛。至少点亮一块，由脚本守。 */
+  .fmt { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid rgba(var(--crgb), .45); border-radius: 2px; background: transparent; color: var(--ink-3); font-family: var(--sans); line-height: 1; transition: background-color 180ms linear, color 180ms linear, border-color 180ms linear, transform 80ms linear; }
+  .fmt.epub { --c: var(--seal); --crgb: var(--seal-rgb); }
+  .fmt.azw3 { --c: var(--dai); --crgb: var(--dai-rgb); }
+  .fmt.on { background: var(--c); border-color: var(--c); color: var(--paper); }
+  .fmt:active, .fmt.is-pressed { transform: scale(.985); }
+  @media (prefers-reduced-motion: reduce) { .fmt { transition: none; } .fmt:active, .fmt.is-pressed { transform: none; } }
+
+  /* ============================================================
+     甲 · 题签：两种排法（页内可切，一为交付默认）
+     ============================================================ */
+  .pa { position: absolute; inset: 0; }
+  .prefs-a[data-av="1"] .pa-v2, .prefs-a[data-av="2"] .pa-v1 { display: none; }
+
+  /* 甲一 · 版心：标题 / 题下小字 / 两印 / 收束线成一整组，落在黄金分割线上；
+     天头只留返回，地脚最大。留白比 448 : 248 ≈ 1.81。 */
+  .pa-v1 { padding: 242px 24px 0; }
+  .pa-v1 .pa-title { margin: 0 0 22px; font-size: 26px; line-height: 1.3; font-weight: 400; letter-spacing: .2em; color: var(--ink); }
+  .pa-v1 .pa-lab { margin: 0 0 12px; font-family: var(--sans); font-size: 12px; line-height: 1.6; letter-spacing: .12em; color: var(--ink-2); }
+  .pa-v1 .pa-seals { display: flex; gap: 12px; }
+  .pa-v1 .pa-rule { height: 1px; margin-top: 24px; background: var(--rule-soft); }
+
+  /* 甲二 · 牌记：这一行装进双框印谱，题作签头；整块居中略偏上。 */
+  .pa-v2 { display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 24px; }
+  .pa2-cap { margin: 0 0 26px; font-size: 15px; line-height: 1.4; letter-spacing: .38em; text-indent: .38em; color: var(--ink-3); }
+  .pa2-plate { position: relative; width: 294px; padding: 24px 20px 26px; border: 1px solid var(--rule); }
+  .pa2-plate::before { content: ""; position: absolute; inset: 4px; border: 1px solid var(--rule-soft); pointer-events: none; }
+  .pa2-lab { margin: 0 0 16px; text-align: center; font-family: var(--sans); font-size: 12px; line-height: 1.6; letter-spacing: .16em; color: var(--ink-2); }
+  .pa2-seals { display: flex; justify-content: center; gap: 12px; }
+  .pa2-seals .fmt { flex: none; }
+  .pa-v1 .fmt, .pa2-seals .fmt { width: 120px; height: 48px; padding-bottom: 1px; font-size: 13.5px; letter-spacing: .1em; }
+
+  /* ============================================================
+     乙 · 对开：一页两半，各一枚大印
+     ============================================================ */
+  .pb-title { margin: 62px 0 0; text-align: center; font-size: 13px; line-height: 1.4; font-weight: 400; letter-spacing: .38em; text-indent: .38em; color: var(--ink-3); }
+  .pb-split { position: absolute; left: 0; right: 0; top: 118px; bottom: 118px; display: grid; grid-template-columns: 1fr 1fr; }
+  .pb-split::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--rule-soft); }
+  .pb-half { position: relative; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; }
+  /* 光学微调：EPUB / AZW3 的拉丁大写墨迹在行盒里偏下 1.88px，留 3.76px 下内边距把它抬回中线。 */
+  .pb-seal { display: inline-flex; align-items: center; justify-content: center; width: 132px; height: 132px; padding-bottom: 3.76px; border: 1px solid rgba(var(--crgb), .45); border-radius: 2px; color: var(--ink-3); font-family: var(--sans); font-size: 18px; line-height: 1; letter-spacing: .14em; text-indent: .14em; transition: background-color 180ms linear, color 180ms linear, border-color 180ms linear, transform 80ms linear; }
+  .pb-epub { --c: var(--seal); --crgb: var(--seal-rgb); }
+  .pb-azw3 { --c: var(--dai); --crgb: var(--dai-rgb); }
+  .pb-half.on .pb-seal { background: var(--c); border-color: var(--c); color: var(--paper); }
+  .pb-half:active .pb-seal { transform: scale(.985); }
+  .pb-echo { position: absolute; left: 0; right: 0; bottom: 34px; margin: 0; text-align: center; font-family: var(--sans); font-size: 13px; line-height: 1.5; letter-spacing: .18em; text-indent: .18em; color: var(--ink-3); }
+  @media (prefers-reduced-motion: reduce) { .pb-seal { transition: none; } .pb-half:active .pb-seal { transform: none; } }
+
+  /* ============================================================
+     丙 · 账页：两行各一枚印底勾，底下印谱回显
+     ============================================================ */
+  .pc-main { position: absolute; inset: 0; padding: 68px 20px 120px; }
+  .pc-title { margin: 0 0 26px; font-size: 22px; line-height: 1.3; font-weight: 400; letter-spacing: .3em; color: var(--ink); }
+  .pc-lab { margin: 0 0 2px; font-family: var(--sans); font-size: 12px; line-height: 1.6; letter-spacing: .1em; color: var(--ink-2); }
+  .pc-row { display: flex; align-items: center; justify-content: space-between; height: 72px; border-bottom: 1px solid var(--rule-soft); }
+  .pc-name { font-size: 17px; letter-spacing: .1em; color: var(--ink); }
+  .pc-chk { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; border-radius: 2px; background: none; }
+  .pc-chk:active { background: var(--hover); }
+  .pc-chk .box { position: relative; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px solid var(--ink-3); transition: background-color 180ms linear, border-color 180ms linear, transform 80ms linear; }
+  .pc-chk.epub { --c: var(--seal); }
+  .pc-chk.azw3 { --c: var(--dai); }
+  .pc-chk[aria-checked="true"] .box { background: var(--c); border-color: var(--c); }
+  .pc-chk .box svg { display: block; width: 14px; height: 14px; opacity: 0; }
+  .pc-chk[aria-checked="true"] .box svg { opacity: 1; }
+  .pc-chk:active .box { transform: scale(.94); }
+  @media (prefers-reduced-motion: reduce) { .pc-chk .box { transition: none; } .pc-chk:active .box { transform: none; } }
+  .pc-stamp { position: absolute; left: 20px; right: 20px; bottom: 30px; display: flex; align-items: center; justify-content: center; height: 64px; border: 1px solid var(--rule); }
+  .pc-stamp::before { content: ""; position: absolute; inset: 4px; border: 1px solid var(--rule-soft); pointer-events: none; }
+  .pc-stamp span { font-family: var(--sans); font-size: 13px; line-height: 1.5; letter-spacing: .18em; text-indent: .18em; color: var(--ink-2); }
+
+  /* 审阅台按住演示：与 :active 同一观感，供截图取证。 */
+  .phone [data-seal].is-pressed { transform: scale(.985); }
+  .phone .pc-chk .box.is-pressed { transform: scale(.94); }
+
+  /* 审阅台窄窗：手机帧保持 390 × 844，不缩放、不改内部版式。 */
+  @media (max-width: 1000px) {
+    .board { padding: 18px 0 28px; }
+    .board-head { flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 18px 14px; }
+    .board .tool-note { max-width: none; text-align: left; }
+    .toolbar { padding: 14px 18px 18px; }
+    .phones { grid-template-columns: 390px; gap: 40px; }
+    .draft { width: 390px; margin: 0 auto; }
+    .draft-head, .draft-one { padding-left: 12px; padding-right: 12px; }
+    .verdict { flex-direction: column; gap: 8px; padding: 16px 18px 0; }
+    .board-foot { padding: 0 18px; }
+  }
+</style>
+</head>
+<body data-theme="light">
+<div class="board">
+  <header class="board-head">
+    <div>
+      <h1>手机档 · 偏好页</h1>
+      <p class="sub">0.6.0 网页版 · 三稿并列 · 每稿 390 × 844 · 手机端只剩「输出格式」三档（EPUB / EPUB＋AZW3 / 只 AZW3）；内嵌字体、只留成书、输出到、删去原稿都不在本页，主题也不在（顶栏三态图标）。</p>
+    </div>
+    <div class="tool-note" id="proto-live" role="status" aria-live="polite">点两枚印 / 两枚勾看三档怎么走；最后一枚亮着时点它自己不动（现役规则）。</div>
+  </header>
+
+  <div class="toolbar" aria-label="审阅工具">
+    <div class="group">
+      <span class="group-label">深浅</span>
+      <button type="button" class="tbtn" data-theme-set="light" aria-pressed="true">浅色</button>
+      <button type="button" class="tbtn" data-theme-set="dark" aria-pressed="false">深色</button>
+    </div>
+    <div class="group">
+      <span class="group-label">格式</span>
+      <button type="button" class="tbtn" data-fmt-set="epub" aria-pressed="true">EPUB</button>
+      <button type="button" class="tbtn" data-fmt-set="epub+azw3" aria-pressed="false">EPUB＋AZW3</button>
+      <button type="button" class="tbtn" data-fmt-set="azw3" aria-pressed="false">只 AZW3</button>
+    </div>
+    <div class="group">
+      <span class="group-label">甲排法</span>
+      <button type="button" class="tbtn" data-av-set="1" aria-pressed="true">一 · 版心</button>
+      <button type="button" class="tbtn" data-av-set="2" aria-pressed="false">二 · 牌记</button>
+    </div>
+    <div class="group">
+      <span class="group-label">按压</span>
+      <button type="button" class="tbtn" data-press-set="none" aria-pressed="true">常态</button>
+      <button type="button" class="tbtn" data-press-set="epub" aria-pressed="false">按住 EPUB</button>
+    </div>
+  </div>
+
+  <div class="phones">
+    <!-- ================= 甲 · 题签 ================= -->
+    <section class="draft" data-draft="a">
+      <div class="draft-head"><span class="draft-mark">甲</span><h2>题签</h2></div>
+      <p class="draft-one">两种排法页内可切：一·版心把标题、题下、两印、收束线作为一组落在黄金分割线上、地脚留大；二·牌记把这一行装进双框印谱、居中。推荐一。</p>
+      <div class="phone prefs-a" id="phone-a" data-draft="a" data-av="1">
+        <div class="page">
+          <button class="back" type="button" aria-label="返回" data-back>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+          </button>
+          <div class="pa pa-v1">
+            <h2 class="pa-title" data-title>偏好</h2>
+            <p class="pa-lab">输出格式</p>
+            <div class="pa-seals" data-row>
+              <button class="fmt epub on" type="button" data-fmt="epub" data-seal="epub" aria-pressed="true">EPUB</button>
+              <button class="fmt azw3" type="button" data-fmt="azw3" data-seal="azw3" aria-pressed="false">AZW3</button>
+            </div>
+            <div class="pa-rule" aria-hidden="true"></div>
+          </div>
+          <div class="pa pa-v2">
+            <p class="pa2-cap" data-title>偏好</p>
+            <div class="pa2-plate">
+              <p class="pa2-lab">输出格式</p>
+              <div class="pa2-seals" data-row>
+                <button class="fmt epub on" type="button" data-fmt="epub" data-seal="epub" aria-pressed="true">EPUB</button>
+                <button class="fmt azw3" type="button" data-fmt="azw3" data-seal="azw3" aria-pressed="false">AZW3</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 乙 · 对开 ================= -->
+    <section class="draft" data-draft="b">
+      <div class="draft-head"><span class="draft-mark">乙</span><h2>对开</h2></div>
+      <p class="draft-one">整页对开：中间一道发丝线，两半各一枚 132×132 大印，页脚一行回显成品组合。</p>
+      <div class="phone prefs-b" id="phone-b" data-draft="b">
+        <div class="page">
+          <button class="back" type="button" aria-label="返回" data-back>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+          </button>
+          <p class="pb-title" data-title>偏好</p>
+          <div class="pb-split">
+            <button class="pb-half pb-epub on" type="button" data-fmt="epub" data-row aria-pressed="true">
+              <span class="pb-seal" data-seal="epub">EPUB</span>
+            </button>
+            <button class="pb-half pb-azw3" type="button" data-fmt="azw3" data-row aria-pressed="false">
+              <span class="pb-seal" data-seal="azw3">AZW3</span>
+            </button>
+          </div>
+          <p class="pb-echo" data-echo aria-live="polite">EPUB</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 丙 · 账页 ================= -->
+    <section class="draft" data-draft="c">
+      <div class="draft-head"><span class="draft-mark">丙</span><h2>账页</h2></div>
+      <p class="draft-one">列账：EPUB / AZW3 两行各带一枚印底勾，底下双框印谱回显将出的成品。</p>
+      <div class="phone prefs-c" id="phone-c" data-draft="c">
+        <div class="page">
+          <button class="back" type="button" aria-label="返回" data-back>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+          </button>
+          <div class="pc-main">
+            <h2 class="pc-title" data-title>偏好</h2>
+            <p class="pc-lab">输出格式</p>
+            <div class="pc-row" data-row>
+              <span class="pc-name">EPUB</span>
+              <button class="pc-chk epub" type="button" role="checkbox" aria-checked="true" data-fmt="epub">
+                <span class="box" data-seal="epub"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.4l3 3 6-6.4" fill="none" style="stroke: var(--paper)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </button>
+            </div>
+            <div class="pc-row" data-row>
+              <span class="pc-name">AZW3</span>
+              <button class="pc-chk azw3" type="button" role="checkbox" aria-checked="false" data-fmt="azw3">
+                <span class="box" data-seal="azw3"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.4l3 3 6-6.4" fill="none" style="stroke: var(--paper)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </button>
+            </div>
+          </div>
+          <div class="pc-stamp"><span data-echo aria-live="polite">EPUB</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="verdict" aria-label="设计建议">
+    <span class="verdict-k">建议</span>
+    <p>推荐<span>甲 · 题签（一 · 版心）</span>：语义最清楚——两枚印并排、可同亮，与桌面同一套「亮着的印」，手机套件其余页也都安静，接得上。乙最有手机自己的样子、触摸目标最大，但对开两半容易被读成「二选一」，而实际是两块可同亮；丙的账页与印谱最精确，代价是给一个设置添了两层回显。若开发者想让偏好页有性格，选乙；想要最稳，选甲。</p>
+  </section>
+
+  <footer class="board-foot">
+    <p><b>看哪里：</b>三稿都只放「输出格式」一项。甲看标签与两枚印是否同一行基线、右侧是否齐；乙看两半是否等宽、大印是否各自居中、页脚回显是否随档位变；丙看两行勾是否等距、勾底印色是否与印名对应、底下印谱是否只回显不参与点击。</p>
+    <p><b>数据与口径：</b>文案与字段取自 <code>gui/ui.html</code> 的 <code>#view-prefs</code>：「偏好」「输出格式」「EPUB」「AZW3」、返回箭头；三档的语义照现役 <code>prefTicks()</code>：两块印可同亮，只剩一块亮着时点它自己不动。手机端不出现内嵌字体、只留成书、输出到、删去原稿，也不画主题图标（主题在顶栏）。页脚 / 印谱里的「EPUB ＋ AZW3」只是把当前两块印读成一行，不新增设置。</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var FORMAT = "epub";
+  var body = document.body;
+  var live = document.getElementById("proto-live");
+  function setLive(msg) { if (live) { live.textContent = msg; } }
+  function ticks(f) { return { epub: f !== "azw3", azw3: f === "azw3" || f === "epub+azw3" }; }
+  function echoText(f) { return f === "epub" ? "EPUB" : (f === "azw3" ? "AZW3" : "EPUB ＋ AZW3"); }
+
+  function applyTheme(mode) {
+    body.setAttribute("data-theme", mode);
+    document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-theme-set") === mode ? "true" : "false");
+    });
+  }
+
+  function applyFormat(f) {
+    FORMAT = f;
+    var t = ticks(f);
+    document.querySelectorAll("[data-fmt]").forEach(function (el) {
+      var on = !!t[el.getAttribute("data-fmt")];
+      el.classList.toggle("on", on);
+      if (el.getAttribute("role") === "checkbox") { el.setAttribute("aria-checked", on ? "true" : "false"); }
+      else { el.setAttribute("aria-pressed", on ? "true" : "false"); }
+    });
+    document.querySelectorAll("[data-echo]").forEach(function (el) { el.textContent = echoText(f); });
+    document.querySelectorAll("[data-fmt-set]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-fmt-set") === f ? "true" : "false");
+    });
+  }
+
+  function applyPress(mode) {
+    document.querySelectorAll("[data-seal]").forEach(function (el) {
+      el.classList.toggle("is-pressed", mode === "epub" && el.getAttribute("data-seal") === "epub");
+    });
+    document.querySelectorAll("[data-press-set]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-press-set") === mode ? "true" : "false");
+    });
+  }
+
+  function applyAv(v) {
+    document.getElementById("phone-a").setAttribute("data-av", v);
+    document.querySelectorAll("[data-av-set]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-av-set") === v ? "true" : "false");
+    });
+  }
+
+  document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      applyTheme(b.getAttribute("data-theme-set"));
+      setLive("已切到" + (body.getAttribute("data-theme") === "dark" ? "深色" : "浅色") + "；深浅只换颜色变量，不动版式。");
+    });
+  });
+  document.querySelectorAll("[data-fmt-set]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      applyFormat(b.getAttribute("data-fmt-set"));
+      setLive("当前档位：" + echoText(FORMAT) + "。三稿同步。");
+    });
+  });
+  document.querySelectorAll("[data-press-set]").forEach(function (b) {
+    b.addEventListener("click", function () { applyPress(b.getAttribute("data-press-set")); });
+  });
+  document.querySelectorAll("[data-av-set]").forEach(function (b) {
+    b.addEventListener("click", function () { applyAv(b.getAttribute("data-av-set")); setLive("甲排法：" + (b.getAttribute("data-av-set") === "1" ? "一 · 版心" : "二 · 牌记") + "。" ); });
+  });
+
+  document.querySelectorAll("[data-fmt]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      var k = el.getAttribute("data-fmt");
+      var t = ticks(FORMAT);
+      var onNow = !!t[k];
+      var other = k === "epub" ? t.azw3 : t.epub;
+      var next = !onNow;
+      if (!next && !other) {
+        setLive("只剩这一块亮着：点它自己不动，不灭也不跳到另一块。");
+        return;
+      }
+      t[k] = next;
+      applyFormat(t.epub && t.azw3 ? "epub+azw3" : (t.azw3 ? "azw3" : "epub"));
+      setLive("已切到 " + echoText(FORMAT) + "。");
+    });
+  });
+
+  document.querySelectorAll("[data-back]").forEach(function (b) {
+    b.addEventListener("click", function () { setLive("点了返回：应回到上一页；原型停留。"); });
+  });
+
+  var initialTheme = "light";
+  var initialFmt = "epub";
+  var initialPress = "none";
+  var initialAv = "1";
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get("theme") === "dark") { initialTheme = "dark"; }
+    if (["epub", "epub+azw3", "azw3"].indexOf(q.get("fmt")) >= 0) { initialFmt = q.get("fmt"); }
+    if (q.get("press") === "epub") { initialPress = "epub"; }
+    if (q.get("av") === "2") { initialAv = "2"; }
+  } catch (e) {}
+  applyTheme(initialTheme);
+  applyFormat(initialFmt);
+  applyPress(initialPress);
+  applyAv(initialAv);
+})();
+</script>
+</body>
+</html>
