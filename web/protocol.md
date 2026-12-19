@@ -1,7 +1,7 @@
-# 活板网页版运行时协议（阶段 1A + 1B）
+# 活板网页版运行时协议（阶段 1A + 1B + 1C）
 
-- 状态：阶段一第二小单（1B）已更新契约；实现见 `web/boot.js`、`web/worker.js`、`web/py/web_boot.py`、`web/py/web_api.py`。1A 的 info / import_file / build / cancel 契约保持向后兼容（见「1A → 1B 变更」）。
-- 范围：1A 引擎信息、TXT 清洗摘要、EPUB 构建（fonts=false、无封面、固定 modified 仅测试用）、取消重建；1B 补齐复核数据链路（review / review_more / review_detail / apply_adjust / force_import / validate_adjust）与 EPUB 导入；封面、AZW3、内嵌字体、界面集成仍留给后续小单。
+- 状态：阶段一第三小单（1C）已更新契约；实现见 `web/boot.js`、`web/worker.js`、`web/py/web_boot.py`、`web/py/web_api.py`。1A 的 info / import_file / build / cancel 契约保持向后兼容（见「1A → 1B 变更」）。
+- 范围：1A 引擎信息、TXT 清洗摘要、EPUB 构建、取消重建；1B 复核数据链路（review / review_more / review_detail / apply_adjust / force_import / validate_adjust）与 EPUB 导入；1C 封面链路（素材/字体装载、pick_cover / preview_cover / 自动与来源封面、封底）与 AZW3(KF8) 导出、多产物 build。内嵌字体、界面集成仍留给后续小单。1C 的增量契约见文末「阶段 1C 增量契约」，与 1B 冲突处以 1C 为准。
 - 本文件是 RPC 与 `window.pywebview.api` 兼容桥字段契约的唯一来源；实现与自检以此为准。
 
 ## 分层与传输
@@ -194,3 +194,91 @@
 - `import_file` 支持 `.epub` 名称（走 EPUB 导入）；TXT 路径不变。
 - 错误对象可选 `error_title` / `can_continue`；`one_line_book` 可经 `force_import` 继续。
 - `job_poll` 错误结果增加 `cancelled` 之外的 `can_continue` 原样布尔与 `error_title` 后端值。
+
+## 阶段 1C 增量契约（封面链路 + AZW3）
+
+### 装载：封面素材与字体
+
+- manifest 新增字段（自检 serve 动态提供；产品构建时由静态 manifest 提供）：
+  - `guiAssetsBase`（默认 `/gui/assets/`）与 `guiAssets`：封面素材相对路径清单（实测 19 个文件：`textures/*.png` 9 张、`backgrounds/*.png` 9 张、`seal_plate_615x576.png` 1 张，合计约 1.2 MB 量级）。
+  - `fontBase`（默认 `/fonts/`）与 `coverFonts`：封面文字使用的字体文件名（1C 为 `["NotoSerifCJKsc-Regular.otf"]`，24,543,080 B）。
+- worker 在 `web_boot.bootstrap()` **之前**把 guiAssets 二进制写入 `/gui/assets/<rel>`（`gui.cover` 的 `_TEXTURES/_BACKGROUNDS` 在 import 时 glob，必须先到位）；`coverFonts` 在首次需要自动封面（`preview_cover` 非 source 或 `build coverMode='auto'`）时**懒加载**写入 `/fonts/<name>`（浏览器 HTTP 缓存生效；一次 worker 生命周期内只 fetch 一次）。封面不涉及内嵌字体功能，`build fonts` 仍必须 false。
+- `info` 结果新增：`guiAssetsCount:19`、`coverFonts:["NotoSerifCJKsc-Regular.otf"]`、`fontBase`；`phase:'1c'`。`gui.cover._font_dirs()` 在 Pyodide 里只解析到 `/fonts`，因此自动封面的 serif/sans 都取自 repo 字体（sans 回退 serif）；与桌面原生对照时桌面参考须同样把字体池限定为 repo `fonts/`，并注意桌面 Pillow 11.1 与 Pyodide Pillow 12.2 的栅格化差异。
+
+### Worker RPC：pick_cover
+
+- 请求：`{method:'pick_cover', params:{sessionId, bytes:<ArrayBuffer>, name:<string>}}`；`bytes` 经 transfer list 转移。
+- 语义：worker 写 `/work/incoming/<id>_cover.bin`，Python 调 `gui.api._normalize_cover_image(src, /work/<sessionId>/cover_custom.jpg, protect=(raw_path,))`（与桌面同一归一化链：EXIF 摆正 / 透明铺白底 / 等比缩到 1650×2200 内 / JPEG quality=88 optimize=True），把源图路径与归一化文件记入 `session.extra['cover_source'] / ['cover_custom_path']`。
+- 结果：`{data_url:<归一化 JPEG 的 data:image/jpeg;base64,...>, name:<安全文件名>}`；失败错误 `cover_failed`，`message` 形如「这张图读不了：UnidentifiedImageError: ...」，`error_title='这张图用不了'`。
+
+### Worker RPC：preview_cover
+
+- 请求：`{method:'preview_cover', params:{sessionId, opts}}`；`opts` 与桌面 `Jobs.Api.preview_cover` 一致：
+  - 自动档：`{title?, author?, look?, step?, current?, seen?}`（`look` 为 `all_looks` 队列项，可含 `kind:'tpl'|'bg'`；`step:true` 时用 `current`+`seen` 往后找没给过的；否则 `look` 或 `first_look(title)`）。
+  - 原书封面：`{source:true}`。
+- 结果（直接作为 RPC result，与桌面同形）：
+  - 自动档成功：`{data_url:"data:image/png;base64,..."(600×800 PNG), look:<队列项>, look_key:<look_key>, look_name:<label>, index:0, total:0, template?, theme?, background?}`。
+  - 原书封面成功：`{data_url:"data:image/png;base64,..."(最长边 600×800 PNG), look:null, look_key:"", look_name:"原书封面", source:true}`；没有原书封面返回 `{error:"这本书没有自带封面"}`。
+  - 其它错误以 `{error}` 返回（不抛）：`"清洗还没完成，稍等一下"`、`"本机 Pillow 不可用，画不了程序化封面"`、`"封面没画出来：<异常名>: <原文>"`、`"原书封面读不出来：<异常名>: <原文>"`。
+- 主线程兼容桥：`api.preview_cover(job_id, opts)` → 上述对象（worker/会话丢失时 resolve `{error, error_detail}`）。
+
+### 主线程桥：pick_cover（真实文件输入）与 discard
+
+- `api.pick_cover(job_id, input?)`：省略 `input` 时在 DOM 里创建真实 `<input type=file accept="image/*">`（`appendChild` 后 `click()`，监听 `change`/`cancel`），用户取消 resolve `{cancelled:true}`；读取图像字节后 POST 给 worker `pick_cover`；成功 resolve `{data_url, name}`；失败 resolve `{error, error_detail?}`。`input` 可选传文件令牌 / `Blob/File/ArrayBuffer/TypedArray` / `{bytes,name}`（拖放与自检自动化用，走同一 RPC/归一化路径）。
+- `api.discard(job_id)`：取该作业的 `sessionId`，调 worker RPC `discard_session({sessionId})` → 结果 `{ok:true, sessionId, discarded:true|false}`；boot resolve 该对象，worker 丢失/失败时 `{ok:false, error}`。会话被移除后旧 job_id 的 build/review 等会返回会话不存在；桌面 ② 页「取消」调用 `a.discard(jid)`（不等返回）。
+
+### Worker RPC：build（1C 扩展）
+
+- 请求参数：
+  `{sessionId, modified, fonts:false, format?:'epub'|'epub+azw3'|'azw3', azw3?:boolean, title?, author?, language?, coverMode?:'auto'|'image'|'source', coverLook?:<队列项>, cover_mode?, cover_look?}`。
+- 格式解析（与桌面 `gui.prefs.outputs_for` 同源）：
+  - 显式 `format` 合法时调 `prefs.outputs_for(format, None)`：`epub` → `('epub',)`；`epub+azw3` → `('epub','azw3')`；`azw3` → `('azw3',)`（仅 AZW3，忽略 `azw3` 勾）。
+  - 未给 `format`：`azw3:true` → `epub+azw3`；否则 `epub`（网页默认偏好 format=epub）。主线程桥 `api.build(job_id, options)` 按此归一化再下传；`api.build_epub` 是别名。ui.html 的 `startBuild` 传 `meta={title,author,language,outdir,azw3,cover_mode?,cover_look?}`，`outdir` 在网页端忽略，`azw3` 勾决定是否同时出 AZW3。
+- 元数据：`title = meta.title.strip()`；非空时写回 `book.title`；`author = meta.author（若键存在，可为空串）否则 book.author`；`language = meta.language or 'zh-CN'`；与桌面 `_meta_author` 一致；`book.encoding` 空时取会话报告编码。
+- 封面准备（桌面 `_cover_for_build/_back_for_build` 口径）：
+  - `coverMode='auto'`：`look = coverLook`（须为 `{kind:...}`）否则 `cover.first_look(title or book.title)`；`gui.cover.make_look(look, title, author)`（1200×1600，audit=True）→ 写 `/work/<sid>/cover.png`；`cover.make_back_cover(look)` → 写 `/work/<sid>/back.png`；任何一步失败按桌面吞掉（无封面/无封底，封底失败回落原书封底）；不生成任何封面时 `cover_path=None`。
+  - `coverMode='image'`：用 `pick_cover` 归一化好的 `/work/<sid>/cover_custom.jpg`（缺失时退回会话里 cover_source 重新归一化；再缺则无封面）。
+  - `coverMode='source'`：取 EPUB 导入的 `session.extra['source_cover']`（原书封面图 `/work/<sid>/images/...`），经同一 `_normalize_cover_image` 写到 `/work/<sid>/cover_source.jpg` 作为 `cover_path`；没有则无封面。
+  - 无 `coverMode` / 其它：无封面；非 auto 时若 EPUB 导入带原书封底（`source_back_cover`），仍作为 `back_cover` 传回（与桌面 `_back_for_build` 一致）。
+  - 封面/封底路径作为 `cover_path` / `back_cover` 传给 stock `huoban.epub.build_epub`；EPUB 导入的会话同时传 `image_dir`（`/work/<sid>/images`）。不修改 `epub.build_epub` 签名。
+- EPUB 生成：`er = epub.build_epub(book, title=..., author=..., language=..., modified=stamp, fonts=False, cover_path=..., back_cover=..., image_dir?)`；写入 `/work/<sid>/out/<stem>.epub`（`stem = safe_name(title or book.title or 源文件名主干, fallback='未命名')`）。
+- AZW3 生成（`want_azw3`）：
+  - 中间 EPUB：`want_epub` 时不另写，直接用 outdir 的 EPUB；仅 AZW3 时写 `/work/<sid>/step.epub`（**不**放进 outdir、**不**作为产物返回）。
+  - 调 `huoban.kf8.build(Path(epub_path), Path(/work/<sid>/out/<stem>.azw3), stamp=datetime.fromisoformat(stamp 的 +00:00))`；调用期间临时把 `kf8._iso_date` 钉成 `lambda: stamp.encode('ascii')`，`finally` 里还原（EXTH 106 与 PalmDB 时间都随 `modified`，与桌面原生参考在自检里同口径钉住后逐字节一致）。
+  - AZW3 产物为 `/work/<sid>/out/<stem>.azw3`；失败：想同时出 EPUB 时 `azw3={error}` 并追加一条 alerts（EPUB 仍成功）；只出 AZW3 时返回错误 `azw3_failed`（`error_title='打包失败'`）。
+- 结果（1C 多产物；`products` 内二进制 `data` 均为 transferable `ArrayBuffer`；worker 移除内部 `out_path` 并把所有 data buffer 放进 transfer list）：
+ ```
+{
+  "sessionId": "s1", "format": "epub+azw3" | "epub" | "azw3",
+  "modified": "2026-12-19T00:00:00Z", "fonts": false,
+  "products": [
+    {"kind":"epub","label":"EPUB3","filename":"高尔基-童年.epub","mime":"application/epub+zip","bytes":147868,"sha256":"...","chapters":12,"paragraphs":4040,"warnings":[],"warnings_count":0,"data":<ArrayBuffer>},
+    {"kind":"azw3","label":"AZW3（KF8）","filename":"高尔基-童年.azw3","mime":"application/vnd.amazon.mobi8-ebook","bytes":353855,"sha256":"...","warnings":[],"warnings_count":0,"seconds":0.4,"data":<ArrayBuffer>}
+  ],
+  "product": <primary 产物对象（epub 存在时是 epub，否则 azw3；与 products 中同一对象、含 data）>,
+  "azw3": {"path":"/work/s1/out/高尔基-童年.azw3","name":"高尔基-童年.azw3","size_bytes":353855,"seconds":0.4,"sha256":"...","record_count":N,"text_records":N} | {"error":"..."} | null,
+  "primary_kind": <不在最终结果里，worker 用于选 product>,
+  "timings": {"epub_ms": 123.4, "azw3_ms": 456.7, "total_ms": 600.1, "worker_ms": 700.0, "wall_ms": 710.0},
+  "cover_mode": "auto" | "image" | "source" | null,
+  "cover_artifacts": {"cover_png_bytes":..., "cover_png_sha256":"...", "cover_pixel_sha256":"...", "back_png_bytes":..., "back_png_sha256":"...", "back_pixel_sha256":"..."} | {"cover_jpeg_bytes":..., "cover_jpeg_sha256":"...", "cover_jpeg_pixel_sha256":"..."}, // auto 成功生成时为 PNG/封底哈希；image/source 成功取到封面时为归一化 JPEG 哈希
+  // 1B 的 _epub_summary 字段照旧合并（epub/name/stem/size_bytes/entries/chapters/paragraphs/title/author/fonts/warnings/problems/alerts/cover/outdir/report_path/rendered_paragraphs/azw3）
+}
+```
+  - `product` 保留为 1A/1B 兼容的单主产物字段（单一输出时即该产物；`epub+azw3` 时是 EPUB；`azw3` 单独输出时是 AZW3）；多产物调用方读 `products`，也可用 `azw3.sha256/size_bytes` 与 `products` 里的 azw3 对照。
+  - `_epub_summary` 的 `epub/name/stem/size_bytes` 按桌面口径取「最终产物」（有 EPUB 时是 EPUB；仅 AZW3 时是 AZW3 路径）；`entries/chapters/paragraphs/rendered_paragraphs/cover/problems` 仍来自 EPUB 结果；`cover` 为嵌入封面经 `_cover_preview` 的缩略 data_url（没有封面为空串）。
+  - `cover_artifacts` 是封面文件的字节 sha256 与解码后 RGBA 像素 sha256（Pillow 读取后计算），供跨端对照「逐字节 / 逐像素」用；不是界面消费字段。auto 为 `cover_png_*` / `back_png_*`；image 为 `cover_jpeg_*`（pick_cover 归一化后的 JPEG）；source 为 `cover_jpeg_*`（原书封面经同一 _normalize_cover_image 的输出）。
+  - `fonts` 仍固定 false（内嵌字体尚未实现）。
+- 错误：`unsupported`（format 非法 / fonts=true）、`no_session`、`bad_request`、`azw3_failed`、`build_failed`；`error_title` 默认「打包失败」。
+
+### 能力开关（1C）
+
+- `capabilities = {web:true, phase:'1c', methods:{info, app_info, import_file, job_poll, build, build_epub, cancel, review, review_more, review_detail, apply_adjust, force_import, pick_cover, preview_cover, discard}, features:{importTxt:true, importEpub:true, review:true, applyAdjust:true, forceImport:true, cover:true, coverPreview:true, azw3:true, fonts:false, prefsLocalStorage:false, download:false, outputDirectory:false, openInExplorer:false, openFile:false, reveal:false, pickDirectory:false, deleteSource:false, singleFile:false, contextMenu:false}, cuts:[...同 1B...]}`。
+- 版本：boot 的 `window.HuobanWeb.version / getStatus().version` 为 `'1c'`；worker `WORKER_VERSION` 为 `'1c'`。
+
+### 1B → 1C 变更（向后兼容）
+
+- 保留：info/import_file/job_poll/cancel/review*/apply_adjust/force_import 全部不变；EPUB-only build 的 `product` 字段与 1A/1B 完全相同（仍是含 `data` 的 EPUB 产物），`fonts:false`；默认 `format`（缺省且无 azw3）仍只出 EPUB。
+- 新增：`products` 数组、`azw3`、`cover_mode`、`cover_artifacts`、`timings.azw3_ms`；build 支持 `format` 三档与 `azw3` 勾、`title/author/language/coverMode/coverLook`。
+- 新 RPC：`pick_cover`、`preview_cover`、`discard_session`；主线程桥新增 `api.pick_cover / api.preview_cover / api.discard`。
+- 仅 AZW3 时 outdir 只有 .azw3（中间 EPUB 只在 `/work/<sid>/step.epub`，不出现在 `products` / `product` / 用户产物目录）。
+

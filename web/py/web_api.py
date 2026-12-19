@@ -253,6 +253,98 @@ def import_file(upload_path, name="", source="", expected_sha256="", session_id=
         return _err("import_failed", str(exc) or repr(exc), traceback.format_exc())
 
 
+def preview_cover(session_id, opts=None):
+    """对应桌面 Jobs.Api.preview_cover：封面预览 PNG data_url（600×800）或原书封面缩略图。"""
+    try:
+        from gui import cover as cover_mod
+        opts = dict(opts or {})
+        step = bool(opts.get("step"))
+        seen = opts.get("seen")
+        seen = [str(x) for x in seen] if isinstance(seen, (list, tuple)) else []
+        look = opts.get("look")
+        look = dict(look) if isinstance(look, dict) and look.get("kind") else None
+        if not cover_mod.available():
+            return _ok({"error": "本机 Pillow 不可用，画不了程序化封面"})
+        sess = _SESSIONS.get(str(session_id))
+        if sess is None or sess.result is None:
+            return _ok({"error": "清洗还没完成，稍等一下"})
+        if opts.get("source"):
+            src = sess.extra.get("source_cover")
+            if not src or not Path(src).is_file():
+                return _ok({"error": "这本书没有自带封面"})
+            try:
+                import io as _io
+                from PIL import Image, ImageOps
+                with Image.open(src) as im:
+                    im = ImageOps.exif_transpose(im)
+                    if im.mode in ("RGBA", "LA", "P"):
+                        im = im.convert("RGBA")
+                        bg = Image.new("RGB", im.size, (255, 255, 255))
+                        bg.paste(im, mask=im.split()[-1])
+                        im = bg
+                    else:
+                        im = im.convert("RGB")
+                    im.thumbnail((600, 800), Image.LANCZOS)
+                    buf = _io.BytesIO()
+                    im.save(buf, format="PNG", optimize=True)
+            except Exception as exc:  # noqa: BLE001
+                return _ok({"error": "原书封面读不出来：%s: %s" % (type(exc).__name__, exc)})
+            return _ok({"data_url": "data:image/png;base64," + gapi._b64(buf.getvalue()), "look": None, "look_key": "", "look_name": "原书封面", "source": True})
+        book = sess.result.book
+        title = str(opts.get("title") or "").strip() or (book.title or "")
+        author = gapi._meta_author(opts, book)
+        try:
+            if look is None and (not step):
+                look = cover_mod.first_look(title)
+            elif step:
+                cur = str(opts.get("current") or (cover_mod.look_key(look) if look else "")) or None
+                look = cover_mod.next_look(title, cur, seen)
+            data = cover_mod.make_look(look, title, author, width=600, height=800, audit=False)
+        except Exception as exc:  # noqa: BLE001
+            return _ok({"error": "封面没画出来：%s: %s" % (type(exc).__name__, exc)})
+        if not data:
+            return _ok({"error": "封面没画出来"})
+        key = cover_mod.look_key(look)
+        return _ok({
+            "data_url": "data:image/png;base64," + gapi._b64(data),
+            "look": look,
+            "look_key": key,
+            "look_name": look.get("label") or "",
+            "index": 0,
+            "total": 0,
+            "template": look.get("template"),
+            "theme": look.get("theme"),
+            "background": look.get("background"),
+        })
+    except Exception as exc:  # noqa: BLE001
+        return _ok({"error": "封面没画出来：%s: %s" % (type(exc).__name__, exc)})
+
+
+def pick_cover(session_id, upload_path="", name="cover_image"):
+    """对应桌面 Jobs.Api.pick_cover：归一化用户选的封面图并记在会话上（返回 data_url）。"""
+    try:
+        sess = _SESSIONS.get(str(session_id))
+        if sess is None or sess.result is None:
+            return _err("no_session", "这次会话已经不在了，请重新拖一次文件", error_title="选图失败")
+        target = Path(sess.work) / "cover_custom.jpg"
+        try:
+            data_url = gapi._normalize_cover_image(Path(upload_path), target, protect=(Path(sess.raw_path),))
+        except Exception as exc:  # noqa: BLE001
+            return _err("cover_failed", "这张图读不了：%s: %s" % (type(exc).__name__, exc), "", error_title="这张图用不了")
+        sess.extra["cover_source"] = str(upload_path)
+        sess.extra["cover_custom_path"] = str(target)
+        return _ok({"data_url": data_url, "name": _safe_name(name, "cover_image")})
+    except Exception as exc:  # noqa: BLE001
+        return _err("cover_failed", "这张图读不了：%s: %s" % (type(exc).__name__, exc), traceback.format_exc())
+
+
+def discard_session(session_id):
+    sid = str(session_id)
+    sess = _SESSIONS.pop(sid, None)
+    return _ok({"ok": True, "sessionId": sid, "discarded": sess is not None})
+
+
+
 def _session_or_error(session_id):
     sess = _SESSIONS.get(str(session_id))
     if sess is None:
@@ -369,13 +461,120 @@ def review_detail(session_id, key="", index=0):
         return _err("review_failed", str(exc) or repr(exc), traceback.format_exc())
 
 
-def build(session_id="", modified="", fonts=False, format="epub"):
+def _cover_file_artifacts(path, prefix):
+    """归一化封面文件的字节/像素 sha256（自检对照用，不是界面字段）。"""
+    tp = Path(path)
+    data = tp.read_bytes()
+    out = {prefix + "_bytes": len(data), prefix + "_sha256": hashlib.sha256(data).hexdigest()}
     try:
-        fmt = str(format or "epub").strip().lower()
-        if fmt != "epub":
-            return _err("unsupported", "阶段 1B 的 build 只支持 EPUB（format=epub）", "format=%r" % (format,))
+        import io as _io
+        from PIL import Image
+        with Image.open(_io.BytesIO(data)) as im:
+            out[prefix + "_pixel_sha256"] = hashlib.sha256(im.convert("RGBA").tobytes()).hexdigest()
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _cover_for_build(sess, mode, look_in, title_for, author_for):
+    """按桌面 gui/jobs.py::_cover_for_build / _back_for_build 口径准备封面与封底，返回 (cover_path, back_path, artifacts)。"""
+    from gui import cover as cover_mod
+    work = Path(sess.work)
+    work.mkdir(parents=True, exist_ok=True)
+    src_back = sess.extra.get("source_back_cover")
+    keep_back = str(src_back) if src_back and Path(src_back).is_file() else None
+    cover_path = None
+    back_path = keep_back
+    artifacts = None
+    mode = str(mode or "").strip()
+    if mode == "auto":
+        look = dict(look_in) if isinstance(look_in, dict) and look_in.get("kind") else None
+        if look is None:
+            try:
+                look = cover_mod.first_look(title_for)
+            except Exception:  # noqa: BLE001 - 素材缺失等同桌面 _cover_for_build 返回 None
+                look = None
+        if look is not None:
+            data = None
+            try:
+                data = cover_mod.make_look(look, title_for, author_for)
+            except Exception:  # noqa: BLE001
+                data = None
+            if data:
+                cp = work / "cover.png"
+                cp.write_bytes(data)
+                cover_path = str(cp)
+                art = {"cover_png_bytes": len(data), "cover_png_sha256": hashlib.sha256(data).hexdigest()}
+                try:
+                    import io as _io
+                    from PIL import Image
+                    with Image.open(_io.BytesIO(data)) as im:
+                        art["cover_pixel_sha256"] = hashlib.sha256(im.convert("RGBA").tobytes()).hexdigest()
+                except Exception:  # noqa: BLE001
+                    pass
+                backdata = None
+                try:
+                    backdata = cover_mod.make_back_cover(look)
+                except Exception:  # noqa: BLE001
+                    backdata = None
+                if backdata:
+                    bp = work / "back.png"
+                    bp.write_bytes(backdata)
+                    back_path = str(bp)
+                    art["back_png_bytes"] = len(backdata)
+                    art["back_png_sha256"] = hashlib.sha256(backdata).hexdigest()
+                    try:
+                        import io as _io2
+                        from PIL import Image
+                        with Image.open(_io2.BytesIO(backdata)) as im2:
+                            art["back_pixel_sha256"] = hashlib.sha256(im2.convert("RGBA").tobytes()).hexdigest()
+                    except Exception:  # noqa: BLE001
+                        pass
+                artifacts = art
+    elif mode == "image":
+        target = sess.extra.get("cover_custom_path")
+        if target and Path(target).is_file():
+            cover_path = str(target)
+        else:
+            src = sess.extra.get("cover_source")
+            if src and Path(src).is_file():
+                try:
+                    tp = work / "cover_custom.jpg"
+                    gapi._normalize_cover_image(Path(src), tp, protect=(Path(sess.raw_path),))
+                    sess.extra["cover_custom_path"] = str(tp)
+                    cover_path = str(tp)
+                except Exception:  # noqa: BLE001
+                    cover_path = None
+        if cover_path:
+            artifacts = _cover_file_artifacts(cover_path, "cover_jpeg")
+    elif mode == "source":
+        src = sess.extra.get("source_cover")
+        if src and Path(src).is_file():
+            tp = work / "cover_source.jpg"
+            try:
+                gapi._normalize_cover_image(Path(src), tp, protect=(Path(sess.raw_path),))
+                cover_path = str(tp)
+            except Exception:  # noqa: BLE001
+                cover_path = None
+        if cover_path:
+            artifacts = _cover_file_artifacts(cover_path, "cover_jpeg")
+    return cover_path, back_path, artifacts
+
+
+def build(session_id="", modified="", fonts=False, format="epub", meta=None):
+    try:
+        meta = dict(meta or {})
+        fmt = str(format or "").strip().lower()
+        if fmt not in ("", "epub", "epub+azw3", "azw3"):
+            return _err("unsupported", "不支持的输出格式：%s（只接受 epub / epub+azw3 / azw3）" % (format,), "format=%r" % (format,))
+        if not fmt:
+            fmt = "epub+azw3" if bool(meta.get("azw3")) else "epub"
+        from gui import prefs as prefs_mod
+        kinds = prefs_mod.outputs_for(fmt, None)
+        want_epub = "epub" in kinds
+        want_azw3 = "azw3" in kinds
         if bool(fonts):
-            return _err("unsupported", "阶段 1B 不支持内嵌字体（fonts 必须为 false）", "fonts=%r" % (fonts,))
+            return _err("unsupported", "阶段 1C 不支持内嵌字体（fonts 必须为 false）", "fonts=%r" % (fonts,))
         sess, err = _session_or_error(session_id)
         if err:
             return err
@@ -385,63 +584,149 @@ def build(session_id="", modified="", fonts=False, format="epub"):
         from huoban import epub
 
         book = sess.result.book
+        title_meta = str(meta.get("title") or "").strip()
+        author_meta = str(meta.get("author") or "").strip() if "author" in meta else str(getattr(book, "author", "") or "").strip()
+        language = str(meta.get("language") or "").strip() or "zh-CN"
+        if title_meta:
+            book.title = title_meta
+        book.author = author_meta
+        if not book.encoding:
+            try:
+                book.encoding = (sess.result.report.get("encoding") or {}).get("chosen", "")
+            except Exception:  # noqa: BLE001
+                pass
+
+        mode = str(meta.get("coverMode") or meta.get("cover_mode") or "").strip()
+        look_in = meta.get("coverLook") if meta.get("coverLook") is not None else meta.get("cover_look")
+        title_for_cover = title_meta or (book.title or "")
+        cover_path, back_path, cover_artifacts = _cover_for_build(sess, mode, look_in, title_for_cover, author_meta)
+        stem = gapi.safe_name(title_meta or book.title or os.path.splitext(sess.name)[0], fallback="未命名")
+
+        epub_kwargs = {
+            "modified": stamp,
+            "fonts": False,
+            "title": title_meta or None,
+            "author": author_meta or None,
+            "language": language,
+            "cover_path": cover_path,
+            "back_cover": back_path,
+        }
+        if sess.kind == "epub" and sess.images_dir:
+            epub_kwargs["image_dir"] = sess.images_dir
         t0 = time.perf_counter()
-        if sess.kind == "epub":
-            kwargs = {"modified": stamp, "fonts": False}
-            if sess.images_dir:
-                kwargs["image_dir"] = sess.images_dir
-            er = epub.build_epub(book, **kwargs)
-        else:
-            er = epub.build_epub(book, modified=stamp, fonts=False)
+        er = epub.build_epub(book, **epub_kwargs)
         t1 = time.perf_counter()
         data = er.data
         sha = hashlib.sha256(data).hexdigest()
-        stem = os.path.splitext(sess.name)[0] or "book"
-        filename = _safe_name(stem + ".epub", "book.epub")
         os.makedirs(str(sess.outdir), exist_ok=True)
-        out_path = str(sess.outdir / filename)
-        with open(out_path, "wb") as fh:
+        epub_path = str(sess.outdir / _safe_name(stem + ".epub", "book.epub"))
+        step_path = str(sess.work / "step.epub")
+        epub_file_path = epub_path if want_epub else step_path
+        os.makedirs(os.path.dirname(epub_file_path), exist_ok=True)
+        with open(epub_file_path, "wb") as fh:
             fh.write(data)
+        timings = {"epub_ms": _ms(t0, t1)}
+        products = []
+        if want_epub:
+            products.append({
+                "kind": "epub",
+                "label": "EPUB3",
+                "filename": os.path.basename(epub_path),
+                "mime": "application/epub+zip",
+                "bytes": len(data),
+                "sha256": sha,
+                "chapters": int(er.chapters),
+                "paragraphs": int(er.paragraphs),
+                "warnings": [str(w) for w in er.warnings],
+                "warnings_count": len(er.warnings),
+                "out_path": epub_path,
+            })
+        azw3_info = None
+        t_az = time.perf_counter()
+        if want_azw3:
+            from datetime import datetime
+            from huoban import kf8 as kf8_mod
+            azw3_path = str(sess.outdir / _safe_name(stem + ".azw3", "book.azw3"))
+            stamp_dt = datetime.fromisoformat(stamp.replace("Z", "+00:00")) if stamp.endswith("Z") else datetime.fromisoformat(stamp)
+            old_iso = kf8_mod._iso_date
+            kf8_mod._iso_date = lambda _s=stamp: _s.encode("ascii")
+            try:
+                t_k0 = time.perf_counter()
+                got = kf8_mod.build(Path(epub_file_path), Path(azw3_path), stamp=stamp_dt)
+                t_k1 = time.perf_counter()
+            except Exception as exc:  # noqa: BLE001
+                if not want_epub:
+                    return _err("azw3_failed", "AZW3 没能生成：%s" % (str(exc) or repr(exc)), traceback.format_exc(), error_title="打包失败")
+                azw3_info = {"error": str(exc) or repr(exc)}
+            else:
+                az_bytes = Path(azw3_path).read_bytes()
+                az_sha = hashlib.sha256(az_bytes).hexdigest()
+                azw3_info = {
+                    "path": azw3_path,
+                    "name": os.path.basename(azw3_path),
+                    "size_bytes": len(az_bytes),
+                    "seconds": round(t_k1 - t_k0, 1),
+                    "sha256": az_sha,
+                    "record_count": getattr(got, "record_count", None),
+                    "text_records": getattr(got, "text_records", None),
+                }
+                products.append({
+                    "kind": "azw3",
+                    "label": "AZW3（KF8）",
+                    "filename": os.path.basename(azw3_path),
+                    "mime": "application/vnd.amazon.mobi8-ebook",
+                    "bytes": len(az_bytes),
+                    "sha256": az_sha,
+                    "warnings": [],
+                    "warnings_count": 0,
+                    "seconds": round(t_k1 - t_k0, 3),
+                    "out_path": azw3_path,
+                })
+            finally:
+                kf8_mod._iso_date = old_iso
+        timings["azw3_ms"] = _ms(t_az, time.perf_counter()) if want_azw3 else 0.0
+        timings["total_ms"] = _ms(t0, time.perf_counter())
+        primary_kind = "epub" if want_epub else "azw3"
+        final_path = epub_path if want_epub else (azw3_info or {}).get("path", "")
 
-        timings = {"epub_ms": _ms(t0, t1), "total_ms": _ms(t0, t1)}
-        product = {
-            "kind": "epub",
-            "label": "EPUB3",
-            "filename": filename,
-            "mime": "application/epub+zip",
-            "bytes": len(data),
-            "sha256": sha,
-            "chapters": int(er.chapters),
-            "paragraphs": int(er.paragraphs),
-            "warnings": [str(w) for w in er.warnings],
-            "warnings_count": len(er.warnings),
-            "out_path": out_path,
-        }
         result = {
             "sessionId": sess.session_id,
-            "format": "epub",
+            "format": fmt,
             "modified": stamp,
             "fonts": False,
-            "product": product,
+            "products": products,
+            "primary_kind": primary_kind,
+            "azw3": azw3_info,
             "timings": timings,
+            "cover_mode": mode or None,
         }
-        # 复用桌面 ⑤ payload 纯函数（_epub_summary）：与 ui.html renderDone 消费字段对齐。
+        if cover_artifacts:
+            result["cover_artifacts"] = cover_artifacts
         try:
             problems = gapi.validate_items(book)
-            es = gapi._epub_summary(er, Path(out_path), book, problems, cover_path=None, meta_problem="", report_dir=sess.work)
+            es = gapi._epub_summary(er, Path(final_path), book, problems, cover_path=Path(cover_path) if cover_path else None, meta_problem="", report_dir=sess.work)
             for key, value in es.items():
                 result[key] = value
-            result["format"] = "epub"
-            result["modified"] = stamp
-            result["fonts"] = False
-            result["product"] = product
-            result["timings"] = timings
         except Exception as exc:  # noqa: BLE001 - ⑤摘要拼装失败不遮住产物字节
             result["summary_error"] = str(exc) or repr(exc)
+        result["sessionId"] = sess.session_id
+        result["format"] = fmt
+        result["modified"] = stamp
+        result["fonts"] = False
+        result["products"] = products
+        result["primary_kind"] = primary_kind
+        result["azw3"] = azw3_info
+        result["timings"] = timings
+        result["cover_mode"] = mode or None
+        if cover_artifacts:
+            result["cover_artifacts"] = cover_artifacts
+        if azw3_info and azw3_info.get("error"):
+            alerts = result.get("alerts")
+            if isinstance(alerts, list):
+                alerts.append({"level": "layout", "text": "AZW3 没能生成：%s（EPUB 不受影响）" % azw3_info["error"]})
         return _ok(result)
     except Exception as exc:  # noqa: BLE001
         return _err("build_failed", str(exc) or repr(exc), traceback.format_exc(), error_title="打包失败")
-
 
 def dispatch(method, params_json=""):
     try:
@@ -460,12 +745,27 @@ def dispatch(method, params_json=""):
                 params.get("sessionId", ""),
             )
         elif method == "build":
+            meta = {}
+            for key in ("azw3", "title", "author", "language", "coverMode", "coverLook"):
+                if key in params:
+                    meta[key] = params[key]
+            if "cover_mode" in params and "coverMode" not in meta:
+                meta["coverMode"] = params["cover_mode"]
+            if "cover_look" in params and "coverLook" not in meta:
+                meta["coverLook"] = params["cover_look"]
             env = build(
                 params.get("sessionId", ""),
                 params.get("modified", ""),
                 params.get("fonts", False),
-                params.get("format", "epub"),
+                params.get("format", ""),
+                meta,
             )
+        elif method == "pick_cover":
+            env = pick_cover(params.get("sessionId", ""), params.get("uploadPath", ""), params.get("name", "cover_image"))
+        elif method == "preview_cover":
+            env = preview_cover(params.get("sessionId", ""), params.get("opts") or {})
+        elif method == "discard_session":
+            env = discard_session(params.get("sessionId", ""))
         elif method == "validate_adjust":
             env = validate_adjust(params.get("sessionId", ""), params.get("adjust"))
         elif method == "apply_adjust":

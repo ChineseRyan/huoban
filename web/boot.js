@@ -11,23 +11,24 @@
     pyodideBase: '/pyodide/',
     manifestUrl: '/web/manifest.json',
     modifiedDefault: '2026-12-19T00:00:00Z',
-    phase: '1b'
+    phase: '1c'
   };
   var userCfg = (window.HUOBAN_WEB_CONFIG && typeof window.HUOBAN_WEB_CONFIG === 'object') ? window.HUOBAN_WEB_CONFIG : {};
   var cfg = Object.assign({}, DEFAULTS, userCfg);
 
   var CAPABILITIES = {
     web: true,
-    phase: '1b',
+    phase: '1c',
     methods: {
       info: true, app_info: true, import_file: true, job_poll: true,
       build: true, build_epub: true, cancel: true,
       review: true, review_more: true, review_detail: true,
-      apply_adjust: true, force_import: true
+      apply_adjust: true, force_import: true,
+      pick_cover: true, preview_cover: true, discard: true
     },
     features: {
       importTxt: true, importEpub: true, review: true, applyAdjust: true, forceImport: true,
-      cover: false, coverPreview: false, azw3: false, fonts: false,
+      cover: true, coverPreview: true, azw3: true, fonts: false,
       prefsLocalStorage: false, download: false,
       outputDirectory: false, openInExplorer: false, openFile: false, reveal: false,
       pickDirectory: false, deleteSource: false, singleFile: false, contextMenu: false
@@ -303,14 +304,30 @@
     if (state.activeJobId) return Promise.resolve(noActiveJobError());
     var sess = resolveBuildSession(jobId);
     if (sess.error) return Promise.resolve({ error: sess.error, error_title: '无法打包', error_detail: '', error_code: sess.error_code || 'no_session', can_continue: false });
-    var format = options.format || 'epub';
-    if (format !== 'epub') return Promise.resolve({ error: '阶段 1B 的 build 只支持 EPUB（format=epub）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
-    if (options.fonts) return Promise.resolve({ error: '阶段 1B 不支持内嵌字体（fonts 必须为 false）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
+    var rawFmt = options.format;
+    var fmt;
+    if (rawFmt !== undefined && rawFmt !== null && rawFmt !== '') {
+      fmt = String(rawFmt).trim().toLowerCase();
+      if (['epub', 'epub+azw3', 'azw3'].indexOf(fmt) < 0) return Promise.resolve({ error: '不支持的输出格式：' + rawFmt + '（只接受 epub / epub+azw3 / azw3）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
+    } else {
+      fmt = options.azw3 === true ? 'epub+azw3' : 'epub';
+    }
+    if (options.fonts) return Promise.resolve({ error: '阶段 1C 不支持内嵌字体（fonts 必须为 false）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
+    var coverMode = options.cover_mode !== undefined ? options.cover_mode : options.coverMode;
+    var coverLook = options.cover_look !== undefined ? options.cover_look : options.coverLook;
+    if (coverMode !== undefined && coverMode !== null && coverMode !== '' && ['auto', 'image', 'source'].indexOf(String(coverMode)) < 0) {
+      return Promise.resolve({ error: '不支持的封面模式：' + coverMode, error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
+    }
     var modified = options.modified || cfg.modifiedDefault;
     var job = newJob('build');
     job.sessionId = sess.sessionId;
+    var rpcParams = { sessionId: sess.sessionId, modified: modified, fonts: false, format: fmt };
+    ['title', 'author', 'language'].forEach(function (k) { if (options[k] !== undefined) rpcParams[k] = options[k]; });
+    if (coverMode !== undefined && coverMode !== null && coverMode !== '') rpcParams.coverMode = String(coverMode);
+    if (coverLook !== undefined && coverLook !== null) rpcParams.coverLook = coverLook;
+    if (options.azw3 !== undefined) rpcParams.azw3 = !!options.azw3;
     runJob(job, async function (jobRef) {
-      var res = await rpc('build', { sessionId: sess.sessionId, modified: modified, fonts: false, format: 'epub' });
+      var res = await rpc('build', rpcParams);
       if (jobRef.status !== 'running') return res;
       res.job_id = jobRef.id;
       res.timings = res.timings || {};
@@ -320,6 +337,88 @@
     return Promise.resolve({ job_id: job.id });
   };
   api.build_epub = api.build;
+
+  function pickImageFile() {
+    return new Promise(function (resolve) {
+      var input;
+      try { input = document.createElement('input'); } catch (e) { resolve(null); return; }
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.style.position = 'fixed';
+      input.style.left = '-9999px';
+      input.style.top = '0';
+      document.body.appendChild(input);
+      var settled = false;
+      function finish(file) {
+        if (settled) return;
+        settled = true;
+        try { input.remove(); } catch (e) { /* ignore */ }
+        resolve(file || null);
+      }
+      input.addEventListener('change', function () { finish(input.files && input.files[0] ? input.files[0] : null); });
+      input.addEventListener('cancel', function () { finish(null); });
+      try { input.click(); } catch (e) { finish(null); }
+    });
+  }
+
+  api.preview_cover = function (jobId, opts) {
+    var r = sessionFromJob(jobId);
+    if (r.error) return Promise.resolve({ error: r.error });
+    return rpc('preview_cover', { sessionId: r.sessionId, opts: opts || {} }).then(function (res) {
+      return res || { error: '封面没画出来' };
+    }).catch(function (e) {
+      var er = normalizeError(e);
+      return { error: er.message || '封面没画出来', error_detail: er.detail || '' };
+    });
+  };
+
+  api.pick_cover = function (jobId, input) {
+    var r = sessionFromJob(jobId);
+    if (r.error) return Promise.resolve({ error: r.error });
+    var sessionId = r.sessionId;
+    return (async function () {
+      var rec = null;
+      if (input === undefined || input === null) {
+        var file = await pickImageFile();
+        if (!file) return { cancelled: true };
+        rec = { data: file, name: normalizeName(file.name || 'cover_image') };
+      } else if (typeof input === 'string') {
+        rec = state.files.get(input);
+        if (!rec) return { error: '文件令牌不存在或已失效：' + input };
+      } else if (isBlobLike(input) || isBinary(input)) {
+        rec = { data: input, name: normalizeName((input && input.name) || 'cover_image') };
+      } else if (input && typeof input === 'object' && (input.bytes !== undefined || input.buffer !== undefined)) {
+        var data = input.bytes !== undefined ? input.bytes : input.buffer;
+        if (!isBlobLike(data) && !isBinary(data)) return { error: '封面输入对象里的 bytes 不是二进制数据' };
+        rec = { data: data, name: normalizeName(input.name || 'cover_image') };
+      } else {
+        return { error: '封面输入无效（需要图片令牌、Blob/File、ArrayBuffer 或 {bytes,name}）' };
+      }
+      var name = normalizeName(rec.name || 'cover_image');
+      try {
+        var bytes = await inputBytes(rec);
+        var res = await rpc('pick_cover', { sessionId: sessionId, bytes: bytes, name: name }, [bytes]);
+        return res || {};
+      } catch (e) {
+        var er = normalizeError(e);
+        return { error: er.message || '封面处理失败', error_detail: er.detail || '' };
+      }
+    })().catch(function (e) {
+      var er = normalizeError(e);
+      return { error: er.message || '封面处理失败', error_detail: er.detail || '' };
+    });
+  };
+
+  api.discard = function (jobId) {
+    var r = sessionFromJob(jobId);
+    if (r.error) return Promise.resolve({ ok: false, error: r.error });
+    return rpc('discard_session', { sessionId: r.sessionId }).then(function (res) {
+      return res || { ok: true };
+    }).catch(function (e) {
+      var er = normalizeError(e);
+      return { ok: false, error: er.message || '会话清理失败' };
+    });
+  };
 
   api.apply_adjust = function (jobId, adjust) {
     if (state.activeJobId) return Promise.resolve({ job_id: '', error: '这本书正在处理，请等它完成' });
@@ -424,7 +523,7 @@
     var jobs = [];
     state.jobs.forEach(function (j) { jobs.push({ id: j.id, kind: j.kind, status: j.status, sessionId: j.sessionId }); });
     return {
-      version: '1b',
+      version: '1c',
       config: { workerUrl: cfg.workerUrl, pyodideBase: cfg.pyodideBase, manifestUrl: cfg.manifestUrl, modifiedDefault: cfg.modifiedDefault },
       workerEpoch: state.workerEpoch,
       workerRestarts: state.workerRestarts,
@@ -440,7 +539,7 @@
   }
 
   window.HuobanWeb = {
-    version: '1b',
+    version: '1c',
     config: cfg,
     capabilities: cloneCapabilities(),
     registerFile: registerFile,

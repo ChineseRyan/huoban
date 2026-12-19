@@ -2,7 +2,7 @@
    module worker：加载钉死版本 Pyodide 314.0.8，按 manifest 把 huoban 19 模块、platform_layer.py、
    gui 纯逻辑模块与 web/py 薄适配写入 MEMFS，经 RPC 执行 import_file / build / info。
    失败一律回 {ok:false, error:{code,message,detail}}，不向主线程抛异常。 */
-const WORKER_VERSION = '1a';
+const WORKER_VERSION = '1c';
 const qs = new URL(self.location.href).searchParams;
 const PYODIDE_BASE = qs.get('pyodideBase') || '/pyodide/';
 const MANIFEST_URL = qs.get('manifestUrl') || '/web/manifest.json';
@@ -61,6 +61,15 @@ async function fetchJson(url) {
   if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
   return await r.json();
 }
+async function fetchBinary(url) {
+  var r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
+  return new Uint8Array(await r.arrayBuffer());
+}
+function ensureFsDir(path) {
+  var idx = path.lastIndexOf('/');
+  if (idx > 0) py.FS.mkdirTree(path.slice(0, idx));
+}
 function pyCall(method, params) {
   py.globals.set('_WEB_REQ_METHOD', method);
   py.globals.set('_WEB_REQ_PARAMS', JSON.stringify(params || {}));
@@ -109,6 +118,20 @@ async function initEngine() {
   py.FS.mkdirTree('/out');
   files.forEach(function (f) { py.FS.writeFile(f.fs, f.text); });
 
+  // 封面素材：必须在 bootstrap 导入 gui.cover 之前写入（_TEXTURES/_BACKGROUNDS 在 import 时 glob）
+  var guiAssets = (Array.isArray(manifest.guiAssets) ? manifest.guiAssets : []).filter(function (n) {
+    return typeof n === 'string' && n && n.indexOf('..') < 0 && n.charAt(0) !== '/';
+  });
+  var guiAssetsBase = manifest.guiAssetsBase || '/gui/assets/';
+  if (guiAssets.length) {
+    var assetBufs = await Promise.all(guiAssets.map(function (rel) { return fetchBinary(resolveAsset(guiAssetsBase, rel)); }));
+    for (var ai = 0; ai < guiAssets.length; ai++) {
+      var assetPath = '/gui/assets/' + guiAssets[ai];
+      ensureFsDir(assetPath);
+      py.FS.writeFile(assetPath, assetBufs[ai]);
+    }
+  }
+
   post({ v: 1, event: 'progress', stage: 'loading-packages' });
   var pkgs = (Array.isArray(manifest.optionalPackages) ? manifest.optionalPackages : ['pillow', 'fonttools']).map(String);
   var packageLoad = { requested: pkgs.slice(), loaded: [], errors: {} };
@@ -135,13 +158,16 @@ async function initEngine() {
 
   engineInfo = {
     apiVersion: 1,
-    phase: '1a',
+    phase: '1c',
     workerVersion: WORKER_VERSION,
     huobanVersion: boot.huobanVersion,
     pythonVersion: boot.pythonVersion,
     pyodideVersion: String(py.version || ''),
     modulesCount: modules.length,
     guiModules: guiModules.slice(),
+    guiAssetsCount: guiAssets.length,
+    coverFonts: (Array.isArray(manifest.coverFonts) ? manifest.coverFonts : []).map(String),
+    fontBase: manifest.fontBase || '/fonts/',
     guiLoaded: boot.guiLoaded || [],
     guiErrors: boot.guiErrors || {},
     optionalPackages: boot.optionalPackages || {},
@@ -152,6 +178,25 @@ async function initEngine() {
   };
   post({ v: 1, event: 'ready', info: engineInfo });
   return engineInfo;
+}
+
+var coverFontsPromise = null;
+function ensureCoverFonts() {
+  if (coverFontsPromise) return coverFontsPromise;
+  var names = (engineInfo && Array.isArray(engineInfo.coverFonts)) ? engineInfo.coverFonts : [];
+  if (!names.length) { coverFontsPromise = Promise.resolve(false); return coverFontsPromise; }
+  coverFontsPromise = (async function () {
+    py.FS.mkdirTree('/fonts');
+    var base = engineInfo.fontBase || '/fonts/';
+    for (var i = 0; i < names.length; i++) {
+      var name = String(names[i]);
+      if (!name || name.indexOf('..') >= 0 || name.charAt(0) === '/' || name.indexOf('/') >= 0) continue;
+      var buf = await fetchBinary(resolveAsset(base, name));
+      py.FS.writeFile('/fonts/' + name, buf);
+    }
+    return true;
+  })().catch(function (e) { coverFontsPromise = null; throw e; });
+  return coverFontsPromise;
 }
 
 function ensureReady() {
@@ -201,31 +246,80 @@ async function doImport(id, params) {
 
 async function doBuild(id, params) {
   if (!py) throw { code: 'engine_not_ready', message: '引擎尚未就绪', detail: '' };
+  var coverMode = String(params.coverMode || '');
+  if (coverMode === 'auto') await ensureCoverFonts();
   post({ v: 1, event: 'progress', id: id, stage: 'building' });
   var t0 = performance.now();
-  var env = JSON.parse(pyCall('build', {
+  var buildParams = {
     sessionId: String(params.sessionId || ''),
     modified: String(params.modified || ''),
     fonts: !!params.fonts,
-    format: String(params.format || 'epub'),
-  }));
+    format: String(params.format || ''),
+  };
+  ['azw3', 'title', 'author', 'language', 'coverMode', 'coverLook'].forEach(function (k) {
+    if (Object.prototype.hasOwnProperty.call(params, k) && params[k] !== undefined) buildParams[k] = params[k];
+  });
+  var env = JSON.parse(pyCall('build', buildParams));
   if (!env || !env.ok) {
     respondError(id, (env && env.error) || { code: 'build_failed', message: '打包失败', detail: '' });
     return;
   }
   var res = env.result || {};
-  var product = res.product || {};
-  var outPath = product.out_path;
-  if (!outPath) throw { code: 'build_failed', message: '构建结果缺少产物路径', detail: '' };
-  var u8 = py.FS.readFile(outPath);
-  var copy = new Uint8Array(u8.length);
-  copy.set(u8);
-  delete product.out_path;
-  product.data = copy.buffer;
+  var products = Array.isArray(res.products) ? res.products : (res.product ? [res.product] : []);
+  var transfer = [];
+  for (var pi = 0; pi < products.length; pi++) {
+    var p = products[pi];
+    var outPath = p.out_path;
+    if (!outPath) throw { code: 'build_failed', message: '构建结果缺少产物路径', detail: '' };
+    var u8 = py.FS.readFile(outPath);
+    var copy = new Uint8Array(u8.length);
+    copy.set(u8);
+    delete p.out_path;
+    p.data = copy.buffer;
+    transfer.push(copy.buffer);
+  }
+  var primaryKind = res.primary_kind || (products[0] && products[0].kind);
+  delete res.primary_kind;
+  res.products = products;
+  res.product = null;
+  for (var pj = 0; pj < products.length; pj++) {
+    if (products[pj].kind === primaryKind) { res.product = products[pj]; break; }
+  }
+  if (!res.product) res.product = products[0] || {};
   res.timings = res.timings || {};
   res.timings.worker_ms = +(performance.now() - t0).toFixed(1);
   post({ v: 1, event: 'progress', id: id, stage: 'built' });
-  respond(id, res, [copy.buffer]);
+  respond(id, res, transfer);
+}
+
+async function doPickCover(id, params) {
+  if (!py) throw { code: 'engine_not_ready', message: '引擎尚未就绪', detail: '' };
+  var raw = params.bytes;
+  var view = null;
+  if (raw instanceof ArrayBuffer) view = new Uint8Array(raw);
+  else if (ArrayBuffer.isView(raw)) view = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+  if (!view) {
+    respondError(id, { code: 'bad_request', message: 'pick_cover 缺少 bytes（ArrayBuffer）', detail: '' });
+    return;
+  }
+  var uploadPath = '/work/incoming/' + id + '_cover.bin';
+  py.FS.mkdirTree('/work/incoming');
+  py.FS.writeFile(uploadPath, view);
+  var env = null;
+  try {
+    env = JSON.parse(pyCall('pick_cover', {
+      sessionId: String(params.sessionId || ''),
+      uploadPath: uploadPath,
+      name: String(params.name || 'cover_image'),
+    }));
+  } finally {
+    try { py.FS.unlink(uploadPath); } catch (eUnlink) { /* ignore */ }
+  }
+  if (!env || !env.ok) {
+    respondError(id, (env && env.error) || { code: 'cover_failed', message: '封面处理失败', detail: '' });
+    return;
+  }
+  respond(id, env.result);
 }
 
 async function doSimple(id, method, params) {
@@ -249,6 +343,13 @@ async function handleRequest(msg) {
     }
     if (msg.method === 'import_file') { await doImport(id, params); return; }
     if (msg.method === 'build') { await doBuild(id, params); return; }
+    if (msg.method === 'pick_cover') { await doPickCover(id, params); return; }
+    if (msg.method === 'preview_cover') {
+      if (!(params.opts && params.opts.source)) await ensureCoverFonts();
+      await doSimple(id, 'preview_cover', params);
+      return;
+    }
+    if (msg.method === 'discard_session') { await doSimple(id, 'discard_session', params); return; }
     if (msg.method === 'apply_adjust' || msg.method === 'force_import') {
       post({ v: 1, event: 'progress', id: id, stage: 'cleaning' });
       await doSimple(id, msg.method, params);
