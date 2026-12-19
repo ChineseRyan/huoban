@@ -2,7 +2,7 @@
    module worker：加载钉死版本 Pyodide 314.0.8，按 manifest 把 huoban 19 模块、platform_layer.py、
    gui 纯逻辑模块与 web/py 薄适配写入 MEMFS，经 RPC 执行 import_file / build / info。
    失败一律回 {ok:false, error:{code,message,detail}}，不向主线程抛异常。 */
-const WORKER_VERSION = '1c';
+const WORKER_VERSION = '1d';
 const qs = new URL(self.location.href).searchParams;
 const PYODIDE_BASE = qs.get('pyodideBase') || '/pyodide/';
 const MANIFEST_URL = qs.get('manifestUrl') || '/web/manifest.json';
@@ -158,7 +158,7 @@ async function initEngine() {
 
   engineInfo = {
     apiVersion: 1,
-    phase: '1c',
+    phase: '1d',
     workerVersion: WORKER_VERSION,
     huobanVersion: boot.huobanVersion,
     pythonVersion: boot.pythonVersion,
@@ -167,6 +167,7 @@ async function initEngine() {
     guiModules: guiModules.slice(),
     guiAssetsCount: guiAssets.length,
     coverFonts: (Array.isArray(manifest.coverFonts) ? manifest.coverFonts : []).map(String),
+    fonts: (Array.isArray(manifest.fonts) ? manifest.fonts : []).map(function (x) { return (typeof x === 'string') ? { name: x } : { name: String(x && x.name || ''), bytes: x && x.bytes }; }),
     fontBase: manifest.fontBase || '/fonts/',
     guiLoaded: boot.guiLoaded || [],
     guiErrors: boot.guiErrors || {},
@@ -246,14 +247,66 @@ async function doImport(id, params) {
 
 async function doBuild(id, params) {
   if (!py) throw { code: 'engine_not_ready', message: '引擎尚未就绪', detail: '' };
+  var fontsRequested = !!params.fonts;
   var coverMode = String(params.coverMode || '');
-  if (coverMode === 'auto') await ensureCoverFonts();
+  if (coverMode === 'auto' && !fontsRequested) await ensureCoverFonts();
+  var fontDetails = [];
+  var fontsFetchMs = 0;
+  var fontsTransferSize = 0;
+  if (fontsRequested) {
+    post({ v: 1, event: 'progress', id: id, stage: 'fonts-fetch' });
+    var fList = (engineInfo && Array.isArray(engineInfo.fonts)) ? engineInfo.fonts : [];
+    var fNames = [];
+    for (var fni = 0; fni < fList.length; fni++) {
+      var fobj = fList[fni];
+      fNames.push(typeof fobj === 'string' ? fobj : String(fobj && fobj.name || ''));
+    }
+    if (!fNames.length) fNames = ['NotoSerifCJKsc-Regular.otf', 'LXGWWenKai-Regular.ttf', 'HanaMinB.otf'];
+    var tFonts0 = performance.now();
+    py.FS.mkdirTree('/fonts');
+    try {
+      for (var fi = 0; fi < fNames.length; fi++) {
+        var fname = fNames[fi];
+        if (!fname || fname.indexOf('..') >= 0 || fname.charAt(0) === '/' || fname.indexOf('/') >= 0) continue;
+        var tf0 = performance.now();
+        var fbuf = await fetchBinary(resolveAsset(engineInfo.fontBase || '/fonts/', fname));
+        var fetchMs = +(performance.now() - tf0).toFixed(1);
+        py.FS.writeFile('/fonts/' + fname, fbuf);
+        var entries = [];
+        try {
+          entries = performance.getEntriesByType('resource').filter(function (e) {
+            return e.name.indexOf('/fonts/' + fname) >= 0 || e.name.indexOf('/fonts/' + encodeURIComponent(fname)) >= 0;
+          });
+        } catch (ePerf) { /* ignore */ }
+        var lastE = entries.length ? entries[entries.length - 1] : null;
+        var tr = (lastE && typeof lastE.transferSize === 'number') ? lastE.transferSize : null;
+        if (typeof tr === 'number') fontsTransferSize += tr;
+        fontDetails.push({
+          name: fname,
+          bytes: fbuf.length,
+          fetch_ms: fetchMs,
+          transfer_size: tr,
+          encoded_body_size: lastE ? lastE.encodedBodySize : null,
+          decoded_body_size: lastE ? lastE.decodedBodySize : null,
+        });
+      }
+    } catch (eFont) {
+      respondError(id, {
+        code: 'fonts_fetch_failed',
+        message: '字体母版加载失败：' + String((eFont && (eFont.message || eFont)) || '未知错误'),
+        detail: 'font fetch failed',
+      });
+      return;
+    }
+    fontsFetchMs = +(performance.now() - tFonts0).toFixed(1);
+    coverFontsPromise = Promise.resolve(true);
+  }
   post({ v: 1, event: 'progress', id: id, stage: 'building' });
   var t0 = performance.now();
   var buildParams = {
     sessionId: String(params.sessionId || ''),
     modified: String(params.modified || ''),
-    fonts: !!params.fonts,
+    fonts: fontsRequested,
     format: String(params.format || ''),
   };
   ['azw3', 'title', 'author', 'language', 'coverMode', 'coverLook'].forEach(function (k) {
@@ -286,7 +339,14 @@ async function doBuild(id, params) {
     if (products[pj].kind === primaryKind) { res.product = products[pj]; break; }
   }
   if (!res.product) res.product = products[0] || {};
+  res.font_details = fontDetails;
+  res.fonts_fetch_ms = fontsFetchMs;
+  res.fonts_master_bytes = fontDetails.reduce(function (a, b) { return a + (b.bytes || 0); }, 0);
+  res.fonts_transfer_size = fontsTransferSize;
   res.timings = res.timings || {};
+  res.timings.fonts_fetch_ms = fontsFetchMs;
+  res.timings.fonts_master_bytes = res.fonts_master_bytes;
+  res.timings.fonts_transfer_size = fontsTransferSize;
   res.timings.worker_ms = +(performance.now() - t0).toFixed(1);
   post({ v: 1, event: 'progress', id: id, stage: 'built' });
   respond(id, res, transfer);

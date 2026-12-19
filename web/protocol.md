@@ -1,7 +1,7 @@
-# 活板网页版运行时协议（阶段 1A + 1B + 1C）
+# 活板网页版运行时协议（阶段 1A + 1B + 1C + 1D）
 
-- 状态：阶段一第三小单（1C）已更新契约；实现见 `web/boot.js`、`web/worker.js`、`web/py/web_boot.py`、`web/py/web_api.py`。1A 的 info / import_file / build / cancel 契约保持向后兼容（见「1A → 1B 变更」）。
-- 范围：1A 引擎信息、TXT 清洗摘要、EPUB 构建、取消重建；1B 复核数据链路（review / review_more / review_detail / apply_adjust / force_import / validate_adjust）与 EPUB 导入；1C 封面链路（素材/字体装载、pick_cover / preview_cover / 自动与来源封面、封底）与 AZW3(KF8) 导出、多产物 build。内嵌字体、界面集成仍留给后续小单。1C 的增量契约见文末「阶段 1C 增量契约」，与 1B 冲突处以 1C 为准。
+- 状态：阶段一第四小单（1D）已更新契约；实现见 `web/boot.js`、`web/worker.js`、`web/py/web_boot.py`、`web/py/web_api.py`。1A 的 info / import_file / build / cancel 契约保持向后兼容（见「1A → 1B 变更」）。
+- 范围：1A 引擎信息、TXT 清洗摘要、EPUB 构建、取消重建；1B 复核数据链路（review / review_more / review_detail / apply_adjust / force_import / validate_adjust）与 EPUB 导入；1C 封面链路（素材/字体装载、pick_cover / preview_cover / 自动与来源封面、封底）与 AZW3(KF8) 导出、多产物 build。1D 补齐内嵌字体（`fonts=true` 三份母版按需拉取 + 浏览器缓存 + 子集化/嵌入计时 + 错误对象）。界面集成仍留给后续小单。增量契约按序见文末「阶段 1C 增量契约」与「阶段 1D 增量契约」，冲突处以更后者为准。
 - 本文件是 RPC 与 `window.pywebview.api` 兼容桥字段契约的唯一来源；实现与自检以此为准。
 
 ## 分层与传输
@@ -281,4 +281,39 @@
 - 新增：`products` 数组、`azw3`、`cover_mode`、`cover_artifacts`、`timings.azw3_ms`；build 支持 `format` 三档与 `azw3` 勾、`title/author/language/coverMode/coverLook`。
 - 新 RPC：`pick_cover`、`preview_cover`、`discard_session`；主线程桥新增 `api.pick_cover / api.preview_cover / api.discard`。
 - 仅 AZW3 时 outdir 只有 .azw3（中间 EPUB 只在 `/work/<sid>/step.epub`，不出现在 `products` / `product` / 用户产物目录）。
+
+## 阶段 1D 增量契约（内嵌字体）
+
+### 装载与缓存
+
+- manifest 新增 `fonts`：三份字体母版的 `[{name, bytes}]`（本仓实测 `NotoSerifCJKsc-Regular.otf 24,543,080 B`、`LXGWWenKai-Regular.ttf 25,928,940 B`、`HanaMinB.otf 32,201,032 B`，合计 **82,673,052 B**）；`fontBase` 仍为 `/fonts/`。worker `info` 结果增 `fonts` 列表（含 name/bytes）与 `fontBase`；`phase:'1d'`、`WORKER_VERSION='1d'`。
+- 静态服务（自检 `serve.py` 与生产部署）对 `/fonts/` 路由必须返回 **`Cache-Control: public, max-age=31536000, immutable`**；其余路由仍 `no-store`。页面不引外网，母版只从同源 `/fonts/` 取。
+- `fonts=true` 的 `build`：worker 在调用 Python 前把 manifest `fonts` 三份母版**每次**从同源 `fontBase+name` `fetch` 写入 Pyodide `/fonts/<name>`（不因上次已在虚拟 FS 而跳过，这样浏览器 HTTP 缓存可在同 profile 的第二次运行命中；热跑时由浏览器缓存供数）。每份记录 `{name, bytes, fetch_ms, transfer_size, encoded_body_size, decoded_body_size}`（`transfer_size` 取 worker 内 Resource Timing 同名最新条目；未知记 null）。抓取失败（非 2xx / 网络异常）返回明确错误对象 `fonts_fetch_failed`，不继续打包、不静默降级。
+- 封面字体懒加载（1C 的 `coverFonts`）仍只在首次自动封面时取一次；若本次 `fonts=true` 已拉过三份母版，则把 `coverFontsPromise` 置为已完成（等价于封面字体已加载；不再重复拉取），避免自动封面重复拉取；`fonts=false` 时不拉任何母版，行为与 1C 完全一致。
+
+### build（fonts 参数与返回字体信息）
+
+- 请求新增/启用 `fonts:<boolean>`（1D 起允许 `true`；省略/false 仍是默认，不嵌字体）。主线程 `api.build(job_id, options)` / `build_epub` 透传 `!!options.fonts`；其他参数（format/azw3/coverMode/coverLook/title/author/language/modified）不变。
+- 语义：`epub.build_epub(book, fonts=fonts, ...)` 直接走 stock 字体子集化/嵌入链（Pyodide 的 `/fonts` 即三份母版）；临时包裹 `epub.plan_fonts` 累计子集化耗时后 `finally` 还原；若 `fonts=true` 但结果 EPUB 条目中没有 `OEBPS/Fonts/` 字体文件，返回错误 `fonts_embed_failed`（message 含 warnings，不返回无字体的假成功）；`fonts=true` + AZW3 时由同一份带字体 EPUB 调 `kf8.build`，AZW3 同样带字体。
+- 结果新增字段：
+  - 顶层与 EPUB 产物：`fonts:<boolean>`（本次是否请求内嵌字体；false=未内嵌）、`font_files:[<包内条目名>]`（如 `["OEBPS/Fonts/serif.otf","OEBPS/Fonts/kai.ttf"]`；fonts=false 为 `[]`）、`font_files_count`、`font_files_bytes`、`font_file_details:[{name, file, bytes, sha256}]`（按 EPUB zip 条目读取；fonts=false 为空）。AZW3 产物带 `fonts:<boolean>`（不重复列 EPUB 条目）。
+  - 顶层（worker 统计）：`font_details:[{name, bytes, fetch_ms, transfer_size, encoded_body_size, decoded_body_size}]`、`fonts_fetch_ms`、`fonts_master_bytes`、`fonts_transfer_size`。
+  - `timings`：除 1C 的 `epub_ms/azw3_ms/total_ms/worker_ms/wall_ms` 外，**Python 阶段**的 `epub_ms` 是含字体子集化的整段；新增 `fonts_plan_ms`（子集化/字体规划累计，`epub.plan_fonts` 包裹计时）、`fonts_plan_calls`、`epub_other_ms`（`max(0, epub_ms - fonts_plan_ms)`）；**worker 阶段**写入 `timings.fonts_fetch_ms / fonts_master_bytes / fonts_transfer_size` 与 `worker_ms`（总 JS 墙钟，含字体 fetch）；boot 追加 `timings.wall_ms`（作业墙钟）。`plugins` 顶层 `epub_ms` 等保留在 `timings` 内；字段命名以结果示例为准。
+  - 结果示例（字体关键字段）：
+    ```
+    {
+      "fonts": true, "font_files": ["OEBPS/Fonts/serif.otf", "OEBPS/Fonts/kai.ttf"], "font_files_count": 2, "font_files_bytes": 2835912,
+      "font_file_details": [{"name":"OEBPS/Fonts/serif.otf","file":"serif.otf","bytes":1650704,"sha256":"28fd1554..."}, {"name":"OEBPS/Fonts/kai.ttf","file":"kai.ttf","bytes":1185208,"sha256":"67f40b1c..."}],
+      "font_details": [{"name":"NotoSerifCJKsc-Regular.otf","bytes":24543080,"fetch_ms":123.4,"transfer_size":24543080,"encoded_body_size":24543080,"decoded_body_size":24543080}, ...三份...],
+      "fonts_fetch_ms": 612.3, "fonts_master_bytes": 82673052, "fonts_transfer_size": 82673052,
+      "timings": {"fonts_fetch_ms": 612.3, "fonts_master_bytes": 82673052, "fonts_transfer_size": 82673052, "epub_ms": 40457.2, "fonts_plan_ms": 38538.2, "fonts_plan_calls": 1, "epub_other_ms": 1919.0, "azw3_ms": 0.0, "total_ms": 40457.2, "worker_ms": 41080.0, "wall_ms": 41100.0}
+    }
+    ```
+  - 热跑（同 profile）：三份母版 fetch 由浏览器 HTTP 磁盘缓存命中，worker Resource Timing `transfer_size=0`（`fonts_transfer_size=0`）、CDP Worker 目标 `fromDiskCache=true / encodedDataLength=0`、服务端日志热跑 0 条 `/fonts/` 请求；产物 sha 与冷跑一致。
+- 错误码：`fonts_fetch_failed`（字体母版拉取失败；`message='字体母版加载失败：...'`，`detail` 记底层原因，`error_title='打包失败'`）；`fonts_embed_failed`（构建结果无 OEBPS/Fonts 条目，`error_title='打包失败'`）；`fonts=true` 不再返回 `unsupported`（format 非法仍 `unsupported`）。
+
+### 能力与版本（1D）
+
+- `capabilities.phase='1d'`；`features.fonts=true`（其余同 1C：cover/coverPreview/azw3/importTxt/importEpub/review/applyAdjust/forceImport=true；prefsLocalStorage/download/outputDirectory/... 仍 false）；`window.HuobanWeb.version / getStatus().version` 与 worker `WORKER_VERSION` 为 `'1d'`。
+- 1C → 1D 兼容：`fonts` 缺省/false 时产物字节不变（小书无封面 EPUB 仍 147,190 B / `680d4883…`）；新增字段 `font_files*`、`font_details`、`fonts_fetch_ms` 等在 false 时为空数组/0/false，不破坏 1A/1B/1C 的自检（旧版本自检中显式断言 `phase=='1c'` / `features.fonts==false` 的版本检查按预期会因版本推进变化）。
 

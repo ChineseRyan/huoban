@@ -573,8 +573,7 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
         kinds = prefs_mod.outputs_for(fmt, None)
         want_epub = "epub" in kinds
         want_azw3 = "azw3" in kinds
-        if bool(fonts):
-            return _err("unsupported", "阶段 1C 不支持内嵌字体（fonts 必须为 false）", "fonts=%r" % (fonts,))
+        fonts = bool(fonts)
         sess, err = _session_or_error(session_id)
         if err:
             return err
@@ -604,7 +603,7 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
 
         epub_kwargs = {
             "modified": stamp,
-            "fonts": False,
+            "fonts": fonts,
             "title": title_meta or None,
             "author": author_meta or None,
             "language": language,
@@ -614,8 +613,51 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
         if sess.kind == "epub" and sess.images_dir:
             epub_kwargs["image_dir"] = sess.images_dir
         t0 = time.perf_counter()
-        er = epub.build_epub(book, **epub_kwargs)
+        font_acc = [0.0, 0]
+        if fonts:
+            orig_plan = epub.plan_fonts
+
+            def _timed_plan(*a, **kw):
+                ts = time.perf_counter()
+                try:
+                    return orig_plan(*a, **kw)
+                finally:
+                    font_acc[0] += time.perf_counter() - ts
+                    font_acc[1] += 1
+
+            epub.plan_fonts = _timed_plan
+            try:
+                er = epub.build_epub(book, **epub_kwargs)
+            finally:
+                epub.plan_fonts = orig_plan
+        else:
+            er = epub.build_epub(book, **epub_kwargs)
         t1 = time.perf_counter()
+        font_files = [f for f in getattr(er, "files", []) if f.startswith("OEBPS/Fonts/")] if fonts else []
+        if fonts and not font_files:
+            return _err(
+                "fonts_embed_failed",
+                "字体嵌入失败：EPUB 里没有 OEBPS/Fonts/ 字体文件（warnings=%s）" % ([str(w) for w in getattr(er, "warnings", [])],),
+                "",
+                error_title="打包失败",
+            )
+        font_entries = []
+        if font_files:
+            try:
+                import io as _io
+                import zipfile
+                with zipfile.ZipFile(_io.BytesIO(er.data)) as _zf:
+                    for _fn in font_files:
+                        _fb = _zf.read(_fn)
+                        font_entries.append({
+                            "name": _fn,
+                            "file": _fn.rsplit("/", 1)[-1],
+                            "bytes": len(_fb),
+                            "sha256": hashlib.sha256(_fb).hexdigest(),
+                        })
+            except Exception:  # noqa: BLE001 - 字体元数据读取失败不影响产物
+                font_entries = []
+        font_files_bytes = sum(e["bytes"] for e in font_entries)
         data = er.data
         sha = hashlib.sha256(data).hexdigest()
         os.makedirs(str(sess.outdir), exist_ok=True)
@@ -625,7 +667,12 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
         os.makedirs(os.path.dirname(epub_file_path), exist_ok=True)
         with open(epub_file_path, "wb") as fh:
             fh.write(data)
-        timings = {"epub_ms": _ms(t0, t1)}
+        timings = {
+            "epub_ms": _ms(t0, t1),
+            "fonts_plan_ms": round(font_acc[0] * 1000.0, 1),
+            "fonts_plan_calls": int(font_acc[1]),
+            "epub_other_ms": round(max(0.0, _ms(t0, t1) - round(font_acc[0] * 1000.0, 1)), 1),
+        }
         products = []
         if want_epub:
             products.append({
@@ -639,6 +686,10 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
                 "paragraphs": int(er.paragraphs),
                 "warnings": [str(w) for w in er.warnings],
                 "warnings_count": len(er.warnings),
+                "fonts": fonts,
+                "font_files": font_files,
+                "font_files_count": len(font_files),
+                "font_files_bytes": font_files_bytes,
                 "out_path": epub_path,
             })
         azw3_info = None
@@ -680,6 +731,7 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
                     "warnings": [],
                     "warnings_count": 0,
                     "seconds": round(t_k1 - t_k0, 3),
+                    "fonts": fonts,
                     "out_path": azw3_path,
                 })
             finally:
@@ -693,7 +745,11 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
             "sessionId": sess.session_id,
             "format": fmt,
             "modified": stamp,
-            "fonts": False,
+            "fonts": fonts,
+            "font_files": font_files,
+            "font_files_count": len(font_files),
+            "font_files_bytes": font_files_bytes,
+            "font_file_details": font_entries,
             "products": products,
             "primary_kind": primary_kind,
             "azw3": azw3_info,
@@ -712,7 +768,11 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
         result["sessionId"] = sess.session_id
         result["format"] = fmt
         result["modified"] = stamp
-        result["fonts"] = False
+        result["fonts"] = fonts
+        result["font_files"] = font_files
+        result["font_files_count"] = len(font_files)
+        result["font_files_bytes"] = font_files_bytes
+        result["font_file_details"] = font_entries
         result["products"] = products
         result["primary_kind"] = primary_kind
         result["azw3"] = azw3_info

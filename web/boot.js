@@ -11,14 +11,14 @@
     pyodideBase: '/pyodide/',
     manifestUrl: '/web/manifest.json',
     modifiedDefault: '2026-12-19T00:00:00Z',
-    phase: '1c'
+    phase: '1d'
   };
   var userCfg = (window.HUOBAN_WEB_CONFIG && typeof window.HUOBAN_WEB_CONFIG === 'object') ? window.HUOBAN_WEB_CONFIG : {};
   var cfg = Object.assign({}, DEFAULTS, userCfg);
 
   var CAPABILITIES = {
     web: true,
-    phase: '1c',
+    phase: '1d',
     methods: {
       info: true, app_info: true, import_file: true, job_poll: true,
       build: true, build_epub: true, cancel: true,
@@ -28,7 +28,7 @@
     },
     features: {
       importTxt: true, importEpub: true, review: true, applyAdjust: true, forceImport: true,
-      cover: true, coverPreview: true, azw3: true, fonts: false,
+      cover: true, coverPreview: true, azw3: true, fonts: true,
       prefsLocalStorage: false, download: false,
       outputDirectory: false, openInExplorer: false, openFile: false, reveal: false,
       pickDirectory: false, deleteSource: false, singleFile: false, contextMenu: false
@@ -312,7 +312,6 @@
     } else {
       fmt = options.azw3 === true ? 'epub+azw3' : 'epub';
     }
-    if (options.fonts) return Promise.resolve({ error: '阶段 1C 不支持内嵌字体（fonts 必须为 false）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
     var coverMode = options.cover_mode !== undefined ? options.cover_mode : options.coverMode;
     var coverLook = options.cover_look !== undefined ? options.cover_look : options.coverLook;
     if (coverMode !== undefined && coverMode !== null && coverMode !== '' && ['auto', 'image', 'source'].indexOf(String(coverMode)) < 0) {
@@ -321,7 +320,7 @@
     var modified = options.modified || cfg.modifiedDefault;
     var job = newJob('build');
     job.sessionId = sess.sessionId;
-    var rpcParams = { sessionId: sess.sessionId, modified: modified, fonts: false, format: fmt };
+    var rpcParams = { sessionId: sess.sessionId, modified: modified, fonts: !!options.fonts, format: fmt };
     ['title', 'author', 'language'].forEach(function (k) { if (options[k] !== undefined) rpcParams[k] = options[k]; });
     if (coverMode !== undefined && coverMode !== null && coverMode !== '') rpcParams.coverMode = String(coverMode);
     if (coverLook !== undefined && coverLook !== null) rpcParams.coverLook = coverLook;
@@ -523,7 +522,7 @@
     var jobs = [];
     state.jobs.forEach(function (j) { jobs.push({ id: j.id, kind: j.kind, status: j.status, sessionId: j.sessionId }); });
     return {
-      version: '1c',
+      version: '1d',
       config: { workerUrl: cfg.workerUrl, pyodideBase: cfg.pyodideBase, manifestUrl: cfg.manifestUrl, modifiedDefault: cfg.modifiedDefault },
       workerEpoch: state.workerEpoch,
       workerRestarts: state.workerRestarts,
@@ -539,7 +538,7 @@
   }
 
   window.HuobanWeb = {
-    version: '1c',
+    version: '1d',
     config: cfg,
     capabilities: cloneCapabilities(),
     registerFile: registerFile,
