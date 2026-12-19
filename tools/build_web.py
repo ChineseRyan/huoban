@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""活板网页版静态构建：从仓库生成可发布的纯静态目录（默认 dist/web/）。
+
+用法：
+    python -B tools/build_web.py
+    python -B tools/build_web.py --out dist/web --base /huoban/
+    python -B tools/build_web.py --pyodide backups/web-phone-test-20261219/pyodide
+
+产物（全部同源，无外部 CDN）：
+    index.html          由 gui/ui.html 复制后注入网页入口（不改仓库本体）
+    web/                boot.js、worker.js、py/*.py、manifest.json
+    huoban/*.py         引擎全部模块
+    gui/*.py            纯逻辑模块（manifest guiModules）
+    platform_layer.py
+    gui/assets/         19 份封面素材（textures/backgrounds/seal）
+    fonts/              三份内嵌字体母版
+    pyodide/            Pyodide 314.0.8 运行时与 Pillow/fontTools wheels
+
+可复现：不写时间戳；manifest.json 汇总除自身外全部产物的 path/bytes/sha256，
+同一份源码重跑 manifest.json 字节与 sha256 一致。
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_RUNTIME = ROOT / "backups" / "web-phone-test-20261219" / "pyodide"
+GUI_MODULES = ["__init__.py", "prefs.py", "review.py", "cover.py", "jobs.py", "workspace.py", "workdir.py", "api.py"]
+FONT_MASTERS = ["NotoSerifCJKsc-Regular.otf", "LXGWWenKai-Regular.ttf", "HanaMinB.otf"]
+REQUIRED_RUNTIME = [
+    "pyodide.mjs",
+    "pyodide.js",
+    "pyodide.asm.mjs",
+    "pyodide.asm.wasm",
+    "python_stdlib.zip",
+    "pyodide-lock.json",
+    "pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "fonttools-4.62.1-py3-none-any.whl",
+]
+INJECT_ANCHOR = "\n<script>\n(function () {"
+FONT_CSS_OLD = 'src: url("../fonts/NotoSerifCJKsc-Regular.otf") format("opentype");'
+ENTRY_TEMPLATE = r"""<!-- 活板网页版静态产物：由 tools/build_web.py 从 gui/ui.html 生成；勿手改本文件，改源请改 gui/ui.html -->
+<script>
+(function () {
+  var base = __BASE__;
+  var secure = (window.isSecureContext === true) || /^https:$/i.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  var online = (typeof navigator.onLine !== "boolean") || navigator.onLine;
+  window.__HUOBAN_WEB_ENTRY__ = { secure: secure, online: online, base: base };
+  if (secure && online) {
+    window.HUOBAN_WEB_CONFIG = {
+      workerUrl: base + "web/worker.js",
+      pyodideBase: base + "pyodide/",
+      manifestUrl: base + "web/manifest.json"
+    };
+    document.write('<script src="' + base + 'web/boot.js"><\/script>');
+  } else {
+    window.__HUOBAN_WEB_BLOCKED__ = secure ? "offline" : "insecure";
+    document.documentElement.setAttribute("data-web-blocked", window.__HUOBAN_WEB_BLOCKED__);
+    document.addEventListener("DOMContentLoaded", function () {
+      var box = document.createElement("div");
+      box.id = "huoban-web-blocked";
+      box.setAttribute("role", "alert");
+      box.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#1B1D1E;color:#F6F5F0;display:flex;align-items:center;justify-content:center;padding:32px;font:16px/1.9 system-ui,-apple-system,'Microsoft YaHei',sans-serif;text-align:center;white-space:pre-line;";
+      box.textContent = secure
+        ? "活板网页版当前处于离线状态，无法加载排版引擎。\n请恢复网络连接后刷新页面再试。"
+        : "活板网页版需要通过 HTTPS 或 localhost 访问，才能加载排版引擎。\n请改用安全地址打开本页。";
+      if (document.body) { document.body.appendChild(box); }
+    });
+  }
+})();
+</script>"""
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def normalize_base(raw: str) -> str:
+    value = (raw or "").strip()
+    if not value:
+        return ""
+    if not value.startswith(("http://", "https://", "/")):
+        value = "/" + value
+    if not value.endswith("/"):
+        value += "/"
+    return value
+
+
+def gui_asset_list(root: Path) -> list[str]:
+    base = root / "gui" / "assets"
+    out: list[str] = []
+    for sub in ("textures", "backgrounds"):
+        d = base / sub
+        if d.is_dir():
+            out += sorted(sub + "/" + p.name for p in d.glob("*.png") if p.is_file())
+    if (base / "seal_plate_615x576.png").is_file():
+        out.append("seal_plate_615x576.png")
+    return out
+
+
+def build_entry_script(base_prefix: str) -> str:
+    base_expr = json.dumps(base_prefix) if base_prefix else "new URL('.', location.href).href"
+    return ENTRY_TEMPLATE.replace("__BASE__", base_expr)
+
+
+def build_ui_html(ui_text: str, base_prefix: str) -> bytes:
+    font_url = (base_prefix + "fonts/NotoSerifCJKsc-Regular.otf") if base_prefix else "fonts/NotoSerifCJKsc-Regular.otf"
+    font_css_new = 'src: url("%s") format("opentype");' % font_url
+    if FONT_CSS_OLD not in ui_text:
+        raise SystemExit("构建失败：gui/ui.html 里找不到预期的内置字体 @font-face 引用（%s）" % FONT_CSS_OLD)
+    text = ui_text.replace(FONT_CSS_OLD, font_css_new)
+    anchor_count = text.count(INJECT_ANCHOR)
+    if anchor_count != 1:
+        raise SystemExit("构建失败：gui/ui.html 里主脚本锚点出现 %d 次（预期恰好 1 次）" % anchor_count)
+    text = text.replace(INJECT_ANCHOR, build_entry_script(base_prefix) + INJECT_ANCHOR, 1)
+    return text.encode("utf-8")
+
+
+def collect_entries(root: Path, runtime_dir: Path, base_prefix: str) -> list[tuple[str, str, object]]:
+    ui_path = root / "gui" / "ui.html"
+    required: list[tuple[str, Path]] = [
+        ("gui/ui.html", ui_path),
+        ("web/boot.js", root / "web" / "boot.js"),
+        ("web/worker.js", root / "web" / "worker.js"),
+        ("web/py/web_boot.py", root / "web" / "py" / "web_boot.py"),
+        ("web/py/web_api.py", root / "web" / "py" / "web_api.py"),
+        ("platform_layer.py", root / "platform_layer.py"),
+    ]
+    for name in GUI_MODULES:
+        required.append(("gui/" + name, root / "gui" / name))
+    for name in FONT_MASTERS:
+        required.append(("fonts/" + name, root / "fonts" / name))
+    for name in REQUIRED_RUNTIME:
+        required.append(("pyodide/" + name, runtime_dir / name))
+    missing = [label + " -> " + str(path) for label, path in required if not path.is_file()]
+    if missing:
+        raise SystemExit("构建失败：缺少 %d 个必需文件：\n  %s\n（Pyodide 可用 --pyodide 指定完整运行时目录；默认在 backups/web-phone-test-20261219/pyodide）" % (len(missing), "\n  ".join(missing)))
+
+    huoban_files = sorted((root / "huoban").glob("*.py"))
+    if not huoban_files:
+        raise SystemExit("构建失败：huoban/*.py 一个模块都没有")
+    assets = gui_asset_list(root)
+    if not assets:
+        raise SystemExit("构建失败：gui/assets 下没有任何封面素材")
+    runtime_files = sorted(p for p in runtime_dir.rglob("*") if p.is_file())
+    missing_asset = [rel for rel in assets if not (root / "gui" / "assets" / rel).is_file()]
+    if missing_asset:
+        raise SystemExit("构建失败：封面素材缺失：%s" % missing_asset)
+
+    ui_bytes = build_ui_html(ui_path.read_text(encoding="utf-8"), base_prefix)
+    entries: list[tuple[str, str, object]] = [("index.html", "data", ui_bytes)]
+    for label, path in required[1:]:
+        entries.append((label, "path", path))
+    for p in huoban_files:
+        entries.append(("huoban/" + p.name, "path", p))
+    for rel in assets:
+        entries.append(("gui/assets/" + rel, "path", root / "gui" / "assets" / rel))
+    for p in runtime_files:
+        rel = p.relative_to(runtime_dir).as_posix()
+        if ("pyodide/" + rel) not in {e[0] for e in entries}:
+            entries.append(("pyodide/" + rel, "path", p))
+    # 去重保序（REQUIRED_RUNTIME 已先放前，再补其余文件）
+    seen: set[str] = set()
+    unique: list[tuple[str, str, object]] = []
+    for item in entries:
+        if item[0] in seen:
+            continue
+        seen.add(item[0])
+        unique.append(item)
+    return unique
+
+
+def build_manifest(entries: list[tuple[str, str, object]], inventory: list[dict], root: Path) -> dict:
+    huoban_names = sorted(p.name for p in (root / "huoban").glob("*.py"))
+    assets = gui_asset_list(root)
+    fonts = [{"name": n, "bytes": (root / "fonts" / n).stat().st_size} for n in FONT_MASTERS]
+    return {
+        "apiVersion": 1,
+        "phase": "1e",
+        "huobanBase": "../huoban/",
+        "guiBase": "../gui/",
+        "rootBase": "../",
+        "webPyBase": "./py/",
+        "modules": huoban_names,
+        "guiModules": list(GUI_MODULES),
+        "rootModules": ["platform_layer.py"],
+        "optionalPackages": ["pillow", "fonttools"],
+        "guiAssetsBase": "../gui/assets/",
+        "guiAssets": assets,
+        "fontBase": "../fonts/",
+        "coverFonts": ["NotoSerifCJKsc-Regular.otf"],
+        "fonts": fonts,
+        "files": inventory,
+    }
+
+
+def build(out_dir: Path, base_prefix: str, runtime_dir: Path, root: Path = ROOT) -> dict:
+    entries = collect_entries(root, runtime_dir, base_prefix)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    inventory: list[dict] = []
+    for rel, kind, payload in entries:
+        dest = out_dir / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        data = payload if kind == "data" else Path(payload).read_bytes()
+        dest.write_bytes(data)
+        inventory.append({"path": rel, "bytes": len(data), "sha256": sha256_hex(data)})
+    inventory.sort(key=lambda item: item["path"])
+    manifest = build_manifest(entries, inventory, root)
+    manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    (out_dir / "web").mkdir(parents=True, exist_ok=True)
+    (out_dir / "web" / "manifest.json").write_bytes(manifest_bytes)
+    files_including_manifest = len(inventory) + 1
+    total_bytes = sum(item["bytes"] for item in inventory) + len(manifest_bytes)
+    return {
+        "outDir": str(out_dir),
+        "base": base_prefix or "(relative)",
+        "fileName": "index.html",
+        "files": files_including_manifest,
+        "bytes": total_bytes,
+        "manifest": "web/manifest.json",
+        "manifestBytes": len(manifest_bytes),
+        "manifestSha256": sha256_hex(manifest_bytes),
+        "inventoryFiles": len(inventory),
+        "fonts": [item["name"] for item in manifest["fonts"]],
+        "guiAssets": len(manifest["guiAssets"]),
+        "huobanModules": len(manifest["modules"]),
+        "pyodideFiles": len([i for i in inventory if i["path"].startswith("pyodide/")]),
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="构建活板网页版纯静态产物（默认 dist/web/）")
+    ap.add_argument("--out", default=str(ROOT / "dist" / "web"), help="输出目录（默认仓库下 dist/web）")
+    ap.add_argument("--base", default="", help="可选的站点前缀（如 /huoban/ 或 https://example.com/huoban/）；缺省用相对页面路径，根/子路径都能跑")
+    ap.add_argument("--pyodide", default="", help="Pyodide 运行时目录（默认 backups/web-phone-test-20261219/pyodide）")
+    ns = ap.parse_args()
+    base_prefix = normalize_base(ns.base)
+    runtime_dir = Path(ns.pyodide).expanduser().resolve() if ns.pyodide else DEFAULT_RUNTIME
+    out_dir = Path(ns.out).expanduser().resolve()
+    summary = build(out_dir, base_prefix, runtime_dir)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
