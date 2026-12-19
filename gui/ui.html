@@ -2868,6 +2868,91 @@
                 visibility 0s;
   }
 
+  /* ============================================================
+     手机档（阶段一）：① 选书页 / ② 处理中页
+     定稿：designs/web-phone-select-甲四稿.html、designs/web-phone-busy-乙二稿.html。
+     仅 html[data-mobile="1"] 生效（触屏/粗指针且视口 ≤700px）；桌面宽屏与桌面版不受影响。
+     ============================================================ */
+  .m-welcome-layer, .m-pick-surface, .m-error-pane, .m-busy { display: none; }
+
+  html[data-mobile="1"] .m-welcome-layer { display: block; position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+  html[data-mobile="1"] .m-ink-event { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+  html[data-mobile="1"] .m-ink-wash, html[data-mobile="1"] .m-ink-ring { position: absolute; left: 0; top: 0; width: 320px; height: 320px; margin: -160px 0 0 -160px; border-radius: 50%; pointer-events: none; }
+  html[data-mobile="1"] .m-ink-wash { background: radial-gradient(circle closest-side, rgba(var(--tone), .20) 0%, rgba(var(--tone), .15) 34%, rgba(var(--tone), .065) 62%, rgba(var(--tone), 0) 100%); opacity: 0; animation: m-ink-wash 1400ms cubic-bezier(.2,.7,.2,1) both; }
+  html[data-mobile="1"] .m-ink-ring { border: 1px solid rgba(var(--tone), .34); opacity: 0; animation: m-ink-ring 1320ms cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes m-ink-wash { 0% { opacity: 0; transform: scale(.26); } 18% { opacity: 1; } 58% { opacity: .92; } 100% { opacity: 0; transform: scale(1); } }
+  @keyframes m-ink-ring { 0% { opacity: .56; transform: scale(.18); } 70% { opacity: .20; } 100% { opacity: 0; transform: scale(1); } }
+
+  html[data-mobile="1"] #view-drop main { display: none; }
+  html[data-mobile="1"] .m-pick-surface { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; margin: 0; padding: 72px 30px; border: 0; border-radius: 0; background: transparent; color: var(--ink); cursor: pointer; outline: none; -webkit-appearance: none; appearance: none; touch-action: manipulation; }
+  html[data-mobile="1"] .m-pick-surface[hidden] { display: none !important; }
+  html[data-mobile="1"] .m-pick-surface:focus { outline: none; }
+  html[data-mobile="1"] .m-pick-surface:focus-visible { outline: 1px solid var(--rule); outline-offset: -10px; }
+  html[data-mobile="1"] .m-pick-cue { display: flex; flex-direction: column; align-items: center; padding-top: 2px; pointer-events: none; }
+  html[data-mobile="1"] .m-calligraphy { display: block; width: 150px; height: auto; margin: 0; padding: 0; overflow: visible; color: var(--ink); }
+  html[data-mobile="1"] .m-calligraphy path { fill: currentColor; }
+  html[data-mobile="1"] .m-formats { display: block; margin-top: 20px; padding-left: .24em; font-family: var(--sans); font-size: 12px; line-height: 1.4; letter-spacing: .24em; color: var(--ink-2); white-space: nowrap; }
+
+  html[data-mobile="1"] .chrome { top: 4px; right: 4px; padding: 0; gap: 0; z-index: 40; }
+  html[data-mobile="1"] .chrome .seal-btn { display: inline-flex; width: 44px; height: 44px; -webkit-mask-size: 28px 28px; mask-size: 28px 28px; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+  html[data-mobile="1"] .seal-btn:active, html[data-mobile="1"] .seal-btn.pressing { transform: none; }
+  html[data-mobile="1"] .seal-label { display: none; }
+  html[data-mobile="1"] .chrome .theme-btn { width: 44px; height: 44px; }
+  html[data-mobile="1"] .chrome .theme-btn svg { width: 20px; height: 20px; }
+  html[data-mobile="1"] .chrome .theme-btn:hover { background: none; }
+  html[data-mobile="1"] #btn-about { right: 2px; bottom: 4px; display: inline-flex; align-items: center; justify-content: center; min-width: 64px; height: 44px; padding: 0 14px 0 calc(14px + .16em); font-family: var(--sans); font-size: 12px; line-height: 1; letter-spacing: .16em; }
+  html[data-mobile="1"] #btn-about:hover { color: var(--ink-3); }
+  html[data-mobile="1"] #btn-about:active { color: var(--ink); }
+
+  html[data-mobile="1"] .m-error-pane { position: fixed; inset: 0; z-index: 10; display: flex; background: var(--paper); padding: 70px 28px 58px; flex-direction: column; }
+  html[data-mobile="1"] .m-error-pane[hidden] { display: none !important; }
+  html[data-mobile="1"] .m-err-main { width: 100%; max-width: 334px; margin: auto; }
+  html[data-mobile="1"] .m-err-head { display: grid; grid-template-columns: 2px minmax(0, 1fr); column-gap: 16px; align-items: stretch; }
+  html[data-mobile="1"] .m-err-head::before { content: ""; display: block; background: var(--seal); }
+  html[data-mobile="1"] .m-err-title { margin: 0; font-weight: 400; font-size: 26px; line-height: 1.3; letter-spacing: .01em; color: var(--ink); }
+  html[data-mobile="1"] .m-err-body { margin-top: 18px; font-family: var(--sans); font-size: 15px; line-height: 1.78; color: var(--ink-2); overflow-wrap: anywhere; }
+  html[data-mobile="1"] .m-err-body p { margin: 0 0 10px 0; }
+  html[data-mobile="1"] .m-err-body p:last-child { margin-bottom: 0; }
+  html[data-mobile="1"] .m-err-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }
+  html[data-mobile="1"] .m-btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 0 18px; border-radius: 0; border: 1px solid transparent; font-family: var(--sans); font-size: 15px; line-height: 1; cursor: pointer; white-space: nowrap; }
+  html[data-mobile="1"] .m-btn-primary { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-fg); }
+  html[data-mobile="1"] .m-btn-ghost { background: transparent; border-color: var(--rule); color: var(--ink); }
+  html[data-mobile="1"] .m-btn[hidden] { display: none !important; }
+
+  html[data-mobile="1"] #view-busy #busy-stage, html[data-mobile="1"] #view-busy #busy-fore { display: none; }
+  html[data-mobile="1"] body[data-view="busy"] .m-busy { display: block; }
+  html[data-mobile="1"] .m-busy { position: fixed; inset: 0; z-index: 5; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--serif); -webkit-user-select: none; user-select: none; }
+  html[data-mobile="1"] .m-busy-main { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 50px 96px 96px 28px; }
+  html[data-mobile="1"] .m-busy-top { flex: none; width: 100%; }
+  html[data-mobile="1"] .m-busy-label { margin: 0; font-family: var(--sans); font-size: 12px; line-height: 1.4; letter-spacing: .16em; color: var(--ink-3); }
+  html[data-mobile="1"] .m-busy-title { margin: 7px 0 0; font-family: var(--serif); font-size: 30px; line-height: 1.32; font-weight: 400; letter-spacing: .03em; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  html[data-mobile="1"] .m-busy-hero { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding-bottom: 10px; }
+  html[data-mobile="1"] .m-busy-prefix { display: block; font-family: var(--sans); font-size: 15px; line-height: 1.5; letter-spacing: .24em; color: var(--ink-2); }
+  html[data-mobile="1"] .m-busy-stage { display: block; margin-top: 4px; font-family: var(--serif); font-size: 44px; line-height: 1.28; font-weight: 400; letter-spacing: .06em; color: var(--ink); white-space: nowrap; }
+  html[data-mobile="1"] .m-busy-prayer { display: block; margin-top: 22px; font-family: var(--sans); font-size: 15px; line-height: 1.6; letter-spacing: .10em; color: var(--ink-2); opacity: .94; animation: m-text-breathe 2.8s ease-in-out infinite; }
+  html[data-mobile="1"] .m-spine { position: absolute; right: 24px; left: auto; top: 154px; bottom: 116px; width: 44px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+  html[data-mobile="1"] .m-spine::before { content: ""; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 1px; background: var(--rule); }
+  html[data-mobile="1"] .m-spine-step { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+  html[data-mobile="1"] .m-spine-dot { display: flex; align-items: center; justify-content: center; width: 15px; height: 15px; background: var(--paper); }
+  html[data-mobile="1"] .m-spine-dot::before { content: ""; width: 6px; height: 6px; border: 1px solid var(--ink-3); border-radius: 50%; background: var(--paper); }
+  html[data-mobile="1"] .m-spine-step.is-done .m-spine-dot::before { background: var(--ink-2); border-color: var(--ink-2); }
+  html[data-mobile="1"] .m-spine-step.is-current .m-spine-dot::before { width: 8px; height: 8px; background: var(--seal); border-color: var(--seal); animation: m-dot-breathe 1.8s ease-in-out infinite; }
+  html[data-mobile="1"] .m-spine-label { display: block; margin-top: 8px; font-family: var(--sans); font-size: 13.5px; line-height: 1.15; letter-spacing: .08em; color: var(--ink-3); writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap; }
+  html[data-mobile="1"] .m-spine-step.is-done .m-spine-label { color: var(--ink-2); }
+  html[data-mobile="1"] .m-spine-step.is-current .m-spine-label { color: var(--seal); }
+  @keyframes m-dot-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+  @keyframes m-text-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .34; } }
+
+  html[data-mobile="1"] body[data-view="busy"] .chrome #btn-prefs { display: none; }
+  html[data-mobile="1"] #view-busy #btn-cancel { position: fixed; left: 28px; right: 28px; bottom: 18px; z-index: 20; display: flex; align-items: center; justify-content: center; height: 48px; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: 0; background: transparent; color: var(--ink-2); font-family: var(--sans); font-size: 15px; line-height: 1; letter-spacing: .12em; opacity: 1; pointer-events: auto; cursor: pointer; touch-action: manipulation; transition: color 180ms linear, border-color 180ms linear; }
+  html[data-mobile="1"] #view-busy #btn-cancel:hover { color: var(--ink-2); }
+  html[data-mobile="1"] #view-busy #btn-cancel:active { border-color: var(--ink-2); color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) {
+    html[data-mobile="1"] .m-busy *,
+    html[data-mobile="1"] .m-busy *::before,
+    html[data-mobile="1"] .m-busy *::after { animation: none !important; }
+    html[data-mobile="1"] .m-ink-wash, html[data-mobile="1"] .m-ink-ring { animation-duration: 1ms; }
+  }
 </style>
 </head>
 <body data-view="drop">
@@ -2910,6 +2995,28 @@
   <!-- 关于。★ 必须放在 #drop-area 外面：里面的热区 #drop-hot 自己接 click 去
        弹文件选择框，放在里面点一下会同时触发两件事。 -->
   <button id="btn-about" type="button">关于</button>
+  <!-- 手机档 ① 选书页（定稿 designs/web-phone-select-甲四稿.html）；仅 html[data-mobile="1"] 显示。
+       整页透明热区（除右上印/日与右下关于）+ 手写「择书」（手稿描出的 SVG path 内联）+ TXT · EPUB；
+       点击处泛墨晕与单圈细环（320px 外径，五色取一支整次不跳，1.6s 清除）。 -->
+  <span class="m-welcome-layer" id="m-welcome-layer" aria-hidden="true"></span>
+  <div class="m-pick-surface" id="m-pick-surface" role="button" tabindex="0" aria-label="点按纸面任意处择书，支持 TXT 和 EPUB">
+    <div class="m-pick-cue">
+      <svg class="m-calligraphy" viewBox="35.165 42.5 1408 900" role="img" aria-label="择书" focusable="false">
+        <path fill-rule="evenodd" d="M1291.67 742.67L1290 743L1289.67 745ZM1315 723.67L1311.33 725.33L1309.67 727.67L1312.67 726.33ZM349 480.67L349.67 485L350.67 485.33L350.33 481ZM352.33 434.67L351 446.67L351.33 456.33L349.33 461L351 466L350 468L350.67 474.67L349 475.67L349 479.33L350.33 480L352.33 452.67ZM636 380.33L632.33 380.33L626 382.67L622.33 385.33L620.67 389L621.33 392L629 404.33L629.33 411.33L628 413L605.67 428L581 442.67L570.67 448L561.33 450.67L555.67 454.67L555.33 457.33L559.33 463.67L564 466.33L565.33 468.33L571.67 469L589.33 464.67L607.33 456L617 449.33L617.67 450.33L614.67 456.33L539 548L484.33 610L476 621L458.33 639.33L454.67 644.33L453.33 649.33L455 658L460.33 662L464.33 663L466.33 664.67L488.67 658.33L524.67 642.67L587.33 606.67L595 603.67L624.33 586L631 583.33L632.33 584.33L630.67 700.33L629.67 708.67L627.67 789.67L623.67 840.33L621 856.33L615.33 841.33L614.33 843.33L616.67 889.33L618.33 899.67L617.67 902.67L619.33 906.33L620.67 916.67L624.33 925.67L629 932.33L631 931.67L633.67 934.33L636.33 931.67L639.67 930.33L645.67 921L649 908.33L650.33 896.67L650 887.67L653 853.33L654.33 787.67L655.33 781.33L659.67 571L663.33 568L666.67 567.33L675 562.33L685.33 559L697.67 553.33L720.33 545.67L733.33 543.67L739 541.67L744.67 535.67L746.67 529.67L743 520L733.33 510.67L685.33 488.33L659.67 472.33L659 454.33L660 434L669 421.67L671.33 415L671 410.33L670 407.67L667.67 406L667 401L657.67 391.67L646 384ZM652.67 789L653.67 790L652 795.33L651.33 792ZM653 759.67L654 760L653.33 762.33ZM661 495L676 508L695.67 522.67L696.33 524.33L693.67 527.33L684.67 532.67L659.67 544L659 502.33L659.67 497ZM629.33 471.67L632.33 476.33L633.67 495.67L632 557L590.33 579L570.33 588.33L524 613.33L503.33 622.67L503.33 621L552 562.33L559 555.33L619 482.67ZM1243.67 232.67L1242.33 239.33L1243.33 241L1242.67 244L1244.67 248L1256 260L1270 272.33L1274.67 278.33L1275 281.33L1277.67 281L1283.33 283L1288 286.33L1297.33 290.33L1305.67 291.67L1314.67 287.67L1319 282.67L1321.33 275L1321.33 270L1318.67 262L1306 247L1295 239L1276 229.67L1263 226.33L1253 227.33L1248 229.33ZM648.67 178L636.67 171.67L628.67 169L618.67 169.67L615 171.67L608.67 173L585.33 183L562.67 196L547.67 206.67L537.67 216.33L537.33 217.67L578 205.33L595 202L598.67 202.33L600.33 201L617 199.33L620.33 200L622.33 202.33L622 210L619 220.67L612 237L586 284.67L580 292.67L565 318L563 319.67L543 323L532.67 327.67L519.33 336.33L527.67 335.33L551 336.33L552 338L537.67 360.33L500 412.67L461 460L444.67 477.33L436.67 483.33L426 493.67L415.67 499.67L410 500.67L405.67 498.33L397 488.33L396 488.33L395.67 498.33L398 510.33L402.67 518.67L409 524L418.33 527.33L432.67 526L446.33 518.67L461 506.67L483.67 481.67L516 442.33L556 387.67L589.33 337.67L611.33 338L636.67 340.33L655.67 343.67L683.67 346.67L692.67 349L696 351.33L684.67 359.33L676.33 363L668.33 368.67L667.67 370.33L669 371L676 370.33L684 368L707.67 365.67L759.33 367L765.67 365L772.33 359L773.67 348.67L771.33 345.67L771 342.67L765.67 337.67L758.67 333.33L741.33 327.67L682.33 321.33L602.33 317.33L644.33 251L658.33 225.67L659.33 220.67L661 218.67L663.33 206.67L662.33 198L659.33 190.33L654.33 183.33ZM1076 135L1068.67 136.67L1064.67 139.33L1061.67 144L1061 149.67L1065.67 159L1073.33 165.67L1080.67 174L1084.67 183L1086.67 192.33L1090 223.67L1094.67 303.67L1099 432L1055.33 451.33L1027.33 466L940.67 516.33L932 520L920.33 519.67L916.33 523.33L916.33 532L918.33 536.33L924.33 542.33L935 549L941.67 550.33L944.67 552L955 552.67L963.33 550.33L966.33 548.33L969.33 548.33L977.33 544.33L987 548.33L997.33 559.33L1010 577.33L1020 594L1025.67 607.67L1006.67 630L964.67 675L957.33 681L935 703.67L899.33 736.33L887.33 748.67L884 750L876 758L872.67 759.67L871.67 763L868.67 766.33L869 770.67L868 773L869 777L873.33 783.67L882.33 787.67L891 787.33L916 776L919 773.33L933 766L965 746.33L1035.67 695.67L1043 689L1059.67 679.67L1084 727.67L1105.33 760.67L1113.67 770L1122 774L1127 773.67L1135 767.67L1139.33 755.67L1138 736.33L1136.33 730L1132.33 663L1133 636.67L1139.33 634.33L1153.67 626.33L1159.67 624.67L1175.67 617L1202.33 607.67L1238.33 596.33L1274.33 587.33L1318 579.33L1343.67 577L1375 577.67L1386.67 580L1391.67 583L1395 586.33L1396.33 589.33L1395.33 599.67L1384.33 617.33L1374.33 630.33L1333.67 673L1303 701.33L1275.33 725L1236.33 755.67L1211 772.67L1197.67 779.67L1192.33 780.33L1185.33 777.67L1171.67 764L1170.67 764.33L1170 773.67L1171 780.67L1175.33 794.67L1181.33 802.67L1189.67 808L1201 808.67L1214.67 803.33L1254.67 773.67L1256.33 769.33L1259 767.67L1261 768.33L1264 764.67L1266.67 763.67L1266.33 761L1272.33 755.33L1281 750L1285.67 744L1289.33 742L1293.67 737.33L1301.67 732L1305.67 728L1307.33 728L1307.33 729.67L1303.67 733L1308 730.67L1309 729.33L1308.33 726.33L1316 718.67L1321 715L1322 716L1317.33 721L1323 717.67L1333 708L1331.67 707L1332.33 705.67L1334 706.33L1344.33 699.33L1356.67 687.33L1378.67 668.67L1404.33 643.67L1422.67 622.33L1429 612.67L1429 610.33L1432 603.67L1433 591L1430.33 582.67L1422.33 571L1417 565L1401 555L1388.67 551.33L1366 547.67L1346 548L1302.33 553.33L1258.33 562.33L1222.67 572.33L1191 583L1164.33 593L1132.33 607.67L1130.67 606.67L1129.33 511.67L1130 508.67L1138.67 492.67L1140 482.67L1143.33 476L1145.33 466L1151.33 455.33L1152 450.33L1151.33 443.67L1147 436L1141.67 431.67L1130 427.67L1129 426L1129 377.33L1127.67 358L1128.33 245.67L1132 192L1127.67 175.33L1117.33 159.67L1113 155L1096 142.67L1083.67 136.67ZM1327.67 710.33L1325 713.67L1324 713L1326 710.67ZM1037.67 691.33L1035.67 693L1033.33 693L1034.33 691.67ZM1043.33 687.33L1040.67 690.33L1039.33 690L1040.33 688.33ZM1048.67 682.33L1049.33 683L1047.33 684.33ZM1104 651.33L1105 652L1106 682L1106 705L1105 712.67L1100 708L1084.33 684L1079.67 674.33L1076.33 670.33L1076.33 668.67L1079.33 666ZM1037.33 632L1043.33 643L1048 655L964.67 710.33L964.33 709.33L989 684.67ZM1102 550.33L1104.67 621.33L1101.67 624L1063.67 645L1059 638L1052.67 624.33L1049.33 619.67L1049.33 618L1057.33 607.33L1061.67 603.33L1062 600L1066 597.67L1071.33 591.67L1073.67 587.33L1076.33 586ZM1099.33 464.67L1100.33 465.67L1101.33 481L1101.33 502.33L1088.67 526L1064.33 561.67L1041 590.67L1037.33 593.67L1015.33 556.33L1012.67 554L1006.67 545L996.67 535.67L993 533.67L991 530.67L997.67 524.67L1056 486.67L1079.67 473.33ZM1126 406.67L1126.67 419.33L1125.67 418.67L1125 414ZM1125.67 385L1126 388L1125 386ZM1125 357L1126.33 358L1126 361L1124.33 359.67ZM1125.33 351.67L1126.67 353.67L1126 354.67L1125 353.67ZM340.33 50.67L335 52.67L333.33 55L331 56L330 59L330.33 68L332.33 75L335.33 80.67L335.33 86L337.67 92L338 110.67L326.67 344L300.67 358.33L267 375L173.67 415.67L108.33 438.67L84.67 444.67L72.33 446.67L68.67 448.33L59.33 449.67L47.67 453.33L45.33 455.33L50.33 457.67L71 462L104.67 464.33L136.67 462.33L165 457L167.67 455.33L174.67 454L192 447.67L223 434L227.33 430.67L242.67 424.33L265.67 411.67L275 407.67L294.33 397L301.33 392L307.33 390L323.67 380.33L325.67 380.67L323.33 495L323.67 697.33L326.67 790L325.67 810.33L323.67 812L316 810.33L295.67 799.33L274.33 783.67L216.67 737.33L197.33 723.67L179.67 714L164 710.67L162.67 709L163 706.67L167.67 699L168 696L176.33 675L190.33 646.33L224.33 589L227 586.33L239.67 565.33L258.33 537.67L282.33 496L276 501L249.67 527.33L211.67 571.67L177.67 616.33L155.67 647.67L140 673.33L132 692.67L131 704L133 711.67L136.67 716.33L139.33 718L150.67 718.67L159.33 713.33L166.33 716L197.67 742.33L253 797.33L283 825.33L305.33 842.67L328.33 857.33L338.67 862.33L345.33 863.33L354 861.67L361 856L365.67 847.67L366.67 841.67L365.33 835.67L366 831.67L362.67 821L363.33 816.67L361.67 808L360 782.67L358.67 777.67L355.33 721L354 715.33L354.67 707.33L352.33 698L353 686.67L351.33 682.33L352.33 680.67L351.33 679L352.33 677.33L352 669L350.67 668.67L349.67 664.33L350.33 661L352 665L351.67 650.67L349.33 649L349.33 645.33L350.33 644L351 645L351.67 644.33L349.67 643.33L351.67 641L350.67 618.33L349 619L348.33 613.67L349 612L350.67 613L350.33 611.33L348.67 611.67L348.67 609.33L350.67 608.33L351 606.67L350.67 601L350 604L348.33 604L349 598L350 597.67L350.67 599.33L351 597.33L350.33 595.33L348.67 594.33L349.33 593L350.67 593.33L351 589.33L350.67 580.67L349 580L348.67 578.33L351 575.67L350.67 567.33L349.33 564L350.33 563.33L350.67 556.33L350.33 555L348.33 555.67L347.33 547.67L349.67 546.67L350.67 543L349.67 530L350.67 527.33L350 499.67L351 490.33L348.67 490.33L349.33 492L348 494L347 481.67L348.33 416L350 415L349.33 392.33L350.67 367.33L353.67 364.33L355.33 367L356.33 362.33L358 360.33L386.67 342.33L410.33 324.67L415.33 319.67L420.67 310.33L420.33 306L422 300.33L420 292.67L410 274L390 244L365.67 211.67L367.67 184.33L373 150.67L372.67 146.33L379.33 108.33L379.67 96.67L377 88.33L377 85L372.33 76L364.67 65.33L354 56.33L346 52ZM348.33 533.67L349.67 535.67L348.67 538L347.67 536.33ZM348 499L349.67 505.67L349 506.67L347.33 504ZM348 494L349 496L348.33 498.67L347.33 496.33ZM358 277.67L359 280L357.67 286.33L358.67 289.67L357 291L357 296.33L354.67 294.67L352.67 298L352.33 296.67L354 293.67L353.67 290L354.33 289.33L355 291.33L356.67 289.33L356.67 278.33ZM358 270L358.33 275L357.33 274.33ZM359 261.67L359.67 264L357.67 268.67L357 267.33ZM359.33 249.33L360 250.33L359 254L358.33 251.33ZM365 228L373.67 244.33L385.33 272.67L388.67 284L389.67 295.67L387.67 301.67L381 309.33L359.33 324.67L357.67 324L358.33 308.33L357.33 307L357.33 317.67L356 325.67L354.33 325.67L355.33 322.67L355 312.33L353.33 327L351.33 328.67L352.33 307.33L353.67 303.33L355 303.33L355.67 298L356.67 297L357.67 297.67L357.67 305L358.33 304L361.33 251L363.67 228.67Z"></path>
+      </svg>
+      <span class="m-formats">TXT · EPUB</span>
+    </div>
+  </div>
+  <div class="m-error-pane" id="m-error-pane" hidden>
+    <div class="m-err-main">
+      <div class="m-err-head"><h1 class="m-err-title" id="m-err-title">这个文件不能处理</h1></div>
+      <div class="m-err-body" id="m-err-body"></div>
+      <div class="m-err-actions">
+        <button class="m-btn m-btn-primary" id="m-err-retry" type="button"><span class="m-btn-t">换一个文件</span></button>
+        <button class="m-btn m-btn-ghost" id="m-err-continue" type="button" hidden><span class="m-btn-t">仍然继续</span></button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- ② 处理中 -->
@@ -2922,6 +3029,28 @@
     </div>
     <button class="busy-cancel" id="btn-cancel" type="button">取消</button>
   </main>
+  <!-- 手机档 ② 处理中页（定稿 designs/web-phone-busy-乙二稿.html）；仅 html[data-mobile="1"] 显示。
+       右侧竖书脊四阶段 + 左侧 处理中/书名/正在/当前阶段大字/等待语；阶段来自 worker 真实打点，
+       动效只用 opacity（无位移、无 blur/transform）；取消复用 #btn-cancel。 -->
+  <div class="m-busy" id="m-busy" data-stage="0">
+    <div class="m-busy-main">
+      <div class="m-busy-top">
+        <p class="m-busy-label">处理中</p>
+        <h1 class="m-busy-title" id="m-busy-title"></h1>
+      </div>
+      <div class="m-busy-hero">
+        <span class="m-busy-prefix">正在</span>
+        <span class="m-busy-stage" id="m-busy-stage">读入原稿</span>
+        <span class="m-busy-prayer" id="m-busy-prayer">正在检字</span>
+      </div>
+    </div>
+    <ol class="m-spine" aria-label="处理进度">
+      <li class="m-spine-step" data-step="0"><span class="m-spine-dot" aria-hidden="true"></span><span class="m-spine-label">读入原稿</span></li>
+      <li class="m-spine-step" data-step="1"><span class="m-spine-dot" aria-hidden="true"></span><span class="m-spine-label">清洗原文</span></li>
+      <li class="m-spine-step" data-step="2"><span class="m-spine-dot" aria-hidden="true"></span><span class="m-spine-label">切分章节</span></li>
+      <li class="m-spine-step" data-step="3"><span class="m-spine-dot" aria-hidden="true"></span><span class="m-spine-label">整理成书</span></li>
+    </ol>
+  </div>
 </div>
 
 <!-- ② 结果 -->
@@ -3510,6 +3639,15 @@
       if (!res) { showError("后台没有回应", "这一次的结果没能拿回来。书还在原来那个位置。",
         { step: 2, stepName: "看清洗结果", detail: "job_poll 返回了空值。" }); return; }
       if (res.error) {
+        // 手机档：整本糊行默认拒收留在选书页显示校验态（定稿甲四稿的「再选进来」文案），
+        // 不进桌面错误页；点「仍然继续」仍拿同一个 jobId 走 forceImport。
+        if (state.mobile && (res.error_code === "one_line_book" || res.can_continue)) {
+          stopPolling();
+          state.activeJobId = null;
+          state.currentJob = jobId;
+          showMobileSelectError("oneline", "", jobId);
+          return;
+        }
         var errOpts = { step: 2, stepName: "看清洗结果", detail: res.error_detail };
         // 后端标了「默认拒收、但用户可以硬来」（现在只有整本糊行这一类），
         // 就把错误页的「仍然继续」亮出来 —— 点的还是这次被拒的那个 jobId，
@@ -3527,6 +3665,8 @@
         if (onDone) { onDone(res.payload); } else { render(res.payload); }
         return;
       }
+      // 手机档：轮询回包带真实阶段（0 读入原稿 / 1 清洗原文 / 2 切分章节 / 3 整理成书）。
+      if (state.mobile && typeof res.stage === "number") { setMobileBusyStage(res.stage); }
       state.pollTimer = setTimeout(function () { poll(jobId, onDone); }, 300);
     }).catch(function (err) {
       if (jobId !== state.activeJobId) { return; }
@@ -4047,6 +4187,9 @@
     var ln = state.el("busy-line");
     ln.textContent = "";
     ln.classList.remove("on");
+    // 手机档处理中页：书名、初始阶段（付梓=整理成书 3；导入/重跑=读入原稿 0，随后由真实事件推进）。
+    setMobileBusyTitle(title || "");
+    setMobileBusyStage(state.busyKind === "build" ? 3 : 0);
     setView("busy");
     // 付梓是最后一道工序，演压缩字模；其余三种都在动纸上的字。
     bgStart(state.busyKind === "build" ? "ink" : "clean");
@@ -5136,6 +5279,8 @@
         renderDone(res.payload);
         return;
       }
+      // 手机档：打包作业真实阶段（整理成书 3）随进度事件/轮询点亮。
+      if (state.mobile && typeof res.stage === "number") { setMobileBusyStage(res.stage); }
       state.pollTimer = setTimeout(function () { pollBuild(jobId); }, 300);
     }).catch(function (err) {
       if (jobId !== state.activeJobId) { return; }
@@ -6339,6 +6484,250 @@
 
   // 所有监听都接好后再移除砍项（被移除节点的监听随节点一起回收，不会漏挂）。
   if (state.web) { applyWebCuts(); }
+
+  // ---------- 手机档（阶段一）：① 选书 / ② 处理中 ----------
+  // 判定：触屏/粗指针（(hover: none) 或 (pointer: coarse)）且视口 ≤700px（活板自己的单栏断点）；
+  // 桌面宽屏/Windows 桌面版两项都不满足 → 不显示手机档界面，原分支照旧。
+  state.mobile = false;
+  state.mobilePickBusy = false;
+  state.mobileSelectState = "idle";
+  state.mobileForceJob = null;
+  state.mobileStage = 0;
+  state.mobileBusyTitle = "";
+  state.MOBILE_STAGES = ["读入原稿", "清洗原文", "切分章节", "整理成书"];
+  state.MOBILE_PRAYERS = ["正在检字", "墨正在醒", "字在纸上等", "手还没停"];
+  state.MOBILE_INK = [
+    { name: "朱", l: "168, 58, 46", d: "214, 94, 77" },
+    { name: "青", l: "44, 108, 95", d: "111, 167, 154" },
+    { name: "黛", l: "53, 87, 125", d: "143, 176, 214" },
+    { name: "赭", l: "142, 75, 38", d: "201, 138, 91" },
+    { name: "墨", l: "27, 29, 30", d: "232, 228, 218" }
+  ];
+  state.mqHoverNone = (window.matchMedia ? window.matchMedia("(hover: none), (pointer: coarse)") : null);
+  state.mqNarrow = (window.matchMedia ? window.matchMedia("(max-width: 700px)") : null);
+
+  function isMobileMode() {
+    return !!(state.mqHoverNone && state.mqNarrow && state.mqHoverNone.matches && state.mqNarrow.matches);
+  }
+
+  function mobileSpawnInk(clientX, clientY) {
+    var layer = state.el("m-welcome-layer");
+    if (!layer || !state.MOBILE_INK || !state.MOBILE_INK.length) { return null; }
+    var idx = Math.floor(Math.random() * state.MOBILE_INK.length);
+    if (idx < 0 || idx >= state.MOBILE_INK.length) { idx = 0; }
+    var c = state.MOBILE_INK[idx];
+    var dark = document.documentElement.getAttribute("data-dark") === "1";
+    var tone = dark ? c.d : c.l;
+    var ev = document.createElement("span");
+    ev.className = "m-ink-event";
+    ev.setAttribute("data-color", c.name);
+    ev.style.left = Math.max(0, Math.min(window.innerWidth, clientX)).toFixed(2) + "px";
+    ev.style.top = Math.max(0, Math.min(window.innerHeight, clientY)).toFixed(2) + "px";
+    ev.style.setProperty("--tone", tone);
+    var wash = document.createElement("span");
+    wash.className = "m-ink-wash";
+    var ring = document.createElement("span");
+    ring.className = "m-ink-ring";
+    ev.appendChild(wash);
+    ev.appendChild(ring);
+    layer.appendChild(ev);
+    window.setTimeout(function () {
+      if (ev.parentNode) { ev.parentNode.removeChild(ev); }
+    }, 1600);
+    return { index: idx, name: c.name, tone: tone };
+  }
+
+  function resetMobileSelect() {
+    state.mobileSelectState = "idle";
+    var pane = state.el("m-error-pane");
+    var surface = state.el("m-pick-surface");
+    var layer = state.el("m-welcome-layer");
+    if (pane) { pane.hidden = true; }
+    if (surface) { surface.hidden = false; }
+    if (layer) { layer.textContent = ""; }
+  }
+
+  function showMobileSelectError(kind, ext, jobId) {
+    var pane = state.el("m-error-pane");
+    var surface = state.el("m-pick-surface");
+    var body = state.el("m-err-body");
+    if (!pane || !surface || !body) { return; }
+    var paras;
+    if (kind === "badtype") {
+      paras = ["只接受 TXT 或 EPUB 文件，这个是 " + (ext || "（无扩展名）")];
+    } else if (kind === "empty") {
+      paras = ["这个文件是空的（0 字节），里面没有正文"];
+    } else {
+      paras = [
+        "整本书几乎都糊在一两个超长行里 —— 原文很可能压根没有换行，段落是网页排版时硬折出来的。",
+        "这种情况不做自动分段：在没有换行的文本上猜句子边界，等于替你改写正文，猜错了没法还原。",
+        "建议回原文把换行修好（一般重新下载一次 TXT 就能拿到带段落断行的版本），再选进来。",
+        "如果你确认这本书就是要这么读，点下面「仍然继续」，照旧清洗、成书（成书后是一整段没有分段的文字）。"
+      ];
+    }
+    state.mobileSelectState = kind;
+    state.mobileForceJob = (kind === "oneline") ? (jobId || null) : null;
+    var title = state.el("m-err-title");
+    if (title) { title.textContent = "这个文件不能处理"; }
+    body.textContent = "";
+    paras.forEach(function (s) {
+      var p = document.createElement("p");
+      p.textContent = s;
+      body.appendChild(p);
+    });
+    var cont = state.el("m-err-continue");
+    if (cont) { cont.hidden = (kind !== "oneline"); }
+    surface.hidden = true;
+    pane.hidden = false;
+    if (document.body.getAttribute("data-view") !== "drop") { setView("drop"); }
+  }
+
+  function mobilePickFile() {
+    if (!state.mobile || state.mobilePickBusy) { return; }
+    var a = api();
+    if (!a || !a.pick_file) { return; }
+    state.mobilePickBusy = true;
+    a.pick_file().then(function (res) {
+      state.mobilePickBusy = false;
+      if (!res) { return; }
+      var paths = res.paths || [];
+      if (paths.length) {
+        var name = String(res.name || "");
+        var dot = name.lastIndexOf(".");
+        var ext = dot >= 0 ? name.slice(dot).toLowerCase() : "";
+        if ([".txt", ".text", ".epub"].indexOf(ext) < 0) {
+          showMobileSelectError("badtype", ext || "（无扩展名）");
+          return;
+        }
+        if (!res.bytes) {
+          showMobileSelectError("empty", "");
+          return;
+        }
+        resetMobileSelect();
+        startImport(paths[0]);
+        return;
+      }
+      if (res.error) {
+        showError("打不开文件选择框", res.error, { step: 1, stepName: "拖进一本书" });
+      }
+    }).catch(function (err) {
+      state.mobilePickBusy = false;
+      showError("打不开文件选择框", "没能打开文件选择框。再点一次试试。",
+        { step: 1, stepName: "拖进一本书", detail: String(err) });
+    });
+  }
+
+  function mobileRetryPick() {
+    var jid = state.mobileForceJob;
+    state.mobileForceJob = null;
+    if (jid) {
+      state.currentJob = null;
+      state.currentPayload = null;
+      var a = api();
+      if (a && a.discard) {
+        try { Promise.resolve(a.discard(jid)).catch(function () {}); } catch (e) { /* ignore */ }
+      }
+    }
+    resetMobileSelect();
+    mobilePickFile();
+  }
+
+  function mobileContinueOneline() {
+    var jid = state.mobileForceJob;
+    if (!jid) { return; }
+    state.mobileForceJob = null;
+    resetMobileSelect();
+    forceImport(jid);
+  }
+
+  function setMobileBusyTitle(title) {
+    state.mobileBusyTitle = String(title || "");
+    var el = state.el("m-busy-title");
+    if (el) { el.textContent = state.mobileBusyTitle; }
+  }
+
+  function setMobileBusyStage(idx) {
+    if (typeof idx !== "number" || idx < 0 || idx > 3) { return; }
+    state.mobileStage = idx;
+    var box = state.el("m-busy");
+    if (box) { box.setAttribute("data-stage", String(idx)); }
+    var big = state.el("m-busy-stage");
+    if (big) { big.textContent = state.MOBILE_STAGES[idx]; }
+    var pray = state.el("m-busy-prayer");
+    if (pray) { pray.textContent = state.MOBILE_PRAYERS[idx]; }
+    var steps = document.querySelectorAll ? document.querySelectorAll("#m-busy .m-spine-step") : [];
+    for (var i = 0; i < steps.length; i++) {
+      var n = parseInt(steps[i].getAttribute("data-step"), 10);
+      steps[i].classList.toggle("is-done", n < idx);
+      steps[i].classList.toggle("is-current", n === idx);
+      if (n === idx) { steps[i].setAttribute("aria-current", "step"); }
+      else { steps[i].removeAttribute("aria-current"); }
+    }
+  }
+
+  function syncMobileMode() {
+    var on = isMobileMode();
+    var was = state.mobile;
+    state.mobile = on;
+    document.documentElement.setAttribute("data-mobile", on ? "1" : "0");
+    if (on && !was) {
+      if (state.mobileSelectState === "idle") { resetMobileSelect(); }
+      setMobileBusyStage(state.mobileStage || 0);
+    }
+  }
+
+  function initMobileBindings() {
+    var surface = state.el("m-pick-surface");
+    if (surface) {
+      surface.addEventListener("pointerdown", function (ev) {
+        if (ev.button && ev.button !== 0) { return; }
+        if (!state.mobile || state.mobileSelectState !== "idle") { return; }
+        mobileSpawnInk(ev.clientX, ev.clientY);
+      });
+      surface.addEventListener("click", function () {
+        if (state.mobileSelectState !== "idle") { return; }
+        mobilePickFile();
+      });
+      surface.addEventListener("keydown", function (ev) {
+        var key = ev.key || "";
+        if (key !== "Enter" && key !== " " && key !== "Space" && key !== "Spacebar") { return; }
+        ev.preventDefault();
+        if (ev.repeat || !state.mobile || state.mobileSelectState !== "idle") { return; }
+        var box = surface.querySelector ? surface.querySelector(".m-calligraphy") : null;
+        var cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+        if (box) {
+          var r = box.getBoundingClientRect();
+          cx = r.left + r.width / 2;
+          cy = r.top + r.height / 2;
+        }
+        mobileSpawnInk(cx, cy);
+        mobilePickFile();
+      });
+    }
+    var retry = state.el("m-err-retry");
+    if (retry) { retry.addEventListener("click", mobileRetryPick); }
+    var cont = state.el("m-err-continue");
+    if (cont) { cont.addEventListener("click", mobileContinueOneline); }
+    if (state.mqHoverNone) {
+      if (state.mqHoverNone.addEventListener) { state.mqHoverNone.addEventListener("change", syncMobileMode); }
+      else if (state.mqHoverNone.addListener) { state.mqHoverNone.addListener(syncMobileMode); }
+    }
+    if (state.mqNarrow) {
+      if (state.mqNarrow.addEventListener) { state.mqNarrow.addEventListener("change", syncMobileMode); }
+      else if (state.mqNarrow.addListener) { state.mqNarrow.addListener(syncMobileMode); }
+    }
+    window.addEventListener("resize", syncMobileMode);
+    window.addEventListener("orientationchange", syncMobileMode);
+    window.addEventListener("huoban:progress", function (ev) {
+      var d = (ev && ev.detail) || {};
+      if (typeof d.stageIndex === "number" && d.stageIndex >= 0 && d.stageIndex <= 3) {
+        setMobileBusyStage(d.stageIndex);
+      }
+    });
+    syncMobileMode();
+  }
+
+  initMobileBindings();
 
   // WebView2 已注入时尽早恢复；否则等下面的 pywebviewready。两路都只做同一件事。
   state.earlyApi = api();

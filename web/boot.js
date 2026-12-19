@@ -177,7 +177,13 @@
         if (m.event === 'ready') {
           state.readyInfo = m.info || null;
         } else if (m.event === 'progress') {
-          state.lastProgress = { at: Date.now(), stage: String(m.stage || ''), id: m.id == null ? null : m.id };
+          var stageIdx = (typeof m.stageIndex === 'number' && m.stageIndex >= 0 && m.stageIndex <= 3) ? m.stageIndex : null;
+          state.lastProgress = { at: Date.now(), stage: String(m.stage || ''), stageIndex: stageIdx, id: m.id == null ? null : m.id };
+          // 当前运行中的作业记下真实阶段（手机档处理中页读 job_poll.stage；桌面端不看也无害）。
+          if (stageIdx !== null && state.activeJobId) {
+            var aj = state.jobs.get(state.activeJobId);
+            if (aj && aj.status === 'running') { aj.stage = stageIdx; aj.stageKey = String(m.stage || ''); }
+          }
           try { window.dispatchEvent(new CustomEvent('huoban:progress', { detail: m })); } catch (e) { /* 老环境无 CustomEvent */ }
         } else if (m.event === 'fatal') {
           state.lastError = m.error || null;
@@ -277,10 +283,12 @@
 
   function newJob(kind) {
     var id = 'j' + (++state.jobSeq);
+    var jobStage = kind === 'build' ? 3 : ((kind === 'import' || kind === 'adjust' || kind === 'force') ? 0 : null);
     var job = {
       id: id, kind: kind, status: 'running', createdAt: new Date().toISOString(),
       sessionId: null, payload: null, error: null, error_title: '', error_detail: '',
-      error_code: '', can_continue: false, cancelled: false
+      error_code: '', can_continue: false, cancelled: false,
+      stage: jobStage, stageKey: jobStage === 3 ? 'build' : (jobStage === 0 ? 'read' : '')
     };
     state.jobs.set(id, job);
     state.activeJobId = id;
@@ -832,10 +840,11 @@
     if (!job) {
       return Promise.resolve({ error: '任务不存在（可能是界面重启了）', error_title: '任务不存在', error_detail: '', can_continue: false, error_code: 'unknown_job', unknown_job: true });
     }
-    if (job.status === 'running') return Promise.resolve({ state: 'running', job_id: job.id, done: false });
-    if (job.status === 'done') return Promise.resolve({ state: 'done', job_id: job.id, done: true, payload: job.payload });
+    var st = (typeof job.stage === 'number') ? job.stage : null;
+    if (job.status === 'running') return Promise.resolve({ state: 'running', job_id: job.id, done: false, stage: st, stage_key: job.stageKey || '' });
+    if (job.status === 'done') return Promise.resolve({ state: 'done', job_id: job.id, done: true, payload: job.payload, stage: st, stage_key: job.stageKey || '' });
     return Promise.resolve({
-      state: job.status, job_id: job.id, done: false,
+      state: job.status, job_id: job.id, done: false, stage: st, stage_key: job.stageKey || '',
       error: job.error || '出错了', error_title: job.error_title || '出错了', error_detail: job.error_detail || '',
       error_code: job.error_code || '', can_continue: !!job.can_continue, cancelled: !!job.cancelled
     });

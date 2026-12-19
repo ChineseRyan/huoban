@@ -46,6 +46,24 @@ def _ms(t0, t1):
     return round((t1 - t0) * 1000.0, 1)
 
 
+_STAGE_INDEX = {"read": 0, "clean": 1, "tree": 2, "build": 3}
+
+
+def _emit_stage(key: str) -> None:
+    """手机档处理中页的四阶段打点（0 读入原稿 / 1 清洗原文 / 2 切分章节 / 3 整理成书）。
+
+    worker 在 Pyodide 里把 JS 回调挂到 builtins._WEB_STAGE_CB；这里只上报真实边界，
+    回调缺失/异常绝不影响引擎本身（阶段只给界面点亮用）。"""
+    try:
+        import builtins
+
+        cb = getattr(builtins, "_WEB_STAGE_CB", None)
+        if cb is not None:
+            cb(str(key))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _safe_name(raw, fallback="book.txt"):
     s = str(raw or "").replace("\\", "/").split("/")[-1].strip()
     s = "".join(ch if (ch.isprintable() and ch not in '<>:"/\\|?*\x00') else "_" for ch in s)
@@ -158,16 +176,21 @@ def _run_txt(sess):
     try:
         raw = _read_raw(sess)
         t0 = time.perf_counter()
+        _emit_stage("clean")
         res = clean_mod.clean_bytes(raw, source=sess.logical_source, adjust=sess.adjust)
         t1 = time.perf_counter()
         if not sess.extra.get("force_one_line") and DesktopApi._is_one_line_book(res.book, res.report):
             return None, _err(
                 "one_line_book",
-                "整本书几乎都糊在一两个超长行里 —— 原文很可能压根没有换行，段落是网页排版时硬折出来的。",
+                "整本书几乎都糊在一两个超长行里 —— 原文很可能压根没有换行，段落是网页排版时硬折出来的。\n\n"
+                "这种情况不做自动分段：在没有换行的文本上猜句子边界，等于替你改写正文，猜错了没法还原。\n\n"
+                "建议回原文把换行修好（一般重新下载一次 TXT 就能拿到带段落断行的版本），再拖进来。\n\n"
+                "如果你确认这本书就是要这么读，点下面「仍然继续」，照旧清洗、成书（成书后是一整段没有分段的文字）。",
                 "",
                 error_title="这个文件不能处理",
                 can_continue=True,
             )
+        _emit_stage("tree")
         model_mod.to_dict(res.book)
         t2 = time.perf_counter()
         sess.result = res
@@ -184,6 +207,7 @@ def _run_epub(sess):
 
         raw = _read_raw(sess)
         t0 = time.perf_counter()
+        _emit_stage("clean")
         images_dir = sess.work / "images"
         images_dir.mkdir(parents=True, exist_ok=True)
         try:
@@ -191,6 +215,7 @@ def _run_epub(sess):
         except EpubReadError as exc:
             return None, _err("epub_read_failed", str(exc), "", error_title="这个文件不能处理")
         t1 = time.perf_counter()
+        _emit_stage("tree")
         book = imp.book
         if not book.title:
             book.title = os.path.splitext(sess.name)[0]
@@ -927,6 +952,7 @@ def _complete_build(sess, er, book, fmt, stamp, fonts, want_epub, want_azw3, ste
 
 def build(session_id="", modified="", fonts=False, format="epub", meta=None):
     try:
+        _emit_stage("build")
         meta = dict(meta or {})
         fmt, err = _resolve_build_format(format, meta)
         if err:

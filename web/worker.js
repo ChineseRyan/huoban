@@ -77,12 +77,32 @@ function pyCall(method, params) {
   return String(out);
 }
 
+// 阶段 5A 之后的手机档一期：真实四阶段打点（0 读入原稿 / 1 清洗原文 / 2 切分章节 / 3 整理成书）。
+// worker 在调 Python 前把当前 RPC id 记下；Python 层在 clean / tree 边界回调 _WEB_STAGE_CB。
+var currentProgressId = null;
+var currentProgressName = '';
+var STAGE_INDEX = { read: 0, clean: 1, tree: 2, build: 3 };
+function postStage(id, name, key) {
+  if (!Object.prototype.hasOwnProperty.call(STAGE_INDEX, key)) return;
+  post({ v: 1, event: 'progress', id: id, stage: key, stageIndex: STAGE_INDEX[key], name: name || '' });
+}
+function initStageCallback() {
+  var cb = function (key) {
+    postStage(currentProgressId, currentProgressName, String(key || ''));
+  };
+  py.globals.set('_WEB_STAGE_CB', cb);
+  try {
+    py.runPython("import builtins, __main__; builtins._WEB_STAGE_CB = __main__._WEB_STAGE_CB");
+  } catch (e) { /* 旧环境没有 __main__ 也不影响主流程 */ }
+}
+
 async function initEngine() {
   var t0 = performance.now();
   post({ v: 1, event: 'progress', stage: 'loading-engine' });
   var pyodideRoot = absUrl(ensureSlash(PYODIDE_BASE));
   var mod = await import(absUrl(ensureSlash(PYODIDE_BASE) + 'pyodide.mjs'));
   py = await mod.loadPyodide({ indexURL: pyodideRoot });
+  initStageCallback();
   var engineLoadMs = +(performance.now() - t0).toFixed(1);
 
   post({ v: 1, event: 'progress', stage: 'loading-modules' });
@@ -313,14 +333,18 @@ async function doImport(id, params) {
   var source = String(params.source || '');
   var expected = String(params.expectedSha256 || '');
   var uploadPath = '/work/incoming/' + id + '.bin';
+  currentProgressId = id;
+  currentProgressName = name;
+  postStage(id, name, 'read');
   py.FS.mkdirTree('/work/incoming');
   py.FS.writeFile(uploadPath, view);
-  post({ v: 1, event: 'progress', id: id, stage: 'cleaning', name: name });
   var t0 = performance.now();
   var env = null;
   try {
     env = JSON.parse(pyCall('import_file', { uploadPath: uploadPath, name: name, source: source, expectedSha256: expected, sessionId: String(params.sessionId || '') }));
   } finally {
+    currentProgressId = null;
+    currentProgressName = '';
     try { py.FS.unlink(uploadPath); } catch (eUnlink) { /* 临时上传件清理失败不影响结果 */ }
   }
   var workerMs = +(performance.now() - t0).toFixed(1);
@@ -342,7 +366,7 @@ async function doBuild(id, params) {
   var fontsFetchMs = 0;
   var fontsTransferSize = 0;
   if (fontsRequested) {
-    post({ v: 1, event: 'progress', id: id, stage: 'fonts-fetch' });
+    post({ v: 1, event: 'progress', id: id, stage: 'build', stageIndex: 3, name: 'fonts-fetch' });
     var fList = (engineInfo && Array.isArray(engineInfo.fonts)) ? engineInfo.fonts : [];
     var fNames = [];
     for (var fni = 0; fni < fList.length; fni++) {
@@ -391,7 +415,9 @@ async function doBuild(id, params) {
     fontsFetchMs = +(performance.now() - tFonts0).toFixed(1);
     coverFontsPromise = Promise.resolve(true);
   }
-  post({ v: 1, event: 'progress', id: id, stage: 'building' });
+  post({ v: 1, event: 'progress', id: id, stage: 'build', stageIndex: 3, name: 'building' });
+  currentProgressId = id;
+  currentProgressName = '';
   var t0 = performance.now();
   var buildParams = {
     sessionId: String(params.sessionId || ''),
@@ -402,7 +428,13 @@ async function doBuild(id, params) {
   ['azw3', 'title', 'author', 'language', 'coverMode', 'coverLook'].forEach(function (k) {
     if (Object.prototype.hasOwnProperty.call(params, k) && params[k] !== undefined) buildParams[k] = params[k];
   });
-  var env = JSON.parse(pyCall('build', buildParams));
+  var env = null;
+  try {
+    env = JSON.parse(pyCall('build', buildParams));
+  } finally {
+    currentProgressId = null;
+    currentProgressName = '';
+  }
   if (!env || !env.ok) {
     respondError(id, (env && env.error) || { code: 'build_failed', message: '打包失败', detail: '' });
     return;
@@ -438,7 +470,7 @@ async function doBuild(id, params) {
   res.timings.fonts_master_bytes = res.fonts_master_bytes;
   res.timings.fonts_transfer_size = fontsTransferSize;
   res.timings.worker_ms = +(performance.now() - t0).toFixed(1);
-  post({ v: 1, event: 'progress', id: id, stage: 'built' });
+  post({ v: 1, event: 'progress', id: id, stage: 'built', name: '' });
   respond(id, res, transfer);
 }
 
@@ -501,8 +533,15 @@ async function handleRequest(msg) {
     }
     if (msg.method === 'discard_session') { await doSimple(id, 'discard_session', params); return; }
     if (msg.method === 'apply_adjust' || msg.method === 'force_import') {
-      post({ v: 1, event: 'progress', id: id, stage: 'cleaning' });
-      await doSimple(id, msg.method, params);
+      currentProgressId = id;
+      currentProgressName = '';
+      postStage(id, '', 'read');
+      try {
+        await doSimple(id, msg.method, params);
+      } finally {
+        currentProgressId = null;
+        currentProgressName = '';
+      }
       return;
     }
     if (msg.method === 'review' || msg.method === 'review_more' || msg.method === 'review_detail' || msg.method === 'validate_adjust') {
