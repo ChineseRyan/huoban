@@ -120,7 +120,7 @@ def build_ui_html(ui_text: str, base_prefix: str) -> bytes:
     return text.encode("utf-8")
 
 
-def collect_entries(root: Path, runtime_dir: Path, base_prefix: str) -> list[tuple[str, str, object]]:
+def required_sources(root: Path, runtime_dir: Path) -> list[tuple[str, Path]]:
     ui_path = root / "gui" / "ui.html"
     required: list[tuple[str, Path]] = [
         ("gui/ui.html", ui_path),
@@ -136,22 +136,45 @@ def collect_entries(root: Path, runtime_dir: Path, base_prefix: str) -> list[tup
         required.append(("fonts/" + name, root / "fonts" / name))
     for name in REQUIRED_RUNTIME:
         required.append(("pyodide/" + name, runtime_dir / name))
+    return required
+
+
+def ensure_required_sources(required: list[tuple[str, Path]]) -> None:
     missing = [label + " -> " + str(path) for label, path in required if not path.is_file()]
     if missing:
         raise SystemExit("构建失败：缺少 %d 个必需文件：\n  %s\n（Pyodide 可用 --pyodide 指定完整运行时目录；默认在 backups/web-phone-test-20261219/pyodide）" % (len(missing), "\n  ".join(missing)))
 
+
+def huoban_module_files(root: Path) -> list[Path]:
     huoban_files = sorted((root / "huoban").glob("*.py"))
     if not huoban_files:
         raise SystemExit("构建失败：huoban/*.py 一个模块都没有")
+    return huoban_files
+
+
+def project_assets(root: Path) -> list[str]:
     assets = gui_asset_list(root)
     if not assets:
         raise SystemExit("构建失败：gui/assets 下没有任何封面素材")
-    runtime_files = sorted(p for p in runtime_dir.rglob("*") if p.is_file())
     missing_asset = [rel for rel in assets if not (root / "gui" / "assets" / rel).is_file()]
     if missing_asset:
         raise SystemExit("构建失败：封面素材缺失：%s" % missing_asset)
+    return assets
 
-    ui_bytes = build_ui_html(ui_path.read_text(encoding="utf-8"), base_prefix)
+
+def runtime_payload_files(runtime_dir: Path) -> list[Path]:
+    return sorted(p for p in runtime_dir.rglob("*") if p.is_file())
+
+
+def assemble_entries(
+    root: Path,
+    ui_bytes: bytes,
+    required: list[tuple[str, Path]],
+    huoban_files: list[Path],
+    assets: list[str],
+    runtime_files: list[Path],
+    runtime_dir: Path,
+) -> list[tuple[str, str, object]]:
     entries: list[tuple[str, str, object]] = [("index.html", "data", ui_bytes)]
     for label, path in required[1:]:
         entries.append((label, "path", path))
@@ -172,6 +195,16 @@ def collect_entries(root: Path, runtime_dir: Path, base_prefix: str) -> list[tup
         seen.add(item[0])
         unique.append(item)
     return unique
+
+
+def collect_entries(root: Path, runtime_dir: Path, base_prefix: str) -> list[tuple[str, str, object]]:
+    required = required_sources(root, runtime_dir)
+    ensure_required_sources(required)
+    huoban_files = huoban_module_files(root)
+    assets = project_assets(root)
+    runtime_files = runtime_payload_files(runtime_dir)
+    ui_bytes = build_ui_html((root / "gui" / "ui.html").read_text(encoding="utf-8"), base_prefix)
+    return assemble_entries(root, ui_bytes, required, huoban_files, assets, runtime_files, runtime_dir)
 
 
 def build_manifest(entries: list[tuple[str, str, object]], inventory: list[dict], root: Path) -> dict:
