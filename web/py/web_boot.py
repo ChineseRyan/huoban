@@ -15,17 +15,39 @@ import traceback
 
 WEB_PREFS_PATH = "/work/_web_prefs.json"
 WEB_PREFS_DEFAULT = {"version": 1, "format": "epub", "theme": "system", "fonts": False}
+WEB_FORMATS = ("epub", "epub+azw3", "azw3")
+WEB_THEMES = ("system", "light", "dark")
+
+
+def write_web_prefs(prefs=None) -> dict:
+    """阶段 2B：把 boot 同步来的网页三项偏好写进虚拟 FS 的 _web_prefs.json。
+
+    gui.prefs.load() 通过 HUOBAN_PREFS_PATH 读这份文件；只认 format / theme / fonts
+    三个键（非法值逐项回默认，未知键忽略），不写 outdir / delete_source / single_file。
+    返回 {"ok": True, "prefs": {...}} 或 {"ok": False, "error": "<诊断>"}（不抛异常）。"""
+    raw = prefs if isinstance(prefs, dict) else {}
+    fmt = raw.get("format")
+    theme = raw.get("theme")
+    fonts = raw.get("fonts")
+    clean = {
+        "version": 1,
+        "format": fmt if isinstance(fmt, str) and fmt in WEB_FORMATS else "epub",
+        "theme": theme if isinstance(theme, str) and theme in WEB_THEMES else "system",
+        "fonts": fonts if isinstance(fonts, bool) else False,
+    }
+    try:
+        os.makedirs(os.path.dirname(WEB_PREFS_PATH), exist_ok=True)
+        with open(WEB_PREFS_PATH, "w", encoding="utf-8") as fh:
+            json.dump(clean, fh, ensure_ascii=False)
+    except OSError as exc:
+        return {"ok": False, "error": repr(exc)}
+    return {"ok": True, "prefs": clean}
 
 
 def _prepare_web_prefs() -> None:
     """给 gui.prefs 一个虚拟 FS 里的网页默认偏好文件（fonts=false，与网页端口径一致）。"""
     os.environ["HUOBAN_PREFS_PATH"] = WEB_PREFS_PATH
-    try:
-        os.makedirs(os.path.dirname(WEB_PREFS_PATH), exist_ok=True)
-        with open(WEB_PREFS_PATH, "w", encoding="utf-8") as fh:
-            json.dump(WEB_PREFS_DEFAULT, fh, ensure_ascii=False)
-    except OSError:
-        pass
+    write_web_prefs(WEB_PREFS_DEFAULT)
 
 
 def bootstrap():

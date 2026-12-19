@@ -59,6 +59,9 @@
     lastProgress: null,
     lastError: null,
     prefs: null,
+    prefsVersion: 1,
+    prefsSync: { promise: null, epoch: -1, version: -1 },
+    lastPrefsSync: null,
     aboutLinks: null,
     aboutLinksPromise: null,
     pendingDrops: []
@@ -92,6 +95,35 @@
     return copyPrefs(WEB_PREFS_DEFAULTS);
   }
   state.prefs = loadPrefsFromStorage();
+
+  // 阶段 2B：把网页偏好（尤其 fonts 开关）同步进 worker（写 /work/_web_prefs.json）。
+  // 同一 worker 同版本只发一次；worker 重建（epoch 变）或偏好版本变才重新同步；
+  // 连续改偏好按顺序串行，后一次一定在先前那次落地后再发。失败不缓存（下次复核重试并报错）。
+  function ensureWorkerPrefs() {
+    var s = state.prefsSync;
+    if (state.worker && s.promise && s.ok !== false && s.epoch === state.workerEpoch && s.version === state.prefsVersion) {
+      return s.promise;
+    }
+    var version = state.prefsVersion;
+    var prefs = copyPrefs(state.prefs || copyPrefs(WEB_PREFS_DEFAULTS));
+    var expectedEpoch = state.worker ? state.workerEpoch : state.workerEpoch + 1;
+    var prev = (s.promise && s.epoch === expectedEpoch) ? s.promise.catch(function () {}) : Promise.resolve();
+    var entry = { epoch: expectedEpoch, version: version, promise: null, ok: null };
+    entry.promise = prev.then(function () {
+      var raw = rpc('prefs_sync', { prefs: prefs });
+      entry.epoch = state.workerEpoch;
+      return raw.then(function (res) {
+        entry.ok = true;
+        state.lastPrefsSync = { at: Date.now(), epoch: entry.epoch, version: version, fonts: !!prefs.fonts, result: res || null };
+        return res;
+      }, function (err) {
+        entry.ok = false;
+        throw err;
+      });
+    });
+    state.prefsSync = entry;
+    return entry.promise;
+  }
 
   function normalizeError(e) {
     if (e && typeof e === 'object' && (e.code || e.message !== undefined)) {
@@ -325,7 +357,14 @@
         if (data && typeof data === 'object' && !Array.isArray(data)) next = cleanPrefs(data, WEB_PREFS_DEFAULTS);
       }
     } catch (e) { /* 读不到时沿用本次运行已有的值（存储不可用不把偏好弄停） */ }
+    var changed = next.fonts !== cur.fonts || next.format !== cur.format || next.theme !== cur.theme;
     state.prefs = next;
+    if (changed) {
+      state.prefsVersion += 1;
+      if (next.fonts !== cur.fonts && state.worker) {
+        try { ensureWorkerPrefs().catch(function () { /* 复核前会再次同步并报明确错误 */ }); } catch (eKick) { /* ignore */ }
+      }
+    }
     return Promise.resolve({ prefs: copyPrefs(next) });
   };
 
@@ -339,7 +378,15 @@
       window.localStorage.setItem(PREFS_KEY, JSON.stringify(next));
       ok = true;
     } catch (e) { ok = false; }
+    var changed = next.fonts !== cur.fonts || next.format !== cur.format || next.theme !== cur.theme;
     state.prefs = next;
+    if (changed) {
+      state.prefsVersion += 1;
+      // 改字体开关时立刻把新值同步给 worker（不等下一次复核）；其余键只影响主线程。
+      if (next.fonts !== cur.fonts) {
+        try { ensureWorkerPrefs().catch(function () { /* 复核前会再次同步并报明确错误 */ }); } catch (eKick) { /* ignore */ }
+      }
+    }
     return Promise.resolve({ ok: ok, prefs: copyPrefs(next) });
   };
 
@@ -762,7 +809,11 @@
     if (r.error) return Promise.resolve({ error: r.error });
     var params = { sessionId: r.sessionId };
     if (rest) Object.assign(params, rest);
-    return rpc(method, params).then(function (res) { return res; }).catch(function (e) {
+    // 阶段 2B：复核前先确保 worker 的网页偏好（fonts）已同步；字体母版拉取失败时
+    // ensureWorkerPrefs 会 reject，这里统一转成含 error 的对象（不静默退回 4 类）。
+    return ensureWorkerPrefs().then(function () {
+      return rpc(method, params);
+    }).then(function (res) { return res; }).catch(function (e) {
       var er = normalizeError(e);
       return { error: er.message || '复核数据取不到', error_detail: er.detail || '' };
     });
@@ -860,6 +911,9 @@
       lastProgress: state.lastProgress,
       lastError: state.lastError,
       prefs: copyPrefs(state.prefs),
+      prefsVersion: state.prefsVersion,
+      prefsSynced: !!(state.worker && state.prefsSync.promise && state.prefsSync.ok === true && state.prefsSync.epoch === state.workerEpoch && state.prefsSync.version === state.prefsVersion),
+      lastPrefsSync: state.lastPrefsSync,
       aboutLinksLoaded: !!state.aboutLinks,
       pendingDrops: state.pendingDrops.slice(),
       jobs: jobs

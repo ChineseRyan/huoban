@@ -381,3 +381,29 @@
 - ④ 页「付梓」在网页版向 `api.build_epub` 传 `meta={title, author, language, azw3, format: state.prefState.format, fonts: state.prefState.fonts, cover_mode?, cover_look?}`（不传 `outdir`）；`format` 是偏好三档、`azw3` 是 ④ 页勾，由 `boot.js` 按与 `gui.prefs.outputs_for` 相同的口径归一成最终产物集合。偏好里的 `fonts` 默认 `false`，勾上后以 `fonts:true` 走 worker 三母版拉取/子集化/嵌入。
 - 偏好页在网页版只保留「输出格式」（EPUB/AZW3 两块印，三档规则不变）与「内嵌字体」两行；主题仍走顶栏三态按钮；关于页三条外链与二维码不变（`about_links` / `open_url` 走 1E 桥）。
 - 书名牌：`pick_file` 的 `paths[0]` 与拖放桥传给 `window.__onDropPath` 的都是令牌 `web:<seq>/<文件名>`（文件名来自 File.name，经 `normalizeName` 清洗）；`ui.html` 现有 `bookNameOf(path)` 按最后一个 `/` 取基名去扩展名，欢迎屏/忙碌屏显示真实书名，不显示 `web:1`。令牌原样交给 `api.import_file`，boot 用完整令牌查文件表。
+
+## 阶段 2B 增量契约（复核缺字组跟随网页偏好 fonts）
+
+### 网页偏好 → worker 同步（prefs_sync）
+
+- 背景：`gui.review._review_groups` 按 `gui.prefs.load()['fonts']` 决定是否跑缺字检测：**fonts=false 时不算缺字、不把「缺字」类目加进列表（4 类）；fonts=true 时才调用 `huoban.fonts.missing_chars` 并追加「缺字」组（5 类）**。worker 里 `gui.prefs.load()` 读虚拟 FS 的 `/work/_web_prefs.json`（`HUOBAN_PREFS_PATH=/work/_web_prefs.json`），启动默认 `fonts:false`。
+- `web_boot.write_web_prefs(prefs)`：只认 `format`（`epub|epub+azw3|azw3`）、`theme`（`system|light|dark`）、`fonts`（布尔）；非法值逐项回默认，未知键忽略；写 `/work/_web_prefs.json`，返回 `{ok:true, prefs}` 或 `{ok:false, error}` 不抛。worker bootstrap 仍以 `fonts:false` 的默认初始化该文件。
+- 新增 worker RPC `prefs_sync`：请求 `{method:'prefs_sync', params:{prefs:{format, theme, fonts}}}`。worker 先 `await ensureReady()`，再在字体锁 `withFontLock` 内：
+  - 若 `prefs.fonts === true`：确保三份母版 `NotoSerifCJKsc-Regular.otf`、`LXGWWenKai-Regular.ttf`、`HanaMinB.otf` 都在 Pyodide 的 `/fonts/` 里——已在 MEMFS 里的跳过（`fetch_ms:0, transfer_size:0, source:'memfs'`），缺的从同源 `fontBase + <name>` `fetch` 写入（记录 `fetch_ms`、`transfer_size`、`source:'fetch'`）；**拉取失败回错误 `fonts_fetch_failed`（message 以「字体母版加载失败：」开头，detail=`prefs_sync fonts`），且不把 fonts=true 写进偏好文件**。
+  - 调 Python `prefs_sync`：写 `/work/_web_prefs.json` 并作废所有会话的复核组缓存（`session.extra['review']`），否则同一 result 的缓存会让 4 类/5 类不跟着改。
+  - 成功结果：`{prefs:{version,format,theme,fonts}, sessions_invalidated:<int>, fonts:<bool>, font_details:[{name,bytes,fetch_ms,transfer_size,source}], fonts_fetch_ms, fonts_master_bytes, fonts_transfer_size}`。
+  - 字体锁：`prefs_sync` 的缺字字体预备、`build` 的 `fonts=true` 三母版拉取、自动封面的 `ensureCoverFonts` 共用同一把串行 Promise 锁，避免并发写/读同一份 `/fonts/` 文件。`prefs_sync` 拉过三份母版后把 `coverFontsPromise` 置为已满足（自动封面不重复拉 NotoSerif）。
+- 主线程 boot：
+  - `api.prefs_save(patch)` / `api.prefs_load()` 发现 `fonts`（或 format/theme）与当前不同时 `state.prefsVersion += 1`；**fonts 改变时立即调用 `ensureWorkerPrefs()` 后台同步**（`prefs_save` 仍立刻 resolve `{ok, prefs}`，不等 worker；`prefs_load` 在 worker 已存在且 fonts 变时同样踢一次）。
+  - `ensureWorkerPrefs()`：同一 worker epoch 且同一 prefsVersion 同步成功一次后复用结果；worker 重建（`workerEpoch` 变，含取消后/页面重载后的首次）或 prefsVersion 变会重新同步；连续变更按顺序串行（后一次等前一次落定再发）。失败不缓存。
+  - `api.review / review_more / review_detail` 在发 RPC 前 `await ensureWorkerPrefs()`；同步失败（如字体母版 404）由 reviewCall 统一转成 `{error:'字体母版加载失败：…', error_detail:…}`，不静默退回 4 类。
+  - `getStatus()` 增 `prefsVersion`、`prefsSynced`（当前 worker 同 epoch 同版本已成功同步）、`lastPrefsSync:{at,epoch,version,fonts,result}`。
+  - 页面重载后 boot 从 localStorage 读回 `state.prefs`（fonts 可为 true）；首次复核会先 `prefs_sync`（必要时拉三份母版）再复核，因此口径正确。
+
+### 复核 payload 随 fonts（缺字组）
+
+- `fonts=false`（默认/手机）：`review` 仍返回 4 组 `del / merge / chap / tree`，与 1B/2A 参考完全一致（不缺组、不出现 `font`）。
+- `fonts=true`：`review` 返回 5 组，在 `del/merge/chap/tree` 之后追加 `{key:'font', name:'缺字', unit:'种', act:false, hint:'只能看，改不了', num:<缺字种数>, rows:[], keys:[], more:false, note:'这 N 种字内嵌字库没有。' | '这本书的字，内嵌字库都认得。'}`（由 stock `gui.review._review_groups` / `_font_group` 计算；`note` 在 N>0 时为「这 N 种字内嵌字库没有。」、N=0 且字体池可用时为「这本书的字，内嵌字库都认得。」）。
+- 字体池口径：Pyodide 里 `huoban.fonts.available_fonts()` 通过 `platform_layer.font_dirs('/')` 只看到 MEMFS 的 `/fonts/`（三份仓库母版）；`missing_chars` 取正文字体（NotoSerifCJKsc）与补字字体（HanaMinB）的 cmap 覆盖，`_normalize_chars` 补 ASCII 可见字符与 U+3000。**桌面原生参考必须把字体池限定为仓库 `fonts/`**（`huoban.fonts.missing_chars(..., font_dirs=[repo/fonts])`），同一本书、同一 pool 下逐字段一致（组名/num/rows/keys/more/note/name/page）。
+- 失败契约：`fonts=true` 但三份母版不在 `/fonts/` → `review*` 返回 `{error:'缺字检测需要的内嵌字体母版还没有加载：<names>'}`；`review` 计算后缺 `font` 组 → `_err('review_failed', '复核数据缺少缺字组（fonts=true 口径未生效）')`；`num==0` 且 `note==''`（字体覆盖读取失败/池不可用）→ `_err('fonts_unavailable', '缺字检测没有给出结果（字体覆盖读取失败或字体池不可用）')`；均不静默少组。
+- 版本/能力：阶段 2B 不改 `phase`/`WORKER_VERSION`（仍 `'1e'`）与 capabilities（`features.fonts=true` 早已在 1D 打开）；2A 的界面/自检契约不变。

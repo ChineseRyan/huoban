@@ -424,6 +424,40 @@ def force_import(session_id):
     return _ok(out)
 
 
+REVIEW_FONT_FILES = ("NotoSerifCJKsc-Regular.otf", "LXGWWenKai-Regular.ttf", "HanaMinB.otf")
+
+
+def _web_fonts_on() -> bool:
+    """网页偏好 fonts 开关（gui.prefs 读 worker 的 /work/_web_prefs.json）。"""
+    try:
+        from gui import prefs as prefs_mod
+
+        return bool(prefs_mod.load().get("fonts"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _missing_review_fonts() -> list[str]:
+    """缺字检测需要的三份母版是否已由 worker 备进 /fonts/（缺一就报明确错误）。"""
+    missing: list[str] = []
+    for name in REVIEW_FONT_FILES:
+        try:
+            if os.path.getsize("/fonts/" + name) <= 0:
+                missing.append(name)
+        except OSError:
+            missing.append(name)
+    return missing
+
+
+def _review_font_problem():
+    if not _web_fonts_on():
+        return None
+    missing = _missing_review_fonts()
+    if missing:
+        return {"error": "缺字检测需要的内嵌字体母版还没有加载：%s" % (", ".join(missing),)}
+    return None
+
+
 def _review_session(session_id):
     sess, err = _session_or_error(session_id)
     if err:
@@ -432,6 +466,9 @@ def _review_session(session_id):
         return None, {"error": "导入的 EPUB 没有可复核的删除/合并"}
     if sess.result is None:
         return None, {"error": "清洗还没完成，稍等一下"}
+    problem = _review_font_problem()
+    if problem:
+        return None, problem
     return sess, None
 
 
@@ -445,12 +482,30 @@ class _DesktopApiShim:
         return sess, None
 
 
+def _review_font_payload_error(payload):
+    """fonts=true 时复核必须带缺字组；没组或没算出结果都回明确错误对象，不静默少组。"""
+    if not _web_fonts_on():
+        return None
+    groups = payload.get("groups") if isinstance(payload, dict) else None
+    font_groups = [g for g in (groups or []) if isinstance(g, dict) and g.get("key") == "font"]
+    if not font_groups:
+        return _err("review_failed", "复核数据缺少缺字组（fonts=true 口径未生效）", "groups=%r" % ([g.get("key") for g in (groups or []) if isinstance(g, dict)],), error_title="复核失败")
+    fg = font_groups[0]
+    if int(fg.get("num") or 0) == 0 and not fg.get("note"):
+        return _err("fonts_unavailable", "缺字检测没有给出结果（字体覆盖读取失败或字体池不可用）", "font group=%r" % (fg,), error_title="复核失败")
+    return None
+
+
 def review(session_id):
     try:
         sess, err = _review_session(session_id)
         if err:
             return _ok(err)
-        return _ok(review_mod._review_payload(sess))
+        payload = review_mod._review_payload(sess)
+        ferr = _review_font_payload_error(payload)
+        if ferr:
+            return ferr
+        return _ok(payload)
     except Exception as exc:  # noqa: BLE001
         return _err("review_failed", str(exc) or repr(exc), traceback.format_exc())
 
@@ -907,6 +962,27 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
         return _err("build_failed", str(exc) or repr(exc), traceback.format_exc(), error_title="打包失败")
 
 
+def prefs_sync(prefs=None):
+    """阶段 2B：boot 把网页三项偏好同步进 worker（写 _web_prefs.json 并作废会话复核缓存）。
+
+    gui.review 的缺字组与 gui.prefs 都按 gui.prefs.load() 读这份文件；字体开关一变，
+    旧缓存的 4 类/5 类组就不能再用，这里把 _SESSIONS 的 review 缓存清掉。"""
+    try:
+        from web_boot import write_web_prefs
+
+        written = write_web_prefs(prefs if isinstance(prefs, dict) else {})
+        if not written.get("ok"):
+            return _err("prefs_write_failed", "网页偏好同步到引擎失败：%s" % (written.get("error") or "未知错误"), "", error_title="偏好同步失败")
+        invalidated = 0
+        for sess in _SESSIONS.values():
+            if "review" in sess.extra:
+                sess.extra.pop("review", None)
+                invalidated += 1
+        return _ok({"prefs": written.get("prefs") or {}, "sessions_invalidated": invalidated})
+    except Exception as exc:  # noqa: BLE001
+        return _err("prefs_sync_failed", str(exc) or repr(exc), traceback.format_exc(), error_title="偏好同步失败")
+
+
 def app_info(prefs=None):
     """阶段 1E：桌面 app_info 的字段（版本/上限/主题/AZW3 勾）由 gui.prefs 纯函数算出。
 
@@ -1020,6 +1096,10 @@ def _method_about_links(params):
     return about_links()
 
 
+def _method_prefs_sync(params):
+    return prefs_sync(params.get("prefs"))
+
+
 _METHODS = {
     "import_file": _method_import_file,
     "build": _method_build,
@@ -1034,6 +1114,7 @@ _METHODS = {
     "review_detail": _method_review_detail,
     "app_info": _method_app_info,
     "about_links": _method_about_links,
+    "prefs_sync": _method_prefs_sync,
 }
 
 

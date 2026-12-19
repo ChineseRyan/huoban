@@ -181,12 +181,21 @@ async function initEngine() {
   return engineInfo;
 }
 
+// 字体装载锁：封面字体、build 的 fonts=true、prefs_sync 的缺字检测字体可能先后/并发请求，
+// 统一串行写 /fonts/，避免一边写同一份母版一边被 fontTools 读。
+var fontLock = Promise.resolve();
+function withFontLock(fn) {
+  var p = fontLock.then(fn, fn);
+  fontLock = p.then(function () {}, function () {});
+  return p;
+}
+
 var coverFontsPromise = null;
 function ensureCoverFonts() {
   if (coverFontsPromise) return coverFontsPromise;
   var names = (engineInfo && Array.isArray(engineInfo.coverFonts)) ? engineInfo.coverFonts : [];
   if (!names.length) { coverFontsPromise = Promise.resolve(false); return coverFontsPromise; }
-  coverFontsPromise = (async function () {
+  coverFontsPromise = withFontLock(async function () {
     py.FS.mkdirTree('/fonts');
     var base = engineInfo.fontBase || '/fonts/';
     for (var i = 0; i < names.length; i++) {
@@ -196,8 +205,87 @@ function ensureCoverFonts() {
       py.FS.writeFile('/fonts/' + name, buf);
     }
     return true;
-  })().catch(function (e) { coverFontsPromise = null; throw e; });
+  }).catch(function (e) { coverFontsPromise = null; throw e; });
   return coverFontsPromise;
+}
+
+// 阶段 2B：缺字检测要用的三份母版——已在 /fonts/ 里的跳过，缺的从同源 /fonts/ 拉取并写虚拟 FS。
+async function ensureReviewFonts() {
+  var fList = (engineInfo && Array.isArray(engineInfo.fonts)) ? engineInfo.fonts : [];
+  var names = [];
+  for (var i = 0; i < fList.length; i++) {
+    var fo = fList[i];
+    names.push(typeof fo === 'string' ? fo : String(fo && fo.name || ''));
+  }
+  if (!names.length) names = ['NotoSerifCJKsc-Regular.otf', 'LXGWWenKai-Regular.ttf', 'HanaMinB.otf'];
+  py.FS.mkdirTree('/fonts');
+  var details = [];
+  var transfer = 0;
+  var t0 = performance.now();
+  for (var fi = 0; fi < names.length; fi++) {
+    var name = names[fi];
+    if (!name || name.indexOf('..') >= 0 || name.charAt(0) === '/' || name.indexOf('/') >= 0) continue;
+    var have = false;
+    var size = 0;
+    try {
+      var st = py.FS.stat('/fonts/' + name);
+      have = !!(st && st.size > 0);
+      size = have ? st.size : 0;
+    } catch (eStat) { have = false; size = 0; }
+    if (have) {
+      details.push({ name: name, bytes: size, fetch_ms: 0, transfer_size: 0, source: 'memfs' });
+      continue;
+    }
+    var tf0 = performance.now();
+    var buf = await fetchBinary(resolveAsset(engineInfo.fontBase || '/fonts/', name));
+    var ms = +(performance.now() - tf0).toFixed(1);
+    py.FS.writeFile('/fonts/' + name, buf);
+    var tr = null;
+    try {
+      var entries = performance.getEntriesByType('resource').filter(function (e) {
+        return e.name.indexOf('/fonts/' + name) >= 0 || e.name.indexOf('/fonts/' + encodeURIComponent(name)) >= 0;
+      });
+      var last = entries.length ? entries[entries.length - 1] : null;
+      tr = (last && typeof last.transferSize === 'number') ? last.transferSize : null;
+    } catch (ePerf) { /* ignore */ }
+    if (typeof tr === 'number') transfer += tr;
+    details.push({ name: name, bytes: buf.length, fetch_ms: ms, transfer_size: tr, source: 'fetch' });
+  }
+  return { details: details, ms: +(performance.now() - t0).toFixed(1), transfer: transfer, bytes: details.reduce(function (a, b) { return a + (b.bytes || 0); }, 0) };
+}
+
+async function doPrefsSync(id, params) {
+  if (!py) throw { code: 'engine_not_ready', message: '引擎尚未就绪', detail: '' };
+  var prefs = (params && params.prefs && typeof params.prefs === 'object') ? params.prefs : {};
+  var fontsOn = prefs.fonts === true;
+  var fontInfo = { details: [], ms: 0, transfer: 0, bytes: 0 };
+  var envStr = null;
+  try {
+    await withFontLock(async function () {
+      if (fontsOn) fontInfo = await ensureReviewFonts();
+      envStr = pyCall('prefs_sync', { prefs: prefs });
+    });
+  } catch (eFont) {
+    respondError(id, {
+      code: 'fonts_fetch_failed',
+      message: '字体母版加载失败：' + String((eFont && (eFont.message || eFont)) || '未知错误'),
+      detail: 'prefs_sync fonts',
+    });
+    return;
+  }
+  var env = JSON.parse(envStr);
+  if (!env || !env.ok) {
+    respondError(id, (env && env.error) || { code: 'prefs_sync_failed', message: '偏好同步失败', detail: '' });
+    return;
+  }
+  var res = env.result || {};
+  res.fonts = fontsOn;
+  res.font_details = fontInfo.details;
+  res.fonts_fetch_ms = fontInfo.ms;
+  res.fonts_master_bytes = fontInfo.bytes;
+  res.fonts_transfer_size = fontInfo.transfer;
+  if (fontsOn) coverFontsPromise = Promise.resolve(true);
+  respond(id, res);
 }
 
 function ensureReady() {
@@ -265,6 +353,7 @@ async function doBuild(id, params) {
     var tFonts0 = performance.now();
     py.FS.mkdirTree('/fonts');
     try {
+      await withFontLock(async function () {
       for (var fi = 0; fi < fNames.length; fi++) {
         var fname = fNames[fi];
         if (!fname || fname.indexOf('..') >= 0 || fname.charAt(0) === '/' || fname.indexOf('/') >= 0) continue;
@@ -290,6 +379,7 @@ async function doBuild(id, params) {
           decoded_body_size: lastE ? lastE.decodedBodySize : null,
         });
       }
+      });
     } catch (eFont) {
       respondError(id, {
         code: 'fonts_fetch_failed',
@@ -421,6 +511,10 @@ async function handleRequest(msg) {
     }
     if (msg.method === 'app_info' || msg.method === 'about_links') {
       await doSimple(id, msg.method, params);
+      return;
+    }
+    if (msg.method === 'prefs_sync') {
+      await doPrefsSync(id, params);
       return;
     }
     respondError(id, { code: 'unknown_method', message: '未知 RPC 方法：' + String(msg.method), detail: '' });
