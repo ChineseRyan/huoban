@@ -2,7 +2,7 @@
    module worker：加载钉死版本 Pyodide 314.0.8，按 manifest 把 huoban 19 模块、platform_layer.py、
    gui 纯逻辑模块与 web/py 薄适配写入 MEMFS，经 RPC 执行 import_file / build / info。
    失败一律回 {ok:false, error:{code,message,detail}}，不向主线程抛异常。 */
-const WORKER_VERSION = '1d';
+const WORKER_VERSION = '1e';
 const qs = new URL(self.location.href).searchParams;
 const PYODIDE_BASE = qs.get('pyodideBase') || '/pyodide/';
 const MANIFEST_URL = qs.get('manifestUrl') || '/web/manifest.json';
@@ -158,7 +158,7 @@ async function initEngine() {
 
   engineInfo = {
     apiVersion: 1,
-    phase: '1d',
+    phase: '1e',
     workerVersion: WORKER_VERSION,
     huobanVersion: boot.huobanVersion,
     pythonVersion: boot.pythonVersion,
@@ -416,6 +416,10 @@ async function handleRequest(msg) {
       return;
     }
     if (msg.method === 'review' || msg.method === 'review_more' || msg.method === 'review_detail' || msg.method === 'validate_adjust') {
+      await doSimple(id, msg.method, params);
+      return;
+    }
+    if (msg.method === 'app_info' || msg.method === 'about_links') {
       await doSimple(id, msg.method, params);
       return;
     }

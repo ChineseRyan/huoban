@@ -1,7 +1,7 @@
-# 活板网页版运行时协议（阶段 1A + 1B + 1C + 1D）
+# 活板网页版运行时协议（阶段 1A + 1B + 1C + 1D + 1E）
 
-- 状态：阶段一第四小单（1D）已更新契约；实现见 `web/boot.js`、`web/worker.js`、`web/py/web_boot.py`、`web/py/web_api.py`。1A 的 info / import_file / build / cancel 契约保持向后兼容（见「1A → 1B 变更」）。
-- 范围：1A 引擎信息、TXT 清洗摘要、EPUB 构建、取消重建；1B 复核数据链路（review / review_more / review_detail / apply_adjust / force_import / validate_adjust）与 EPUB 导入；1C 封面链路（素材/字体装载、pick_cover / preview_cover / 自动与来源封面、封底）与 AZW3(KF8) 导出、多产物 build。1D 补齐内嵌字体（`fonts=true` 三份母版按需拉取 + 浏览器缓存 + 子集化/嵌入计时 + 错误对象）。界面集成仍留给后续小单。增量契约按序见文末「阶段 1C 增量契约」与「阶段 1D 增量契约」，冲突处以更后者为准。
+- 状态：阶段一第五小单（1E）已更新契约；实现见 `web/boot.js`、`web/worker.js`、`web/py/web_boot.py`、`web/py/web_api.py`。1A 的 info / import_file / build / cancel 契约保持向后兼容（见「1A → 1B 变更」）。
+- 范围：1A 引擎信息、TXT 清洗摘要、EPUB 构建、取消重建；1B 复核数据链路（review / review_more / review_detail / apply_adjust / force_import / validate_adjust）与 EPUB 导入；1C 封面链路（素材/字体装载、pick_cover / preview_cover / 自动与来源封面、封底）与 AZW3(KF8) 导出、多产物 build。1D 补齐内嵌字体（`fonts=true` 三份母版按需拉取 + 浏览器缓存 + 子集化/嵌入计时 + 错误对象）。1E 补界面接入前的兼容桥：localStorage 网页偏好（prefs_load / prefs_save）、app_info 网页字段、关于页外链（about_links / open_url）、真实选文件（pick_file）、拖放令牌桥（window.__onDropPath）与产物下载（download）。`gui/ui.html` 仍未接入（阶段二）。增量契约按序见文末「阶段 1C 增量契约」「阶段 1D 增量契约」与「阶段 1E 增量契约」，冲突处以更后者为准。
 - 本文件是 RPC 与 `window.pywebview.api` 兼容桥字段契约的唯一来源；实现与自检以此为准。
 
 ## 分层与传输
@@ -317,3 +317,58 @@
 - `capabilities.phase='1d'`；`features.fonts=true`（其余同 1C：cover/coverPreview/azw3/importTxt/importEpub/review/applyAdjust/forceImport=true；prefsLocalStorage/download/outputDirectory/... 仍 false）；`window.HuobanWeb.version / getStatus().version` 与 worker `WORKER_VERSION` 为 `'1d'`。
 - 1C → 1D 兼容：`fonts` 缺省/false 时产物字节不变（小书无封面 EPUB 仍 147,190 B / `680d4883…`）；新增字段 `font_files*`、`font_details`、`fonts_fetch_ms` 等在 false 时为空数组/0/false，不破坏 1A/1B/1C 的自检（旧版本自检中显式断言 `phase=='1c'` / `features.fonts==false` 的版本检查按预期会因版本推进变化）。
 
+## 阶段 1E 增量契约（界面接入前兼容桥）
+
+### 版本与能力位
+
+- worker `WORKER_VERSION='1e'`、worker info `phase:'1e'`；`window.HuobanWeb.version` / `getStatus().version` 为 `'1e'`；`capabilities.phase='1e'`。
+- `capabilities.methods` 增：`prefs_load`、`prefs_save`、`about_links`、`open_url`、`pick_file`、`download`（原有 info / app_info / import_file / job_poll / build / build_epub / cancel / review / review_more / review_detail / apply_adjust / force_import / pick_cover / preview_cover / discard 均保留）。
+- `capabilities.features`：`prefsLocalStorage:true`、`download:true`、`pickFile:true`、`dragDrop:true`、`aboutLinks:true`、`openUrl:true`（既有 importTxt / importEpub / review / applyAdjust / forceImport / cover / coverPreview / azw3 / fonts 为 true；outputDirectory / openInExplorer / openFile / reveal / pickDirectory / deleteSource / singleFile / contextMenu 仍 false，`cuts` 不变）。
+
+### 网页偏好（主线程 localStorage，不经过 worker）
+
+- 存储键：`huoban.web.prefs.v1`；值只有三项：`{format: 'epub'|'epub+azw3'|'azw3', theme: 'system'|'light'|'dark', fonts: boolean}`。默认 `{format:'epub', theme:'system', fonts:false}`（网页端字体默认关）。**不存** `outdir`、`delete_source`、`single_file`，也不读不认识的键；桌面的 `gui/prefs.py` 与 `%LOCALAPPDATA%\huoban\prefs.json` 不受影响。
+- `api.prefs_load()` → Promise 恒 resolve `{prefs:{format, theme, fonts}}`（不抛）。每次从 localStorage 读；读不到/坏 JSON/存储不可用则保留本次运行已有的值（新页面即内置默认）。非法字段值逐项回默认/现值（format 不合法 → 现值；theme 不合法 → 现值；fonts 非布尔 → 现值）。
+- `api.prefs_save(patch)` → Promise 恒 resolve `{ok:<bool>, prefs:{format, theme, fonts}}`。`patch` 只认 `format` / `theme` / `fonts` 三个键，其余键忽略；按 patch 合并到当前值。写入 localStorage 失败时 `ok:false`，但 `prefs` 仍是本次运行生效的新值（与桌面偏好的静默降级同口径）。
+- 形状对应桌面：桌面 `prefs_load` 返回 `{prefs: 六项}`、`prefs_save` 返回 `{ok, prefs: 六项}`；网页端外层信封相同，`prefs` 内只保留上述三项。
+
+### app_info（桌面字段 + 网页字段）
+
+- worker RPC `{method:'app_info', params:{prefs:{format, theme, fonts}}}`：Python 用 `gui.prefs.resolve(None, prefs)` 算出完整偏好（未传项按 gui 默认），`azw3_tick = gui.prefs.azw3_checkbox(format)`（唯一实现），返回：
+  `{version: huoban.__version__, max_input_mb: gui.api.MAX_INPUT_BYTES // 1024 // 1024, theme, azw3: huoban.azw3.available() is not None, azw3_tick:{checked, locked}, prefs: 六项}`。
+- 主线程 `api.app_info()` 合并为：`{version, max_input_mb, theme, azw3, azw3_tick, prefs:{format, theme, fonts}, web:true, phase:'1e', capabilities}`。`prefs` 是网页端三项（覆盖 worker 的六项）；桌面既有字段名一个不少。引擎加载失败时仍 resolve：`{version:'', theme, prefs, web:true, phase, capabilities, error, error_code}`（没有 `azw3_tick`，界面按「拿不到键就保持默认」处理）。
+
+### 关于页外链：about_links 与 open_url
+
+- worker RPC `about_links {}` → `{links:{xiaohongshu, github, ifdian}}`，值直接取 `gui/api.py` 的 `_ABOUT_LINKS`（白名单唯一来源，不在前端写死 URL）。
+- 主线程 `api.about_links()` → Promise resolve `{links:{...}}`；取不到时 `{error:'<人话>'}`（不抛）。成功后会缓存到主线程。
+- `api.open_url(url)` → `{ok:true}` 或 `{error}`。先把传入值 `String(url).trim()`，空值 → `{error:'没有给出要打开的地址'}`；与三条白名单**逐字比对**，不在清单 → `{error:'这个地址不在活板的放行清单里，没有打开'}`；通过 → 调 `window.open(target, '_blank', 'noopener')` 并返回 `{ok:true}`。白名单已缓存时在同一调用栈同步调 `window.open`（保住用户点击手势、避免被弹窗拦截）；未缓存时先经 worker 取 `about_links`（会启动引擎）再开。`gui/ui.html` 的「关于」页在 `pywebviewready` 里已调 `app_info` 与 `about_links`，正常启动即已缓存。
+
+### pick_file（真实文件选择框）
+
+- `api.pick_file()` → Promise resolve：
+  - 选中：`{paths:[令牌], token:令牌, name:'原文件名', bytes:字节数, sha256:'<hex>'}`。`paths` 与桌面 `pick_file` 同形（单元素），界面现有 `res.paths[0]` → `startImport(path)` 可直接用；令牌可原样交给 `api.import_file(令牌)`（缺省 source 为 `/books/<name>`，name 来自 File.name）。
+  - 取消：`{paths:[]}`（不是失败，无 `error`）。
+  - 失败：`{paths:[], error:'<人话>'}`（无 window/document 等异常也 resolve，不抛）。
+- 实现：在 `document.body` 插入真实 `<input type="file" accept=".txt,.epub" id="huoban-web-file-input" data-huoban-web="pick-file">`（移出可视区），监听 `change` 读 `input.files[0].arrayBuffer()` → `HuobanWeb.registerFile(bytes, {name})` 得令牌；监听 `cancel`（Chromium 113+）与 window `focus` 兜底（400ms 后 files 仍空视为取消）；结束后移除 input 与监听。`input.click()` 在调用栈内同步发出（保住用户手势，iOS 也按真实 input 走）。
+
+### 拖放桥（drop → 令牌 → window.__onDropPath）
+
+- `boot.js` 在 `window` 捕获阶段监听 `dragover` / `drop`：
+  - `dragover`：只要 `dataTransfer.types` 含 `Files` 或 `files.length>0`，`preventDefault()` 并置 `dropEffect='copy'`。
+  - `drop`：`preventDefault()`，取 `dataTransfer.files[0]`（**只接第一个**，与桌面 `gui/app.py` 的 `_dropped_paths`/`paths[0]` 同口径），`file.arrayBuffer()` → `registerFile` 得令牌 → 调用 `window.__onDropPath(令牌)`（`ui.html` 现有入口，进入 startImport 流程；五色墨迎宾仍由 `ui.html` 自己的 dragenter/dragover 驱动）。若 `window.__onDropPath` 尚未定义，令牌记入 `getStatus().pendingDrops`。读取/回调异常记入 `getStatus().lastError`，不抛到页面。
+
+### download（产物下载）
+
+- `api.download(jobId, options?)`（`jobId` 为 `build` 作业号；`options` 可省）：
+  - `options.kind`：`'epub'` 或 `'azw3'`，按产物类型挑；`options.filename`（或 `options.name`）：按产物文件名挑；都不给 → 该作业的主产物（`payload.product`，即 EPUB 存在时 EPUB）。
+  - 成功：把产物字节（`products[].data`）包成 Blob（mime 用产物的 `mime`），`URL.createObjectURL` + 隐藏 `<a download="<产物文件名>" href="blob:…">` 追加到 body 并同步 `a.click()`（用户点击手势内触发浏览器下载；不调用 File System Access API、不做输出目录/覆盖确认），30 秒后移除 a 并回收 URL。返回 `{ok:true, job_id, kind, filename, bytes, sha256, mime}`。
+  - 失败：`{ok:false, error:'<人话>'}`（任务不存在 / 不是 BUILD / 还在跑 / 失败 / 无产物 / 找不到指定产物 / 数据已不在），恒 resolve。
+- 阶段二 `ui.html` ⑤ 页「打开这本书」在网页版（`app_info.web===true`）改为「下载」并调 `api.download(state.currentJob)`（或按 `products` 逐个提供下载入口）；本单只准备桥与协议，不改 `ui.html`。
+
+### 1D → 1E 兼容与差异
+
+- 保留：1A–1D 全部 RPC、字段与行为不变；`fonts=false` 默认/无封面小书 EPUB 仍 147,190 B / `680d4883…`；`api.info()` 结果与旧字段保持（仅 phase/workerVersion 变 `'1e'`）。
+- 变更：`api.app_info()` 在 1D 及以前是 `api.info()` 的别名，1E 起按桌面 `app_info` 形状返回并附带 `web/phase/capabilities`（不再含 `huobanVersion/loadMs` 等 info 字段）。旧自检脚本没有调用 `app_info`；需要引擎装载信息的调用方继续用 `api.info()`。
+- 新增字段：`getStatus()` 增 `prefs / aboutLinksLoaded / pendingDrops`。
+- 旧版本自检里显式断言 `phase=='1d'`（或更早）的版本检查会因版本推进变 false；行为类断言应保持通过。

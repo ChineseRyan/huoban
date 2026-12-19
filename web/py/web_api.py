@@ -788,6 +788,38 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
     except Exception as exc:  # noqa: BLE001
         return _err("build_failed", str(exc) or repr(exc), traceback.format_exc(), error_title="打包失败")
 
+def app_info(prefs=None):
+    """阶段 1E：桌面 app_info 的字段（版本/上限/主题/AZW3 勾）由 gui.prefs 纯函数算出。
+
+    boot 只在主线程持有 localStorage 里的三项网页偏好，把当前值传进来；
+    `azw3_tick` 走 gui.prefs.azw3_checkbox（唯一实现），不在这里再写一遍规则。"""
+    try:
+        from huoban import __version__ as version
+        from huoban.azw3 import available as azw3_available
+
+        p = gapi.prefs_mod.resolve(None, prefs if isinstance(prefs, dict) else {})
+        return _ok(
+            {
+                "version": str(version),
+                "max_input_mb": int(gapi.MAX_INPUT_BYTES) // 1024 // 1024,
+                "theme": p["theme"],
+                "azw3": azw3_available() is not None,
+                "azw3_tick": gapi.prefs_mod.azw3_checkbox(p["format"]),
+                "prefs": p,
+            }
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _err("app_info_failed", str(exc) or repr(exc), traceback.format_exc())
+
+
+def about_links():
+    """阶段 1E：关于页三条外链，直接取 gui.api._ABOUT_LINKS（唯一白名单来源）。"""
+    try:
+        return _ok({"links": dict(gapi._ABOUT_LINKS)})
+    except Exception as exc:  # noqa: BLE001
+        return _err("about_links_failed", str(exc) or repr(exc), traceback.format_exc())
+
+
 def dispatch(method, params_json=""):
     try:
         params = json.loads(params_json or "{}")
@@ -847,6 +879,10 @@ def dispatch(method, params_json=""):
                 params.get("key", ""),
                 params.get("index", 0),
             )
+        elif method == "app_info":
+            env = app_info(params.get("prefs"))
+        elif method == "about_links":
+            env = about_links()
         else:
             env = _err("unknown_method", "未知的 Python 方法：%s" % (method,))
     except Exception as exc:  # noqa: BLE001

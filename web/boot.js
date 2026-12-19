@@ -1,5 +1,8 @@
-/* 活板网页版主线程兼容桥（阶段 1A）。
-   - 提供 window.pywebview.api（Promise）：info / app_info / import_file / build / job_poll / cancel；
+/* 活板网页版主线程兼容桥（阶段 1A–1E）。
+   - 提供 window.pywebview.api（Promise）：info / app_info / import_file / build / job_poll / cancel /
+     review* / apply_adjust / force_import / pick_cover / preview_cover / discard；
+   - 阶段 1E：prefs_load / prefs_save（localStorage）、about_links / open_url、pick_file（真实 input）、
+     拖放桥（window.__onDropPath）、download（Blob + a[download]）；
    - 把文件令牌/字节交给 module worker；
    - 作业表与 job_poll 在主线程立即回答；取消 = terminate worker，下次调用惰性重建；
    - 失败一律 resolve 成含 error 的对象，不抛、不 print。协议见 web/protocol.md。 */
@@ -11,25 +14,28 @@
     pyodideBase: '/pyodide/',
     manifestUrl: '/web/manifest.json',
     modifiedDefault: '2026-12-19T00:00:00Z',
-    phase: '1d'
+    phase: '1e'
   };
   var userCfg = (window.HUOBAN_WEB_CONFIG && typeof window.HUOBAN_WEB_CONFIG === 'object') ? window.HUOBAN_WEB_CONFIG : {};
   var cfg = Object.assign({}, DEFAULTS, userCfg);
 
   var CAPABILITIES = {
     web: true,
-    phase: '1d',
+    phase: '1e',
     methods: {
       info: true, app_info: true, import_file: true, job_poll: true,
       build: true, build_epub: true, cancel: true,
       review: true, review_more: true, review_detail: true,
       apply_adjust: true, force_import: true,
-      pick_cover: true, preview_cover: true, discard: true
+      pick_cover: true, preview_cover: true, discard: true,
+      prefs_load: true, prefs_save: true, about_links: true, open_url: true,
+      pick_file: true, download: true
     },
     features: {
       importTxt: true, importEpub: true, review: true, applyAdjust: true, forceImport: true,
       cover: true, coverPreview: true, azw3: true, fonts: true,
-      prefsLocalStorage: false, download: false,
+      prefsLocalStorage: true, download: true, pickFile: true, dragDrop: true,
+      aboutLinks: true, openUrl: true,
       outputDirectory: false, openInExplorer: false, openFile: false, reveal: false,
       pickDirectory: false, deleteSource: false, singleFile: false, contextMenu: false
     },
@@ -51,8 +57,41 @@
     activeJobId: null,
     readyInfo: null,
     lastProgress: null,
-    lastError: null
+    lastError: null,
+    prefs: null,
+    aboutLinks: null,
+    aboutLinksPromise: null,
+    pendingDrops: []
   };
+
+  var PREFS_KEY = 'huoban.web.prefs.v1';
+  var WEB_FORMATS = ['epub', 'epub+azw3', 'azw3'];
+  var WEB_THEMES = ['system', 'light', 'dark'];
+  var WEB_PREFS_DEFAULTS = { format: 'epub', theme: 'system', fonts: false };
+
+  function cleanPrefs(raw, base) {
+    var b = base || WEB_PREFS_DEFAULTS;
+    return {
+      format: (raw && WEB_FORMATS.indexOf(raw.format) >= 0) ? raw.format : b.format,
+      theme: (raw && WEB_THEMES.indexOf(raw.theme) >= 0) ? raw.theme : b.theme,
+      fonts: (raw && typeof raw.fonts === 'boolean') ? raw.fonts : b.fonts
+    };
+  }
+  function copyPrefs(p) {
+    var x = p || WEB_PREFS_DEFAULTS;
+    return { format: x.format, theme: x.theme, fonts: x.fonts };
+  }
+  function loadPrefsFromStorage() {
+    try {
+      var raw = window.localStorage.getItem(PREFS_KEY);
+      if (raw) {
+        var data = JSON.parse(raw);
+        if (data && typeof data === 'object' && !Array.isArray(data)) return cleanPrefs(data, WEB_PREFS_DEFAULTS);
+      }
+    } catch (e) { /* 存储不可用/内容坏了：回内置默认（与桌面读失败逐项回默认同口径） */ }
+    return copyPrefs(WEB_PREFS_DEFAULTS);
+  }
+  state.prefs = loadPrefsFromStorage();
 
   function normalizeError(e) {
     if (e && typeof e === 'object' && (e.code || e.message !== undefined)) {
@@ -274,7 +313,248 @@
       return { error: er.message, error_title: '引擎还没准备好', error_detail: er.detail, error_code: er.code };
     });
   };
-  api.app_info = function () { return api.info(); };
+  api.prefs_load = function () {
+    var cur = state.prefs || copyPrefs(WEB_PREFS_DEFAULTS);
+    var next = cur;
+    try {
+      var raw = window.localStorage.getItem(PREFS_KEY);
+      if (raw) {
+        var data = JSON.parse(raw);
+        if (data && typeof data === 'object' && !Array.isArray(data)) next = cleanPrefs(data, WEB_PREFS_DEFAULTS);
+      }
+    } catch (e) { /* 读不到时沿用本次运行已有的值（存储不可用不把偏好弄停） */ }
+    state.prefs = next;
+    return Promise.resolve({ prefs: copyPrefs(next) });
+  };
+
+  api.prefs_save = function (patch) {
+    var cur = state.prefs || copyPrefs(WEB_PREFS_DEFAULTS);
+    var changes = (patch && typeof patch === 'object' && !Array.isArray(patch)) ? patch : {};
+    // 只认网页端三项（format 三档 / theme 三态 / fonts 布尔）；outdir、delete_source 等不读也不存。
+    var next = cleanPrefs(changes, cur);
+    var ok = false;
+    try {
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+      ok = true;
+    } catch (e) { ok = false; }
+    state.prefs = next;
+    return Promise.resolve({ ok: ok, prefs: copyPrefs(next) });
+  };
+
+  // 桌面 app_info 的字段（版本/上限/主题/AZW3 勾）由 worker 里 gui.prefs 纯函数算出，
+  // 再并上网页端自己的三项偏好与能力表（web:true 让界面认出这是网页版）。
+  api.app_info = function () {
+    var prefs = copyPrefs(state.prefs || copyPrefs(WEB_PREFS_DEFAULTS));
+    return rpc('app_info', { prefs: prefs }).then(function (res) {
+      return Object.assign({}, res, {
+        prefs: prefs,
+        web: true,
+        phase: cfg.phase,
+        capabilities: cloneCapabilities()
+      });
+    }).catch(function (e) {
+      var er = normalizeError(e);
+      return {
+        version: '', theme: prefs.theme, prefs: prefs,
+        web: true, phase: cfg.phase, capabilities: cloneCapabilities(),
+        error: er.message, error_code: er.code
+      };
+    });
+  };
+
+  function ensureAboutLinks() {
+    if (state.aboutLinks) return Promise.resolve(state.aboutLinks);
+    if (!state.aboutLinksPromise) {
+      state.aboutLinksPromise = rpc('about_links', {}).then(function (res) {
+        var l = res && res.links;
+        if (!l || !l.xiaohongshu || !l.github || !l.ifdian) {
+          throw { code: 'about_links_failed', message: '关于页地址取不到', detail: '' };
+        }
+        state.aboutLinks = {
+          xiaohongshu: String(l.xiaohongshu),
+          github: String(l.github),
+          ifdian: String(l.ifdian)
+        };
+        return state.aboutLinks;
+      }).catch(function (e) {
+        state.aboutLinksPromise = null;
+        throw e;
+      });
+    }
+    return state.aboutLinksPromise;
+  }
+
+  api.about_links = function () {
+    return ensureAboutLinks().then(function (l) {
+      return { links: { xiaohongshu: l.xiaohongshu, github: l.github, ifdian: l.ifdian } };
+    }).catch(function (e) {
+      var er = normalizeError(e);
+      return { error: er.message || '关于页地址取不到' };
+    });
+  };
+
+  function openWhitelisted(target, links) {
+    var allowed = [links.xiaohongshu, links.github, links.ifdian];
+    if (allowed.indexOf(target) < 0) return { error: '这个地址不在活板的放行清单里，没有打开' };
+    try {
+      // 与桌面 open_url 同一条白名单；网页端用新标签打开并加 noopener。
+      window.open(target, '_blank', 'noopener');
+    } catch (e) {
+      return { error: '没能打开浏览器：' + String((e && e.message) || e) };
+    }
+    return { ok: true };
+  }
+
+  api.open_url = function (url) {
+    var target = String(url == null ? '' : url).trim();
+    if (!target) return Promise.resolve({ error: '没有给出要打开的地址' });
+    if (state.aboutLinks) return Promise.resolve(openWhitelisted(target, state.aboutLinks));
+    // 白名单缓存已到（界面启动时调过 about_links）才会在用户手势的同一栈里 window.open；
+    // 这里兜底：先取白名单再开（浏览器若视为非手势而拦截弹窗，只能由用户再点一次）。
+    return ensureAboutLinks().then(function (links) {
+      return openWhitelisted(target, links);
+    }).catch(function (e) {
+      var er = normalizeError(e);
+      return { error: '没能打开浏览器：' + (er.message || '未知错误') };
+    });
+  };
+
+  async function sha256Hex(buf) {
+    try {
+      var d = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(d)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    } catch (e) { return ''; }
+  }
+
+  // 选书：真实 <input type=file accept=".txt,.epub">（插进 document.body、change 读字节注册令牌）。
+  // 返回与桌面 pick_file 同形：{paths:[令牌]}；取消 {paths:[]}；读不了 {paths:[], error}。
+  // 令牌可直接交给 import_file（startImport(paths[0]) 的既有流程）。
+  api.pick_file = function () {
+    return new Promise(function (resolve) {
+      var body = document.body || document.documentElement;
+      if (!body) { resolve({ paths: [], error: '页面还没准备好，稍等一下再点' }); return; }
+      var input;
+      try { input = document.createElement('input'); }
+      catch (e) { resolve({ paths: [], error: '打不开文件选择框' }); return; }
+      input.type = 'file';
+      input.accept = '.txt,.epub';
+      input.id = 'huoban-web-file-input';
+      input.setAttribute('data-huoban-web', 'pick-file');
+      input.style.position = 'fixed';
+      input.style.left = '-9999px';
+      input.style.top = '0';
+      input.style.width = '1px';
+      input.style.height = '1px';
+      input.style.opacity = '0';
+      var settled = false;
+      var blurred = false;
+      function onBlur() { blurred = true; }
+      function finish(res) {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('blur', onBlur);
+        try { input.remove(); } catch (e) { /* 老内核没有 remove */ }
+        resolve(res);
+      }
+      function onFocus() {
+        // iOS / 旧内核不派发 cancel：只有真的离开过窗口（文件框打开会 blur）再回焦、
+        // 且 400ms 后 files 仍为空，才当取消（不能把页面自身回焦误判成取消）。
+        if (!blurred) return;
+        setTimeout(function () {
+          if (settled) return;
+          if (!input.files || !input.files.length) finish({ paths: [] });
+        }, 400);
+      }
+      input.addEventListener('change', function () {
+        var file = input.files && input.files[0];
+        if (!file) { finish({ paths: [] }); return; }
+        (async function () {
+          try {
+            var buf = await file.arrayBuffer();
+            var name = normalizeName(file.name || 'book.txt');
+            var token = registerFile(buf, { name: name });
+            var sha = await sha256Hex(buf);
+            var out = { paths: [token], token: token, name: name, bytes: buf.byteLength };
+            if (sha) out.sha256 = sha;
+            finish(out);
+          } catch (e) {
+            finish({ paths: [], error: '没能读取选中的文件：' + String((e && e.message) || e) });
+          }
+        })();
+      });
+      input.addEventListener('cancel', function () { finish({ paths: [] }); });
+      window.addEventListener('focus', onFocus);
+      window.addEventListener('blur', onBlur);
+      body.appendChild(input);
+      try { input.click(); }
+      catch (e) { finish({ paths: [], error: '打不开文件选择框：' + String((e && e.message) || e) }); }
+    });
+  };
+
+  // 下载：把打包作业的某个产物（缺省主产物）用 Blob + 隐藏 a[download] 在用户手势里触发。
+  // jobId 是 build 返回的作业号；options.kind = 'epub'|'azw3'，或 options.filename 指定产物名。
+  api.download = function (jobId, options) {
+    options = options || {};
+    var job = state.jobs.get(String(jobId));
+    if (!job) return Promise.resolve({ ok: false, error: '任务不存在（可能是页面刷新过）' });
+    if (job.kind !== 'build') return Promise.resolve({ ok: false, error: '只有打包好的任务可以下载' });
+    if (job.status === 'running') return Promise.resolve({ ok: false, error: '打包还没完成，稍等一下' });
+    if (job.status !== 'done') return Promise.resolve({ ok: false, error: job.error || '这次打包没有成功' });
+    var payload = job.payload || {};
+    var products = Array.isArray(payload.products) ? payload.products : (payload.product ? [payload.product] : []);
+    if (!products.length) return Promise.resolve({ ok: false, error: '这次任务没有可下载的产物' });
+    var pick = null;
+    var i;
+    if (options.filename || options.name) {
+      var wantName = String(options.filename || options.name);
+      for (i = 0; i < products.length; i++) {
+        if (products[i] && products[i].filename === wantName) { pick = products[i]; break; }
+      }
+    } else if (options.kind) {
+      var wantKind = String(options.kind).toLowerCase();
+      for (i = 0; i < products.length; i++) {
+        if (products[i] && String(products[i].kind).toLowerCase() === wantKind) { pick = products[i]; break; }
+      }
+    } else {
+      pick = payload.product || products[0];
+    }
+    if (!pick) return Promise.resolve({ ok: false, error: '没有找到要下载的产物' });
+    var data = pick.data;
+    var view = null;
+    if (data instanceof ArrayBuffer) view = new Uint8Array(data);
+    else if (ArrayBuffer.isView(data)) view = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    if (!view || !view.byteLength) return Promise.resolve({ ok: false, error: '产物数据已经不在了，请重新付梓' });
+    var defName = pick.kind === 'azw3' ? 'book.azw3' : (pick.kind === 'epub' ? 'book.epub' : 'book.bin');
+    var filename = normalizeName(pick.filename || defName);
+    var mime = String(pick.mime || (pick.kind === 'azw3' ? 'application/vnd.amazon.mobi8-ebook' : (pick.kind === 'epub' ? 'application/epub+zip' : 'application/octet-stream')));
+    var blob;
+    try { blob = new Blob([view], { type: mime }); }
+    catch (e) { return Promise.resolve({ ok: false, error: '下载准备失败：' + String((e && e.message) || e) }); }
+    var url;
+    try { url = URL.createObjectURL(blob); }
+    catch (e) { return Promise.resolve({ ok: false, error: '下载准备失败：' + String((e && e.message) || e) }); }
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    try { a.click(); }
+    catch (e) {
+      try { a.remove(); } catch (e2) { /* ignore */ }
+      try { URL.revokeObjectURL(url); } catch (e3) { /* ignore */ }
+      return Promise.resolve({ ok: false, error: '下载没有启动：' + String((e && e.message) || e) });
+    }
+    setTimeout(function () {
+      try { a.remove(); } catch (e4) { /* ignore */ }
+      try { URL.revokeObjectURL(url); } catch (e5) { /* ignore */ }
+    }, 30000);
+    return Promise.resolve({
+      ok: true, job_id: job.id, kind: pick.kind, filename: filename,
+      bytes: view.byteLength, sha256: String(pick.sha256 || ''), mime: mime
+    });
+  };
 
   api.import_file = function (input, options) {
     options = options || {};
@@ -518,11 +798,48 @@
     return Promise.resolve({ ok: true, cancelled: true, job_id: job.id, worker_terminated: hadWorker });
   };
 
+  // 拖放桥（阶段 1E）：window 捕获阶段读取 dataTransfer.files[0]（只接第一个，与桌面
+  // gui/app.py 的 _dropped_paths 口径一致），读字节注册令牌，再调 ui.html 现有的
+  // window.__onDropPath(令牌) 进入导入流程（五色墨迎宾由 ui.html 自己的 dragenter/dragover 驱动）。
+  function installDropBridge() {
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+    window.addEventListener('dragover', function (ev) {
+      var dt = ev && ev.dataTransfer;
+      if (!dt) return;
+      var hasFiles = false;
+      try {
+        hasFiles = !!(dt.files && dt.files.length) ||
+          !!(dt.types && Array.prototype.indexOf.call(dt.types, 'Files') >= 0);
+      } catch (e) { hasFiles = false; }
+      if (!hasFiles) return;
+      if (ev.preventDefault) ev.preventDefault();
+      try { dt.dropEffect = 'copy'; } catch (e2) { /* ignore */ }
+    }, true);
+    window.addEventListener('drop', function (ev) {
+      var dt = ev && ev.dataTransfer;
+      if (!dt || !dt.files || !dt.files.length) return;
+      if (ev.preventDefault) ev.preventDefault();
+      var file = dt.files[0];
+      (async function () {
+        try {
+          var buf = await file.arrayBuffer();
+          var token = registerFile(buf, { name: normalizeName(file.name || 'book.txt') });
+          var cb = window.__onDropPath;
+          if (typeof cb === 'function') {
+            try { cb(token); } catch (eCb) { state.lastError = normalizeError(eCb); }
+          } else {
+            state.pendingDrops.push(token);
+          }
+        } catch (e) { state.lastError = normalizeError(e); }
+      })();
+    }, true);
+  }
+
   function getStatus() {
     var jobs = [];
     state.jobs.forEach(function (j) { jobs.push({ id: j.id, kind: j.kind, status: j.status, sessionId: j.sessionId }); });
     return {
-      version: '1d',
+      version: '1e',
       config: { workerUrl: cfg.workerUrl, pyodideBase: cfg.pyodideBase, manifestUrl: cfg.manifestUrl, modifiedDefault: cfg.modifiedDefault },
       workerEpoch: state.workerEpoch,
       workerRestarts: state.workerRestarts,
@@ -533,12 +850,15 @@
       readyInfo: state.readyInfo,
       lastProgress: state.lastProgress,
       lastError: state.lastError,
+      prefs: copyPrefs(state.prefs),
+      aboutLinksLoaded: !!state.aboutLinks,
+      pendingDrops: state.pendingDrops.slice(),
       jobs: jobs
     };
   }
 
   window.HuobanWeb = {
-    version: '1d',
+    version: '1e',
     config: cfg,
     capabilities: cloneCapabilities(),
     registerFile: registerFile,
@@ -547,6 +867,8 @@
   };
   window.pywebview = window.pywebview || {};
   window.pywebview.api = api;
+
+  installDropBridge();
 
   function announceReady() {
     try { window.dispatchEvent(new Event('pywebviewready')); } catch (e) { /* 老环境无 Event 构造器 */ }
