@@ -11,20 +11,22 @@
     pyodideBase: '/pyodide/',
     manifestUrl: '/web/manifest.json',
     modifiedDefault: '2026-12-19T00:00:00Z',
-    phase: '1a'
+    phase: '1b'
   };
   var userCfg = (window.HUOBAN_WEB_CONFIG && typeof window.HUOBAN_WEB_CONFIG === 'object') ? window.HUOBAN_WEB_CONFIG : {};
   var cfg = Object.assign({}, DEFAULTS, userCfg);
 
   var CAPABILITIES = {
     web: true,
-    phase: '1a',
+    phase: '1b',
     methods: {
       info: true, app_info: true, import_file: true, job_poll: true,
-      build: true, build_epub: true, cancel: true
+      build: true, build_epub: true, cancel: true,
+      review: true, review_more: true, review_detail: true,
+      apply_adjust: true, force_import: true
     },
     features: {
-      importTxt: true, importEpub: false, review: false, applyAdjust: false,
+      importTxt: true, importEpub: true, review: true, applyAdjust: true, forceImport: true,
       cover: false, coverPreview: false, azw3: false, fonts: false,
       prefsLocalStorage: false, download: false,
       outputDirectory: false, openInExplorer: false, openFile: false, reveal: false,
@@ -44,6 +46,7 @@
     fileSeq: 0,
     jobs: new Map(),
     jobSeq: 0,
+    sessionSeq: 0,
     activeJobId: null,
     readyInfo: null,
     lastProgress: null,
@@ -51,11 +54,15 @@
   };
 
   function normalizeError(e) {
-    if (e && typeof e === 'object' && e.code && e.message !== undefined) {
-      return { code: String(e.code), message: String(e.message), detail: String(e.detail || '') };
-    }
-    if (e && typeof e === 'object' && e.message !== undefined) {
-      return { code: String(e.code || 'internal'), message: String(e.message), detail: String(e.detail || e.stack || '') };
+    if (e && typeof e === 'object' && (e.code || e.message !== undefined)) {
+      var out = {
+        code: String(e.code || 'internal'),
+        message: String(e.message !== undefined ? e.message : e),
+        detail: String(e.detail || e.stack || '')
+      };
+      if (e.error_title) out.error_title = String(e.error_title);
+      if (e.can_continue) out.can_continue = true;
+      return out;
     }
     return { code: 'internal', message: String(e == null ? '未知错误' : e), detail: '' };
   }
@@ -225,22 +232,28 @@
         job.status = 'error';
         job.error_code = er.code;
         job.error = er.message || (job.kind === 'build' ? '打包失败' : '清洗失败');
-        job.error_title = job.kind === 'build' ? '打包失败' : '清洗失败';
+        job.error_title = er.error_title || (job.kind === 'build' ? '打包失败' : '清洗失败');
         job.error_detail = er.detail || '';
-        job.can_continue = false;
+        job.can_continue = !!er.can_continue;
       } finally {
         if (state.activeJobId === job.id) state.activeJobId = null;
       }
     })();
   }
 
-  function resolveBuildSession(jobId) {
+  function sessionFromJob(jobId) {
     var job = state.jobs.get(String(jobId));
-    if (!job) return { error: '找不到这次导入的任务，请重新导入：' + jobId, error_code: 'no_session' };
-    if (job.kind !== 'import') return { error: 'build 的第一个参数要传导入任务的 job_id', error_code: 'no_session' };
-    if (job.status === 'running') return { error: '清洗还没完成，稍等一下', error_code: 'no_session' };
-    if (job.status !== 'done' || !job.sessionId) return { error: '这次导入没有成功，不能打包', error_code: 'no_session' };
-    return { sessionId: job.sessionId };
+    if (!job) return { error: '这次会话已经不在了，请重新拖一次文件' };
+    if (!job.sessionId) return { error: '这次会话已经不在了，请重新拖一次文件' };
+    return { job: job, sessionId: job.sessionId };
+  }
+
+  function resolveBuildSession(jobId) {
+    var r = sessionFromJob(jobId);
+    if (r.error) return { error: r.error, error_code: 'no_session' };
+    if (r.job.status === 'running') return { error: '清洗还没完成，稍等一下', error_code: 'no_session' };
+    if (r.job.status !== 'done') return { error: '这次导入没有成功，不能打包', error_code: 'no_session' };
+    return { sessionId: r.sessionId };
   }
 
   var api = {};
@@ -268,13 +281,15 @@
     var pre = resolveInput(input, options);
     if (pre.error) return Promise.resolve({ error: pre.error, error_code: pre.error_code || 'bad_request' });
     var job = newJob('import');
+    var sid = 's' + (++state.sessionSeq);
+    job.sessionId = sid; // 失败(如整本糊行)后 force_import 仍能找回同一会话
     runJob(job, async function (jobRef) {
       var bytes = await inputBytes(pre.rec);
-      var params = { name: pre.name, source: pre.source, bytes: bytes };
+      var params = { name: pre.name, source: pre.source, bytes: bytes, sessionId: sid };
       if (pre.expectedSha256) params.expectedSha256 = pre.expectedSha256;
       var res = await rpc('import_file', params, [bytes]);
       if (jobRef.status !== 'running') return res;
-      jobRef.sessionId = res.sessionId;
+      res.sessionId = res.sessionId || sid;
       res.job_id = jobRef.id;
       res.timings = res.timings || {};
       res.timings.wall_ms = +(performance.now() - jobRef._t0).toFixed(1);
@@ -289,8 +304,8 @@
     var sess = resolveBuildSession(jobId);
     if (sess.error) return Promise.resolve({ error: sess.error, error_title: '无法打包', error_detail: '', error_code: sess.error_code || 'no_session', can_continue: false });
     var format = options.format || 'epub';
-    if (format !== 'epub') return Promise.resolve({ error: '阶段 1A 的 build 只支持 EPUB（format=epub）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
-    if (options.fonts) return Promise.resolve({ error: '阶段 1A 不支持内嵌字体（fonts 必须为 false）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
+    if (format !== 'epub') return Promise.resolve({ error: '阶段 1B 的 build 只支持 EPUB（format=epub）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
+    if (options.fonts) return Promise.resolve({ error: '阶段 1B 不支持内嵌字体（fonts 必须为 false）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
     var modified = options.modified || cfg.modifiedDefault;
     var job = newJob('build');
     job.sessionId = sess.sessionId;
@@ -305,6 +320,74 @@
     return Promise.resolve({ job_id: job.id });
   };
   api.build_epub = api.build;
+
+  api.apply_adjust = function (jobId, adjust) {
+    if (state.activeJobId) return Promise.resolve({ job_id: '', error: '这本书正在处理，请等它完成' });
+    var r = sessionFromJob(jobId);
+    if (r.error) return Promise.resolve({ job_id: '', error: r.error });
+    if (adjust !== undefined && adjust !== null && (typeof adjust !== 'object' || Array.isArray(adjust))) {
+      return Promise.resolve({ job_id: '', error: '调整必须是 JSON 对象' });
+    }
+    var sessionId = r.sessionId;
+    var sentAdjust = adjust === undefined ? null : adjust;
+    return rpc('validate_adjust', { sessionId: sessionId, adjust: sentAdjust }).then(function (v) {
+      if (!v || v.valid !== true) return { job_id: '', error: (v && v.error) || '人工调整有问题' };
+      if (state.activeJobId) return { job_id: '', error: '这本书正在处理，请等它完成' };
+      var job = newJob('adjust');
+      job.sessionId = sessionId;
+      runJob(job, async function (jobRef) {
+        var res = await rpc('apply_adjust', { sessionId: sessionId, adjust: sentAdjust });
+        if (jobRef.status !== 'running') return res;
+        res.sessionId = res.sessionId || sessionId;
+        res.job_id = jobRef.id;
+        res.timings = res.timings || {};
+        res.timings.wall_ms = +(performance.now() - jobRef._t0).toFixed(1);
+        return res;
+      });
+      return { job_id: job.id };
+    }).catch(function (e) {
+      var er = normalizeError(e);
+      return { job_id: '', error: er.message || '人工调整有问题', error_detail: er.detail || '' };
+    });
+  };
+
+  api.force_import = function (jobId) {
+    if (state.activeJobId) return Promise.resolve({ job_id: '', error: '这本书正在处理，请等它完成' });
+    var r = sessionFromJob(jobId);
+    if (r.error) return Promise.resolve({ job_id: '', error: r.error });
+    var sessionId = r.sessionId;
+    var job = newJob('force');
+    job.sessionId = sessionId;
+    runJob(job, async function (jobRef) {
+      var res = await rpc('force_import', { sessionId: sessionId });
+      if (jobRef.status !== 'running') return res;
+      res.sessionId = res.sessionId || sessionId;
+      res.job_id = jobRef.id;
+      res.timings = res.timings || {};
+      res.timings.wall_ms = +(performance.now() - jobRef._t0).toFixed(1);
+      return res;
+    });
+    return Promise.resolve({ job_id: job.id });
+  };
+
+  function reviewCall(method, jobId, rest) {
+    var r = sessionFromJob(jobId);
+    if (r.error) return Promise.resolve({ error: r.error });
+    var params = { sessionId: r.sessionId };
+    if (rest) Object.assign(params, rest);
+    return rpc(method, params).then(function (res) { return res; }).catch(function (e) {
+      var er = normalizeError(e);
+      return { error: er.message || '复核数据取不到', error_detail: er.detail || '' };
+    });
+  }
+
+  api.review = function (jobId) { return reviewCall('review', jobId, null); };
+  api.review_more = function (jobId, key, offset, count) {
+    return reviewCall('review_more', jobId, { key: String(key == null ? '' : key), offset: offset == null ? 0 : offset, count: count == null ? 40 : count });
+  };
+  api.review_detail = function (jobId, key, index) {
+    return reviewCall('review_detail', jobId, { key: String(key == null ? '' : key), index: index == null ? 0 : index });
+  };
 
   api.job_poll = function (jobId) {
     var job = state.jobs.get(String(jobId));
@@ -341,7 +424,7 @@
     var jobs = [];
     state.jobs.forEach(function (j) { jobs.push({ id: j.id, kind: j.kind, status: j.status, sessionId: j.sessionId }); });
     return {
-      version: '1a',
+      version: '1b',
       config: { workerUrl: cfg.workerUrl, pyodideBase: cfg.pyodideBase, manifestUrl: cfg.manifestUrl, modifiedDefault: cfg.modifiedDefault },
       workerEpoch: state.workerEpoch,
       workerRestarts: state.workerRestarts,
@@ -357,7 +440,7 @@
   }
 
   window.HuobanWeb = {
-    version: '1a',
+    version: '1b',
     config: cfg,
     capabilities: cloneCapabilities(),
     registerFile: registerFile,

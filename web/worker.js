@@ -21,11 +21,14 @@ function respond(id, result, transfer) {
 }
 function respondError(id, err) {
   var e = err || {};
-  post({ v: 1, id: id, ok: false, error: {
+  var out = {
     code: String(e.code || 'engine_error'),
     message: String(e.message || '引擎出错了'),
     detail: String(e.detail || ''),
-  } });
+  };
+  if (e.error_title) out.error_title = String(e.error_title);
+  if (e.can_continue) out.can_continue = true;
+  post({ v: 1, id: id, ok: false, error: out });
 }
 function errorFromException(e, fallbackCode) {
   if (e && typeof e === 'object' && e.code && e.message !== undefined) {
@@ -182,7 +185,7 @@ async function doImport(id, params) {
   var t0 = performance.now();
   var env = null;
   try {
-    env = JSON.parse(pyCall('import_file', { uploadPath: uploadPath, name: name, source: source, expectedSha256: expected }));
+    env = JSON.parse(pyCall('import_file', { uploadPath: uploadPath, name: name, source: source, expectedSha256: expected, sessionId: String(params.sessionId || '') }));
   } finally {
     try { py.FS.unlink(uploadPath); } catch (eUnlink) { /* 临时上传件清理失败不影响结果 */ }
   }
@@ -225,16 +228,36 @@ async function doBuild(id, params) {
   respond(id, res, [copy.buffer]);
 }
 
+async function doSimple(id, method, params) {
+  if (!py) throw { code: 'engine_not_ready', message: '引擎尚未就绪', detail: '' };
+  var env = JSON.parse(pyCall(method, params || {}));
+  if (!env || !env.ok) {
+    respondError(id, (env && env.error) || { code: method + '_failed', message: '处理失败', detail: '' });
+    return;
+  }
+  respond(id, env.result);
+}
+
 async function handleRequest(msg) {
   var id = msg.id;
   try {
     await ensureReady();
+    var params = msg.params || {};
     if (msg.method === 'info') {
       respond(id, Object.assign({}, engineInfo, { workerVersion: WORKER_VERSION }));
       return;
     }
-    if (msg.method === 'import_file') { await doImport(id, msg.params || {}); return; }
-    if (msg.method === 'build') { await doBuild(id, msg.params || {}); return; }
+    if (msg.method === 'import_file') { await doImport(id, params); return; }
+    if (msg.method === 'build') { await doBuild(id, params); return; }
+    if (msg.method === 'apply_adjust' || msg.method === 'force_import') {
+      post({ v: 1, event: 'progress', id: id, stage: 'cleaning' });
+      await doSimple(id, msg.method, params);
+      return;
+    }
+    if (msg.method === 'review' || msg.method === 'review_more' || msg.method === 'review_detail' || msg.method === 'validate_adjust') {
+      await doSimple(id, msg.method, params);
+      return;
+    }
     respondError(id, { code: 'unknown_method', message: '未知 RPC 方法：' + String(msg.method), detail: '' });
   } catch (e) {
     respondError(id, errorFromException(e, 'engine_not_ready'));
