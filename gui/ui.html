@@ -3309,6 +3309,11 @@
 
   state.el = function (id) { return document.getElementById(id); };
 
+  // 网页版能力开关：web/boot.js 在界面脚本之前加载，HuobanWeb.capabilities.web 是同步事实；
+  // app_info 回来若带 web:true 也再确认（见 pywebviewready）。桌面端两处都没有 → false。
+  state.web = !!(window.HuobanWeb && window.HuobanWeb.capabilities && window.HuobanWeb.capabilities.web === true);
+  state.buildJobId = null;
+
   function renderSharedIcons() {
     var SVG_NS = "http://www.w3.org/2000/svg";
     Array.prototype.forEach.call(document.querySelectorAll("svg[data-icon]"), function (svg) {
@@ -3472,9 +3477,11 @@
       backBtn.textContent = "换一个文件";
     }
 
-    // 出口 2：打开所在目录（成品还在盘上的时候）
+    // 出口 2：打开所在目录（成品还在盘上的时候）。网页版已把该按钮移出 DOM，
+    // 这里不存在就跳过（网页端在⑤页用下载，不需要定位本地目录）。
     state.errReveal = String(opts.reveal || "");
-    state.el("btn-err-reveal").hidden = !state.errReveal;
+    var errRevealBtn = state.el("btn-err-reveal");
+    if (errRevealBtn) { errRevealBtn.hidden = !state.errReveal; }
 
     // 出口 3：仍然继续（默认拒收、但用户可以硬来的那一种 —— 现在只有整本糊行）。
     // 这颗按钮的文案是固定的，不随 opts 变：它表达的永远是"我知道有问题，还是要做"。
@@ -4741,7 +4748,7 @@
     // 否则"收起来"就变成了"藏起来"。
     // 「输出到」**留空**：空 = 听偏好页那一档，用户真填了才算单本覆盖。
     // 旧实现预填会话产物目录，等于每本都单独指定，偏好里的输出目录永远不生效。
-    state.el("m-outdir").value = "";
+    if (state.el("m-outdir")) { state.el("m-outdir").value = ""; }
     syncOutdirClear();
     syncMoreNote();
 
@@ -4827,7 +4834,8 @@
   function syncMoreNote() {
     var note = state.el("more-note");
     if (!note) { return; }
-    var dir = state.el("m-outdir").value.trim();
+    var inp = state.el("m-outdir");
+    var dir = inp ? inp.value.trim() : "";
     if (dir) { fitMiddle(note, dir, "输出到 "); }
     else { note.textContent = ""; }
     note.title = dir || "";
@@ -5030,10 +5038,17 @@
       title: state.el("m-title").value.trim(),
       author: state.el("m-author").value.trim(),
       language: state.el("m-lang").value.trim() || "zh-CN",
-      outdir: state.el("m-outdir").value.trim(),
-      // 内嵌字体只由偏好页全局定；这一层不再送 fonts，后端 prefs.resolve() 直接读偏好页当前值。
+      // 内嵌字体只由偏好页全局定；桌面端这一层不送 fonts，后端 prefs.resolve() 直接读偏好文件。
       azw3: state.el("m-azw3").checked
     };
+    if (state.web) {
+      // 网页端：输出目录已砍掉；把偏好页三档 format 与内嵌字体开关交给兼容桥，
+      // boot 按与 gui.prefs.outputs_for 相同口径把 format + azw3 勾算成最终产物集合。
+      meta.format = (state.prefState && state.prefState.format) || "epub";
+      meta.fonts = !!(state.prefState && state.prefState.fonts);
+    } else {
+      meta.outdir = state.el("m-outdir").value.trim();
+    }
     // 覆盖确认（第二批两段式）：用户在弹窗里按住左按钮之后才带这个标记
     // 重新发起。后端只认它来跳过「先问一句」，别处不读。
     if (opts && opts.confirm_overwrite) {
@@ -5071,9 +5086,10 @@
       }
       busyEnter("build", meta.title || metaTitle(), back);
       state.activeJobId = res.job_id;
+      state.buildJobId = res.job_id;
       pollBuild(res.job_id);
     }).catch(function (err) {
-      showError("没能开始打包", "打包这一步没能启动。书名、封面、输出目录都还在。",
+      showError("没能开始打包", "打包这一步没能启动。" + (state.web ? "书名、封面都还在。" : "书名、封面、输出目录都还在。"),
         { step: 4, stepName: "确认书名与封面",
           detail: String(err), back: { view: "meta", label: "回上一步" } });
     });
@@ -5231,14 +5247,19 @@
 
   function drawPrefs() {
     var t = prefTicks(state.prefState.format);
-    state.el("pf-fmt-epub").classList.toggle("on", t.epub);
-    state.el("pf-fmt-azw3").classList.toggle("on", t.azw3);
+    var fmtEpub = state.el("pf-fmt-epub");
+    var fmtAzw3 = state.el("pf-fmt-azw3");
+    if (fmtEpub) { fmtEpub.classList.toggle("on", t.epub); }
+    if (fmtAzw3) { fmtAzw3.classList.toggle("on", t.azw3); }
     setPrefChk("pf-fonts", state.prefState.fonts);
+    // 网页版没有「只留成书 / 输出到 / 删去原稿」三项：元素已移出 DOM，setPrefChk / 下面逐个判空。
     setPrefChk("pf-single", state.prefState.single_file);
     // 危险项的长按状态也跟着数据走：重开程序时偏好里是 true，就不该再要求长按。
     state.delArmed = !!state.prefState.delete_source;
-    state.el("pf-del").classList.toggle("armed", state.delArmed);
-    state.el("pf-danger").classList.toggle("show-note", state.delArmed);
+    var delBtn = state.el("pf-del");
+    var danger = state.el("pf-danger");
+    if (delBtn) { delBtn.classList.toggle("armed", state.delArmed); }
+    if (danger) { danger.classList.toggle("show-note", state.delArmed); }
     drawPrefOutdir();
   }
 
@@ -5789,6 +5810,8 @@
   }
 
   document.addEventListener("mousedown", function (ev) {
+    // 网页版用浏览器原生右键菜单（#ctx-menu 已在网页模式移出 DOM）。
+    if (state.web) { return; }
     var m = state.el("ctx-menu");
     if (ev.button !== 2) {
       if (m && !m.hidden && !m.contains(ev.target)) { ctxClose(); }
@@ -5803,6 +5826,7 @@
   }, true);
 
   document.addEventListener("contextmenu", function (ev) {
+    if (state.web) { return; }
     var t = ev.target;
     if (t && state.CTX_IDS.indexOf(t.id) >= 0) { ev.preventDefault(); }
   }, false);
@@ -5882,7 +5906,34 @@
   // 那一页上根本没有第二个按钮。
   state.el("btn-done-read").addEventListener("click", function () {
     var a = api();
-    if (!a || !state.currentPayload || !state.currentPayload.epub) { return; }
+    if (!a || !state.currentPayload) { return; }
+    if (state.web) {
+      // 网页版「下载」：对这次 build 作业的每个产物（products；缺省回退主产物）调 api.download。
+      // boot 在同一个调用栈里用 Blob + 隐藏 a[download] 触发下载，保住用户点击手势。
+      if (!a.download) { return; }
+      var bid = state.buildJobId || state.currentJob;
+      var list = (state.currentPayload.products && state.currentPayload.products.length)
+        ? state.currentPayload.products : [null];
+      var calls = [];
+      for (var wi = 0; wi < list.length; wi++) {
+        (function (item) {
+          calls.push(Promise.resolve(a.download(bid, item ? { kind: item.kind } : {})).catch(function (err) {
+            return { ok: false, error: String((err && (err.message || err)) || err) };
+          }));
+        })(list[wi]);
+      }
+      Promise.all(calls).then(function (results) {
+        for (var ri = 0; ri < results.length; ri++) {
+          if (!results[ri] || results[ri].ok === false) {
+            showError("没能下载这本书", (results[ri] && results[ri].error) || "浏览器没有开始下载。",
+              { step: 5, stepName: "完成", back: { view: "done", label: "回上一步" } });
+            return;
+          }
+        }
+      });
+      return;
+    }
+    if (!state.currentPayload.epub) { return; }
     var file = state.currentPayload.epub;
     a.open_file(file).then(function (res) {
       if (res && res.ok === false) {
@@ -5908,6 +5959,7 @@
   state.el("btn-again").addEventListener("click", function () {
     state.currentJob = null;
     state.currentPayload = null;
+    state.buildJobId = null;
     setView("drop");
   });
 
@@ -6257,6 +6309,37 @@
   verifyRequiredFont();
   if (state.el("btn-theme")) { state.el("btn-theme").addEventListener("click", cycleTheme); }
 
+  // ---------- 网页版差异（阶段 2A）：砍项从 DOM 真正移除 ----------
+  // 桌面端 state.web 恒 false：下面只在网页版运行，桌面 DOM / 文案 / 行为保持原样。
+  function applyWebCuts() {
+    if (!state.web) { return; }
+    var dead = [];
+    var metaOutdir = document.querySelector("#view-meta .outdir-row");
+    if (metaOutdir) { dead.push(metaOutdir); }
+    var pfCut = document.querySelector("#view-prefs .pf-cut");
+    if (pfCut) { dead.push(pfCut); }
+    ["pf-single", "pf-outdir"].forEach(function (id) {
+      var el = state.el(id);
+      var row = el && el.closest ? el.closest(".pf-row") : null;
+      if (row) { dead.push(row); }
+    });
+    ["pf-danger", "ovl", "ovl-toast", "ctx-menu", "btn-done-open", "btn-err-reveal"].forEach(function (id) {
+      var el = state.el(id);
+      if (el) { dead.push(el); }
+    });
+    dead.forEach(function (node) {
+      if (node && node.parentNode) { node.parentNode.removeChild(node); }
+    });
+    var read = state.el("btn-done-read");
+    if (read) {
+      read.textContent = "下载";
+      read.title = "下载做好的书";
+    }
+  }
+
+  // 所有监听都接好后再移除砍项（被移除节点的监听随节点一起回收，不会漏挂）。
+  if (state.web) { applyWebCuts(); }
+
   // WebView2 已注入时尽早恢复；否则等下面的 pywebviewready。两路都只做同一件事。
   state.earlyApi = api();
   if (state.earlyApi && state.earlyApi.app_info) {
@@ -6269,6 +6352,11 @@
     if (a && a.app_info) {
       a.app_info().then(function (info) {
         restoreSavedTheme(info);
+        // 网页版以 app_info.web === true 再确认一次；若 boot 未提前露 web 也能在此补上砍项（幂等）。
+        if (info && info.web === true && !state.web) {
+          state.web = true;
+          applyWebCuts();
+        }
         // 版本号在界面上只出现在一个地方：关于页。决定4 撤掉的是顶栏
         // 每屏都要挂的那个版本号 —— 「这是什么程序」一辈子问一次，
         // 问的时候翻到牌记上看，别的时候它不该占版面。

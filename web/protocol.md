@@ -170,7 +170,7 @@
 
 - **import_file 完成 payload** = worker import_file 结果；**build 完成 payload** = worker build 结果（含 `product.data`）；**apply_adjust / force_import 完成 payload** = 重跑后的 TXT payload（同 import_file TXT）。
 - `job_poll` 结果与桌面 `poll()` 判断兼容：`res.error` 优先，其次 `res.done`，否则继续轮询。错误对象的 `error_title` / `can_continue` 原样透传（`one_line_book` 可继续）。
-- `window.HuobanWeb` 额外暴露（非 ui.html 契约）：`registerFile(data, opts?)`（返回令牌 `web:<seq>`；data = Blob/File/ArrayBuffer/TypedArray；`opts` 可为文件名字符串或 `{name, source}`；令牌可重复使用，传输前 boot 会复制）、`getStatus()`（调试/自检：`workerEpoch、workerRestarts、hasWorker、activeJobId、readyInfo、lastProgress、pendingCount、files、jobs` 概要）、`capabilities`、`config`。
+- `window.HuobanWeb` 额外暴露（非 ui.html 契约）：`registerFile(data, opts?)`（返回令牌 `web:<seq>/<文件名>`——文件名已按 `normalizeName` 清洗，阶段 2A 起带在令牌里供 `ui.html` 的 `bookNameOf(path)` 直接显示书名；data = Blob/File/ArrayBuffer/TypedArray；`opts` 可为文件名字符串或 `{name, source}`；令牌可重复使用，传输前 boot 会复制）、`getStatus()`（调试/自检：`workerEpoch、workerRestarts、hasWorker、activeJobId、readyInfo、lastProgress、pendingCount、files、jobs` 概要）、`capabilities`、`config`。
 - **作业生命周期与取消**：
   - 每个作业状态在主线程 boot（作业表）；长计算在 worker 内同步执行期间，`job_poll` 由主线程立即回答。boot 为每次导入分配 `sessionId`（`s<seq>`）随请求传给 worker；adjust / force / build 作业共享同一 `sessionId`。导入失败（如 `one_line_book`）也保留 `job.sessionId`。
   - `cancel(job_id)`：立即把该作业标为 `cancelled`（错误文案「已取消」），清空 `activeJobId`，调用 `worker.terminate()` 并丢弃未完成 RPC；下一次任何需要 worker 的调用（如 `info()`）**惰性重建**新 worker（`workerEpoch+1`、`workerRestarts+1`），引擎重新加载后正常服务。旧作业 id 不会复活；旧会话在 worker 重建后失效（`review/apply/build` 返回会话不存在/无法打包错误）。
@@ -224,16 +224,16 @@
 
 ### 主线程桥：pick_cover（真实文件输入）与 discard
 
-- `api.pick_cover(job_id, input?)`：省略 `input` 时在 DOM 里创建真实 `<input type=file accept="image/*">`（`appendChild` 后 `click()`，监听 `change`/`cancel`），用户取消 resolve `{cancelled:true}`；读取图像字节后 POST 给 worker `pick_cover`；成功 resolve `{data_url, name}`；失败 resolve `{error, error_detail?}`。`input` 可选传文件令牌 / `Blob/File/ArrayBuffer/TypedArray` / `{bytes,name}`（拖放与自检自动化用，走同一 RPC/归一化路径）。
+- `api.pick_cover(job_id, input?)`：省略 `input` 时在 DOM 里创建真实 `<input type=file accept="image/*" id="huoban-web-cover-input" data-huoban-web="pick-cover">`（`appendChild` 后 `click()`，监听 `change`/`cancel`），用户取消 resolve `{cancelled:true}`；读取图像字节后 POST 给 worker `pick_cover`；成功 resolve `{data_url, name}`；失败 resolve `{error, error_detail?}`。`input` 可选传文件令牌 / `Blob/File/ArrayBuffer/TypedArray` / `{bytes,name}`（拖放与自检自动化用，走同一 RPC/归一化路径）。
 - `api.discard(job_id)`：取该作业的 `sessionId`，调 worker RPC `discard_session({sessionId})` → 结果 `{ok:true, sessionId, discarded:true|false}`；boot resolve 该对象，worker 丢失/失败时 `{ok:false, error}`。会话被移除后旧 job_id 的 build/review 等会返回会话不存在；桌面 ② 页「取消」调用 `a.discard(jid)`（不等返回）。
 
 ### Worker RPC：build（1C 扩展）
 
 - 请求参数：
   `{sessionId, modified, fonts:false, format?:'epub'|'epub+azw3'|'azw3', azw3?:boolean, title?, author?, language?, coverMode?:'auto'|'image'|'source', coverLook?:<队列项>, cover_mode?, cover_look?}`。
-- 格式解析（与桌面 `gui.prefs.outputs_for` 同源）：
-  - 显式 `format` 合法时调 `prefs.outputs_for(format, None)`：`epub` → `('epub',)`；`epub+azw3` → `('epub','azw3')`；`azw3` → `('azw3',)`（仅 AZW3，忽略 `azw3` 勾）。
-  - 未给 `format`：`azw3:true` → `epub+azw3`；否则 `epub`（网页默认偏好 format=epub）。主线程桥 `api.build(job_id, options)` 按此归一化再下传；`api.build_epub` 是别名。ui.html 的 `startBuild` 传 `meta={title,author,language,outdir,azw3,cover_mode?,cover_look?}`，`outdir` 在网页端忽略，`azw3` 勾决定是否同时出 AZW3。
+- 格式解析（与桌面 `gui.prefs.outputs_for` 同口径，阶段 2A 起按「偏好档 + ④ 页 AZW3 勾」）：
+  - `format` 合法时视为**偏好页那一档**，`azw3` 视为**④ 页那个勾**：`format='azw3'` → `('azw3',)`（仅 AZW3，勾锁死）；其它档 `azw3` 勾上（或省略时该档默认：`epub+azw3` 默认勾，`epub` 默认不勾）→ `('epub','azw3')`；不勾 → `('epub',)`。
+  - 未给 `format`：`azw3:true` → `epub+azw3`；否则 `epub`（网页默认偏好 format=epub）。主线程桥 `api.build(job_id, options)` 按此归一化再下传；`api.build_epub` 是别名。阶段 2A 起 `ui.html` 的 `startBuild` 在网页端传 `{title,author,language,azw3,format:<偏好 format>,fonts:<偏好 fonts>,cover_mode?,cover_look?}`（不传 `outdir`）；桌面端仍传 `outdir`、fonts 由桌面后端读偏好。
 - 元数据：`title = meta.title.strip()`；非空时写回 `book.title`；`author = meta.author（若键存在，可为空串）否则 book.author`；`language = meta.language or 'zh-CN'`；与桌面 `_meta_author` 一致；`book.encoding` 空时取会话报告编码。
 - 封面准备（桌面 `_cover_for_build/_back_for_build` 口径）：
   - `coverMode='auto'`：`look = coverLook`（须为 `{kind:...}`）否则 `cover.first_look(title or book.title)`；`gui.cover.make_look(look, title, author)`（1200×1600，audit=True）→ 写 `/work/<sid>/cover.png`；`cover.make_back_cover(look)` → 写 `/work/<sid>/back.png`；任何一步失败按桌面吞掉（无封面/无封底，封底失败回落原书封底）；不生成任何封面时 `cover_path=None`。
@@ -350,7 +350,7 @@
   - 选中：`{paths:[令牌], token:令牌, name:'原文件名', bytes:字节数, sha256:'<hex>'}`。`paths` 与桌面 `pick_file` 同形（单元素），界面现有 `res.paths[0]` → `startImport(path)` 可直接用；令牌可原样交给 `api.import_file(令牌)`（缺省 source 为 `/books/<name>`，name 来自 File.name）。
   - 取消：`{paths:[]}`（不是失败，无 `error`）。
   - 失败：`{paths:[], error:'<人话>'}`（无 window/document 等异常也 resolve，不抛）。
-- 实现：在 `document.body` 插入真实 `<input type="file" accept=".txt,.epub" id="huoban-web-file-input" data-huoban-web="pick-file">`（移出可视区），监听 `change` 读 `input.files[0].arrayBuffer()` → `HuobanWeb.registerFile(bytes, {name})` 得令牌；监听 `cancel`（Chromium 113+）与 window `focus` 兜底（400ms 后 files 仍空视为取消）；结束后移除 input 与监听。`input.click()` 在调用栈内同步发出（保住用户手势，iOS 也按真实 input 走）。
+- 实现：在 `document.body` 插入真实 `<input type="file" accept=".txt,.epub" id="huoban-web-file-input" data-huoban-web="pick-file">`（移出可视区），监听 `change` 读 `input.files[0].arrayBuffer()` → `HuobanWeb.registerFile(bytes, {name})` 得令牌（`web:<seq>/<文件名>`）；监听 `cancel`（Chromium 113+）与 window `focus` 兜底（只有真的离开过窗口（blur）再回焦、400ms 后 files 仍空才视为取消，页面自身回焦不会误取消）；结束后移除 input 与监听。`input.click()` 在调用栈内同步发出（保住用户手势，iOS 也按真实 input 走）。
 
 ### 拖放桥（drop → 令牌 → window.__onDropPath）
 
@@ -372,3 +372,12 @@
 - 变更：`api.app_info()` 在 1D 及以前是 `api.info()` 的别名，1E 起按桌面 `app_info` 形状返回并附带 `web/phase/capabilities`（不再含 `huobanVersion/loadMs` 等 info 字段）。旧自检脚本没有调用 `app_info`；需要引擎装载信息的调用方继续用 `api.info()`。
 - 新增字段：`getStatus()` 增 `prefs / aboutLinksLoaded / pendingDrops`。
 - 旧版本自检里显式断言 `phase=='1d'`（或更早）的版本检查会因版本推进变 false；行为类断言应保持通过。
+
+## 阶段 2A 接入说明（gui/ui.html 接兼容桥）
+
+- `gui/ui.html` 在网页版由构建/自检页在它的主 `<script>` 之前加载 `/web/boot.js`。主线程判定网页版的两处同源事实：启动同步读 `window.HuobanWeb.capabilities.web === true`（`state.web`），以及 `app_info()` 返回的 `web: true`（`pywebviewready` 里再确认并调用 `applyWebCuts()`，幂等）。桌面端没有 `HuobanWeb` 且 `app_info` 不带 `web`，所有分支保持原桌面行为。
+- 网页版在 `ui.html` 里真正移出 DOM（`removeChild`，不是 `hidden`/`display:none` 占位）：④ 页 `.outdir-row`（输出到/输入框/清空叉/选目录）；偏好页的「只留成书」「输出到」「删去原稿」三行与 `.pf-cut` 分隔；同名覆盖弹窗 `#ovl` 与浮字 `#ovl-toast`；⑤ 页 `#btn-done-open`（打开所在目录）；错误页 `#btn-err-reveal`（打开所在目录）；自绘右键菜单 `#ctx-menu`。`contextmenu`/`mousedown` 的自绘菜单拦截在网页版直接 return，浏览器原生右键菜单可用。
+- ⑤ 页主按钮 `#btn-done-read` 在网页版文案改为「下载」（id 不变）；点击时对该次 build 作业的 `payload.products`（缺省回退主产物）逐个调 `api.download(jobId, {kind})`，产物字节由 `boot.js` 以 Blob + 隐藏 `<a download>` 下载；失败显示错误页并保留「回上一步」。`#btn-done-open` 已移除，只剩「再来一本」与「下载」。
+- ④ 页「付梓」在网页版向 `api.build_epub` 传 `meta={title, author, language, azw3, format: state.prefState.format, fonts: state.prefState.fonts, cover_mode?, cover_look?}`（不传 `outdir`）；`format` 是偏好三档、`azw3` 是 ④ 页勾，由 `boot.js` 按与 `gui.prefs.outputs_for` 相同的口径归一成最终产物集合。偏好里的 `fonts` 默认 `false`，勾上后以 `fonts:true` 走 worker 三母版拉取/子集化/嵌入。
+- 偏好页在网页版只保留「输出格式」（EPUB/AZW3 两块印，三档规则不变）与「内嵌字体」两行；主题仍走顶栏三态按钮；关于页三条外链与二维码不变（`about_links` / `open_url` 走 1E 桥）。
+- 书名牌：`pick_file` 的 `paths[0]` 与拖放桥传给 `window.__onDropPath` 的都是令牌 `web:<seq>/<文件名>`（文件名来自 File.name，经 `normalizeName` 清洗）；`ui.html` 现有 `bookNameOf(path)` 按最后一个 `/` 取基名去扩展名，欢迎屏/忙碌屏显示真实书名，不显示 `web:1`。令牌原样交给 `api.import_file`，boot 用完整令牌查文件表。

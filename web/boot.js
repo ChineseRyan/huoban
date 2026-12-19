@@ -207,8 +207,10 @@
     if (!isBlobLike(data) && !isBinary(data)) {
       throw new TypeError('registerFile 需要 Blob/File/ArrayBuffer/TypedArray');
     }
-    var token = 'web:' + (++state.fileSeq);
     var name = normalizeName(opts.name || (data && data.name) || 'book.txt');
+    // 令牌带原文件名（web:序号/文件名）：ui.html 的 bookNameOf(path) 按最后一个斜杠
+    // 取基名去扩展名，欢迎屏/忙碌屏能直接显示书名而不是 web:1 这种内部号。
+    var token = 'web:' + (++state.fileSeq) + '/' + name;
     state.files.set(token, { data: data, name: name, source: String(opts.source || '') });
     return token;
   }
@@ -587,8 +589,13 @@
     var rawFmt = options.format;
     var fmt;
     if (rawFmt !== undefined && rawFmt !== null && rawFmt !== '') {
-      fmt = String(rawFmt).trim().toLowerCase();
-      if (['epub', 'epub+azw3', 'azw3'].indexOf(fmt) < 0) return Promise.resolve({ error: '不支持的输出格式：' + rawFmt + '（只接受 epub / epub+azw3 / azw3）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
+      var prefFmt = String(rawFmt).trim().toLowerCase();
+      if (['epub', 'epub+azw3', 'azw3'].indexOf(prefFmt) < 0) return Promise.resolve({ error: '不支持的输出格式：' + rawFmt + '（只接受 epub / epub+azw3 / azw3）', error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
+      // 与 gui/prefs.py outputs_for 同口径：format 是偏好页那一档，azw3 是 ④ 页的勾。
+      // 仅 AZW3 档固定只出 AZW3（勾锁死）；其它档看勾：没给勾时按偏好档自带
+      // （epub+azw3 默认勾、epub 默认不勾），保持 1C/1D 自检的旧调用兼容。
+      var azw3Checked = (options.azw3 === undefined || options.azw3 === null) ? (prefFmt === 'epub+azw3') : !!options.azw3;
+      fmt = prefFmt === 'azw3' ? 'azw3' : (azw3Checked ? 'epub+azw3' : 'epub');
     } else {
       fmt = options.azw3 === true ? 'epub+azw3' : 'epub';
     }
@@ -623,6 +630,8 @@
       try { input = document.createElement('input'); } catch (e) { resolve(null); return; }
       input.type = 'file';
       input.accept = 'image/*';
+      input.id = 'huoban-web-cover-input';
+      input.setAttribute('data-huoban-web', 'pick-cover');
       input.style.position = 'fixed';
       input.style.left = '-9999px';
       input.style.top = '0';
