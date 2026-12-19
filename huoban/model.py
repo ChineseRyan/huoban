@@ -727,6 +727,44 @@ def validate(book: Book) -> list[str]:
 # ---------- 统计 ----------
 
 
+_CJK_COUNT_RANGES = (
+    (0x4E00, 0x9FFF),    # 常用汉字
+    (0x3400, 0x4DBF),    # 扩展 A
+    (0xF900, 0xFAFF),    # 兼容汉字
+    (0x20000, 0x2FA1F),  # 扩展 B~F
+)
+_CJK_NONALNUM_RE: re.Pattern[str] | None = None
+
+
+def _cjk_nonalnum_re() -> re.Pattern[str]:
+    """懒构建补集正则：CJK 码位区间里 isalnum() 为 False 的码位。
+
+    原 count_chars 的判据是"在 CJK 四个区间里 **或者** isalnum()" ——
+    区间含少量未分配/兼容码位并不算 alnum，不能只用 isalnum 计数。
+    这些码位按当前 Python 的 Unicode 表动态求出（约 8 个连续段），
+    首次 count_chars 时才构建，import 不做扫描。
+    """
+    global _CJK_NONALNUM_RE
+    if _CJK_NONALNUM_RE is not None:
+        return _CJK_NONALNUM_RE
+    ranges: list[tuple[int, int]] = []
+    for lo, hi in _CJK_COUNT_RANGES:
+        for cp in range(lo, hi + 1):
+            if chr(cp).isalnum():
+                continue
+            if ranges and ranges[-1][1] + 1 == cp:
+                ranges[-1] = (ranges[-1][0], cp)
+            else:
+                ranges.append((cp, cp))
+    parts: list[str] = []
+    for lo, hi in ranges:
+        a = re.escape(chr(lo))
+        parts.append(a if lo == hi else a + "-" + re.escape(chr(hi)))
+    pattern = "[" + "".join(parts) + "]" if parts else r"(?!)"
+    _CJK_NONALNUM_RE = re.compile(pattern)
+    return _CJK_NONALNUM_RE
+
+
 def count_chars(text: str) -> int:
     """数字数：只数中文字符与字母数字，不数空白和标点。
 
@@ -734,18 +772,10 @@ def count_chars(text: str) -> int:
     空行隔场景、每句一个换行），len() 会把排版噪声算成内容，
     两本书的字数就没法比了。只数"读者真正看到的字"才可比。
     """
-    n = 0
-    for ch in text:
-        if ch.isspace():
-            continue
-        o = ord(ch)
-        if (
-            0x4E00 <= o <= 0x9FFF  # 常用汉字
-            or 0x3400 <= o <= 0x4DBF  # 扩展 A
-            or 0xF900 <= o <= 0xFAFF  # 兼容汉字
-            or 0x20000 <= o <= 0x2FA1F  # 扩展 B~F
-        ) or ch.isalnum():
-            n += 1
+    n = sum(map(str.isalnum, text))
+    extra = _cjk_nonalnum_re()
+    if extra.search(text) is not None:
+        n += len(extra.findall(text))
     return n
 
 

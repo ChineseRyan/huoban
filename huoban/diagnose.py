@@ -139,13 +139,18 @@ _CN_UNIT = {"十": 10, "百": 100, "千": 1000, "拾": 10, "佰": 100, "仟": 10
 _DIGIT_MAP = str.maketrans("０１２３４５６７８９", "0123456789")
 
 
+_SQUEEZE_RE: re.Pattern[str] | None = None
+
+
 def squeeze(line: str) -> str:
     """去掉所有空白与零宽字符，用于比较两行是不是"同一行"。"""
-    out = _WS.sub("", line)
-    from .normalize import ZERO_WIDTH_CHARS
-    for z in ZERO_WIDTH_CHARS:
-        out = out.replace(z, "")
-    return out
+    global _SQUEEZE_RE
+    if _SQUEEZE_RE is None:
+        from .normalize import ZERO_WIDTH_CHARS
+        # 单条字符类一次删完（空白用 \s，其余逐个零宽码位），与原「先 \s+
+        # 再逐个 replace 零宽」逐字符等价。
+        _SQUEEZE_RE = re.compile(r"[\s" + "".join(ZERO_WIDTH_CHARS) + r"]+")
+    return _SQUEEZE_RE.sub("", line)
 
 
 def cn_to_int(s: str) -> int | None:
@@ -200,6 +205,11 @@ def strip_frame(line: str) -> str:
     分隔线。体检（match_chapter / _numbering）和清洗（model.parse_heading /
     标题取值）都走这一份，避免报告说有 197 章、清洗切出 0 章。
     """
+    # 预检：_FRAME_RE 的 ^\s* 与 str.lstrip() 剥的空白集合逐码位一致（零宽
+    # 字符不在 \s 里，也不剥）；第一个非空白字符不在装饰字符表里就不可能匹配。
+    _s = line.lstrip()
+    if not _s or _s[0] not in _FRAME_CHARS:
+        return line
     m = _FRAME_RE.match(line)
     if m is None:
         return line
@@ -214,12 +224,18 @@ def strip_frame(line: str) -> str:
     return core
 
 
+_CHAPTER_UNION = re.compile("|".join(
+    "(?P<p%d>%s)" % (i, pat.pattern) for i, (_name, pat) in enumerate(CHAPTER_PATTERNS)
+))
+_CHAPTER_UNION_NAMES = [name for name, _pat in CHAPTER_PATTERNS]
+
+
 def match_chapter(line: str) -> str | None:
     line = strip_frame(line)
-    for name, pat in CHAPTER_PATTERNS:
-        if pat.match(line):
-            return name
-    return None
+    m = _CHAPTER_UNION.match(line)
+    if m is None:
+        return None
+    return _CHAPTER_UNION_NAMES[int(m.lastgroup[1:])]
 
 
 _NUM_TITLE = re.compile(
@@ -960,7 +976,13 @@ def _judge_whole_line(
     return False
 
 
-def judge_ad_line(line: str, line_no: int = 0) -> dict | None:
+def judge_ad_line(
+    line: str,
+    line_no: int = 0,
+    _keyword_pairs: tuple[tuple[str, str], ...] = tuple(
+        (k, k.lower()) for k in AD_KEYWORDS
+    ),
+) -> dict | None:
     """判定单独一行是不是广告：是广告返回证据字典，否则返回 None。
 
     为什么要把这条判据抽成独立函数：体检只需要前几条样本（报告里展示不下几百条），
@@ -979,8 +1001,9 @@ def judge_ad_line(line: str, line_no: int = 0) -> dict | None:
     # 全角先折成半角再判（见 _FOLD_WIDE）：判据要对齐"最终进书的那一行"。
     stripped = stripped.translate(_FOLD_WIDE)
     lowered = stripped.lower()
-    hits = [k for k in AD_KEYWORDS if k.lower() in lowered]
-    has_url = bool(_URL.search(stripped))
+    hits = [k for k, keyword_lower in _keyword_pairs if keyword_lower in lowered]
+    # _URL 的域名段必须含点号；行内没有 '.' 时不必跑正则（语义等价）。
+    has_url = "." in stripped and _URL.search(stripped) is not None
     if not hits and not has_url:
         return None
     residual = _strip_ad_noise(stripped)

@@ -94,11 +94,17 @@ def _emoji_joined(text: str, i: int) -> bool:
     return _is_emoji(prev) or _is_emoji(nxt)
 
 
+_ZW_RE = re.compile("[" + "".join(ZERO_WIDTH_CHARS) + "]")
+_ZW_DELETE = {ord(c): None for c in ZERO_WIDTH_CHARS}
+
+
 def find_zero_width(text: str) -> dict:
     """报出文本里的不可见字符：删几个、各是什么码位、几个因 emoji 组合保留。
 
     只负责"说清楚"，不做改写 —— 删除由 strip_zero_width 执行。
     """
+    if _ZW_RE.search(text) is None:
+        return {"total": 0, "removable": 0, "kept_emoji_joined": 0, "by_char": {}}
     by_char: dict[str, int] = {}
     kept = 0
     for i, ch in enumerate(text):
@@ -124,8 +130,12 @@ def strip_zero_width(text: str) -> str:
     这是纯删除操作：删了什么用 find_zero_width() 报出来，可逐项核对。
     幂等：删完的文本里不剩可删字符，二次执行原样返回。
     """
-    if not any(ch in ZERO_WIDTH_CHARS for ch in text):
+    if _ZW_RE.search(text) is None:
         return text
+    # 没有 ZWJ/ZWNJ 时所有零宽都可删，交给 C 层 translate 一次做完；
+    # 带 ZWJ/ZWNJ 的文本才逐字符判定 emoji 组合是否保留。
+    if not any(j in text for j in _EMOJI_JOINERS):
+        return text.translate(_ZW_DELETE)
     out: list[str] = []
     for i, ch in enumerate(text):
         if ch in ZERO_WIDTH_CHARS:
@@ -204,7 +214,11 @@ def clean_line(line: str) -> CleanLine:
 
     m = _SPACE_RUN.match(stripped)
     indent_raw = m.group(0) if m else ""
-    indent_width = sum(_INDENT_WIDTH.get(c, 1) for c in indent_raw)
+    indent_width = (
+        len(indent_raw)
+        + indent_raw.count("\u3000")
+        + 3 * indent_raw.count("\t")
+    )
 
     body = stripped[len(indent_raw):]
     collapsed = _SPACE_RUN.sub(" ", body)
@@ -308,6 +322,26 @@ def _bang_run(m: re.Match[str]) -> str:
     return "\uff01" if has_excl else "\uff1f"
 
 
+# 标点归一规则表：左端 pattern 既是循环执行体，也是触发预检 _PP_TRIGGER 的
+# 唯一来源（加规则只改这张表，不会漏掉预检）。末项 _CJK_SPACE 的替换取决于
+# keep_inline_space，表里用 None 占位，在 normalize_punctuation 里展开。
+_PUNCT_RULES = (
+    (_ASCII_DOT_RUN, CN_ELLIPSIS),
+    (_PERIOD_RUN, CN_ELLIPSIS),
+    (_ELLIPSIS_CHARS, CN_ELLIPSIS),
+    (_BANG_RUN, _bang_run),
+    (_TILDE_RUN, CN_TILDE),
+    (_SINGLE_TILDE, CN_TILDE),
+    (_HYPHEN_RUN, CN_DASH),
+    (_EMDASH_RUN, CN_DASH),
+    (_CJK_SPACE, None),
+)
+_PP_TRIGGER = re.compile("|".join(
+    "(?:%s)" % pat.pattern for pat, _repl in _PUNCT_RULES
+))
+_FW_ALNUM_RUN = re.compile("[\uff10-\uff19\uff21-\uff3a\uff41-\uff5a]")
+
+
 def normalize_punctuation(text: str, *, keep_inline_space: bool = False) -> str:
     """中文标点归一。只做能 100% 判定的几种，不确定的一律原样保留。
 
@@ -330,20 +364,14 @@ def normalize_punctuation(text: str, *, keep_inline_space: bool = False) -> str:
     """
     if not text:
         return text
-    out = text.translate(_FW_ALNUM)
+    out = text.translate(_FW_ALNUM) if _FW_ALNUM_RUN.search(text) else text
+    if _PP_TRIGGER.search(out) is None:
+        return out
     # 反复折到不动点再返回。为什么必须循环：前面删掉的空白/标点会把原本
     # 隔开的同类叠字接成一段（"……　。。" → "…………"），只跑一遍就还会再变，
     # 幂等就断了。每条规则都只缩短不增长，所以循环必然收敛，几轮内停止。
     for _ in range(_MAX_PASSES):
         prev = out
-        out = _ASCII_DOT_RUN.sub(CN_ELLIPSIS, out)
-        out = _PERIOD_RUN.sub(CN_ELLIPSIS, out)
-        out = _ELLIPSIS_CHARS.sub(CN_ELLIPSIS, out)
-        out = _BANG_RUN.sub(_bang_run, out)
-        out = _TILDE_RUN.sub(CN_TILDE, out)
-        out = _SINGLE_TILDE.sub(CN_TILDE, out)
-        out = _HYPHEN_RUN.sub(CN_DASH, out)
-        out = _EMDASH_RUN.sub(CN_DASH, out)
         # 正文：中文之间的空白是噪声，直接删（"他 说"→"他说"）。
         # 标题：同样的空白是排版分隔符，换成全角空格保留下来
         # （"第一回　　止淫风借淫事说法　谈色事就色欲开端" →
@@ -351,10 +379,11 @@ def normalize_punctuation(text: str, *, keep_inline_space: bool = False) -> str:
         # 为什么是全角空格：半角空格在 HTML/EPUB 里又窄又可能被折叠，
         # 中文版式的分隔惯例本来就是全角空格。英文与数字之间的空白
         # 不在这个正则的匹配范围里（_NEI 只含中文与中文标点），不会被动。
-        if keep_inline_space:
-            out = _CJK_SPACE.sub(CN_SPACE, out)
-        else:
-            out = _CJK_SPACE.sub("", out)
+        for pat, repl in _PUNCT_RULES:
+            if repl is None:
+                out = pat.sub(CN_SPACE if keep_inline_space else "", out)
+            else:
+                out = pat.sub(repl, out)
         if out == prev:
             break
     return out
@@ -381,6 +410,7 @@ _QUOTE_CLOSE = {
 }
 _DOUBLE_OPEN, _DOUBLE_CLOSE = "\u201c", "\u201d"
 _SINGLE_OPEN, _SINGLE_CLOSE = "\u2018", "\u2019"
+_QUOTE_ANY = re.compile("[" + "".join(_QUOTE_OPEN) + "".join(_QUOTE_CLOSE) + "]")
 
 
 def normalize_quotes(text: str) -> str:
@@ -400,6 +430,8 @@ def normalize_quotes(text: str) -> str:
     幂等：输出永远是"偶数层 “”、奇数层 ‘’"的规范形。
     """
     if not text:
+        return text
+    if _QUOTE_ANY.search(text) is None:
         return text
     out: list[str] = []
     depth = 0

@@ -95,19 +95,44 @@ class Candidate:
         }
 
 
-def _score_text(text: str) -> tuple[float, float, float, float]:
-    n = max(len(text), 1)
-    repl = cjk = common = rare = 0
-    for ch in text:
+_SCORE_TABLE: dict[int, str | None] | None = None
+
+
+def _score_table() -> dict[int, str | None]:
+    """懒加载编码打分分类表（首次 _score_text/detect 时构建一次并缓存）。
+
+    不在模块 import 顶层建表，避免拖慢网页端 Worker 启动；内部分类用
+    \x01-\x04 四个哨兵，并把原文里的同码位控制符映射为删除，避免正文出现
+    ASCII 的 C/K/R/F 等字符时被误算进分类计数（与原逐字符口径严格一致）。
+    """
+    global _SCORE_TABLE
+    if _SCORE_TABLE is not None:
+        return _SCORE_TABLE
+    t: dict[int, str | None] = {}
+    for cp in range(0x4E00, 0xA000):   # 基本区（COMMON_CHARS 都在其中）
+        t[cp] = "\x02"
+    for cp in range(0x3400, 0x4DC0):   # 扩展 A
+        t[cp] = "\x03"
+    for cp in range(0xE000, 0xF900):   # 私用区
+        t[cp] = "\x03"
+    for ch in COMMON_CHARS:
         o = ord(ch)
         if 0x4E00 <= o <= 0x9FFF:
-            cjk += 1
-            if ch in COMMON_CHARS:
-                common += 1
-        elif 0x3400 <= o <= 0x4DBF or 0xE000 <= o <= 0xF8FF:
-            rare += 1
-        elif ch == "\ufffd":
-            repl += 1
+            t[o] = "\x01"
+    t[0xFFFD] = "\x04"
+    for sentinel in ("\x01", "\x02", "\x03", "\x04"):
+        t[ord(sentinel)] = None
+    _SCORE_TABLE = t
+    return t
+
+
+def _score_text(text: str) -> tuple[float, float, float, float]:
+    n = max(len(text), 1)
+    t = text.translate(_score_table())
+    common = t.count("\x01")
+    cjk = common + t.count("\x02")
+    rare = t.count("\x03")
+    repl = t.count("\x04")
     cjk_ratio = cjk / n
     common_ratio = common / cjk if cjk else 0.0
     replacement_ratio = repl / n

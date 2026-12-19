@@ -46,14 +46,18 @@ from .diagnose import (
 from .encoding import decode, detect
 from .model import Book, Paragraph
 from .normalize import (
+    ZERO_WIDTH_CHARS,
     INDENT_STR,
     clean_line,
-    find_zero_width,
     normalize_line,
     normalize_punctuation,
     normalize_quotes,
     strip_zero_width,
 )
+
+# 只判「这一行有没有零宽字符」（含 emoji 组合保留的 ZWJ/ZWNJ）：
+# 与 find_zero_width(raw)["total"] > 0 等价，供 _scan_fixed 行计数用。
+_ZW_RE_LOCAL = re.compile("[" + "".join(ZERO_WIDTH_CHARS) + "]")
 
 # ---------------------------------------------------------------------------
 # 一、常量（所有阈值集中在这里，方便对着报告调）
@@ -459,10 +463,16 @@ _PART_END_MARKER = re.compile(
     r"^第\s*[0-9０-９〇零一二三四五六七八九十百千万两]{1,6}\s*[卷部集篇]\s*"
     r"[（(]?\s*(?:完|終|终|结束|完本)\s*[）)]?$",
 )
+# 预检所需的字符：marker 的每个结尾词（完 / 終 / 终 / 结束 / 完本）都含
+# 这里至少一个字。不能用连续串「结束」——原文可能写成「结 束」或夹零宽，
+# squeeze 后才拼成「结束」，所以按单字集合预检才不漏。
+_PART_END_HINT = re.compile(r"[完終终结束]")
 
 
 def _is_part_end_marker(text: str) -> bool:
     """这一行是不是"第N部（完）"这种分部结束标记。"""
+    if _PART_END_HINT.search(text) is None:
+        return False
     core = _strip_site_prefix(text)
     return _PART_END_MARKER.match(squeeze(core)) is not None
 
@@ -3142,24 +3152,21 @@ def _scan_fixed(lines: list[str]) -> dict:
         _, para_start = strip_lead_marker(raw)
         if para_start:
             lead_marker += 1
-        cl = normalize_line(raw)
-        if cl.changed:
+        raw_zw = strip_zero_width(raw)
+        base = clean_line(raw_zw)
+        text = normalize_quotes(normalize_punctuation(base.text))
+        if text != raw:
             changed += 1
-        if find_zero_width(raw)["total"] > 0:
+        if _ZW_RE_LOCAL.search(raw) is not None:
             zero_width += 1
         if raw != raw.rstrip():
             trailing += 1
-        base = clean_line(strip_zero_width(raw))
         if base.spaces_collapsed > 0:
             space += 1
         # 判缩进是否被改过：有缩进但原始缩进不是标准的两个全角空格
         if base.indented and base.indent_raw != INDENT_STR:
             indent_norm += 1
-        # 只比标点/引号这一步的输入输出。不能拿 "标点归一后的整段" 与
-        # base.text 比：normalize_punctuation 顺手会删"中文之间的空白"
-        # （"第一章 开始" → "第一章开始"），那不是标点改动，混进来会多报。
-        punct_out = normalize_quotes(normalize_punctuation(base.text))
-        if squeeze(punct_out) != squeeze(base.text):
+        if squeeze(text) != squeeze(base.text):
             punct += 1
     return {
         "zero_width_lines": zero_width,
@@ -4576,14 +4583,15 @@ def _suspicious_chars(book: Book) -> tuple[int, list[str]]:
     莫名其妙的符号，读者只会以为是清洗洗坏了。其实是原文件就带着它
     （常见于多年前被反复"转换过编码"的 TXT）。说清楚比闷着强。
     """
-    counts: dict[str, int] = {}
-    for p in [*book.front_matter, *(q for c in book.chapters for q in c.paragraphs)]:
-        for ch in p.text:
-            o = ord(ch)
-            if 0xE000 <= o <= 0xF8FF or 0xAC00 <= o <= 0xD7AF or o == 0xFFFD:
-                counts[ch] = counts.get(ch, 0) + 1
-    total = sum(counts.values())
-    samples = [f"{ch}（U+{ord(ch):04X}）" for ch in list(counts)[:5]]
+    joined = "".join(
+        p.text
+        for p in [*book.front_matter, *(q for c in book.chapters for q in c.paragraphs)]
+    )
+    matches = re.findall(r"[\ue000-\uf8ff\uac00-\ud7af\ufffd]", joined)
+    total = len(matches)
+    samples = [
+        f"{ch}（U+{ord(ch):04X}）" for ch in list(dict.fromkeys(matches))[:5]
+    ]
     return total, samples
 
 
@@ -5005,11 +5013,13 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
     square_numbers = square_num_is_structure(lines)
     # 「☆、短标题」（0.6.0 ④）同口径：唯一短标题 ≥10 条才算骨架。
     star_short_titles = star_short_is_structure(lines)
+    items: list[_Line] | None = None
+    ad_info: dict = {}
     if not numbered_sections:
         # 兜底：整本书一条别的章节结构都认不出来时，顿号分节的门槛降到 5
         # （7 节的短书《书T》靠 8 过不去）。书里已有别的标题就绝不降，
         # 否则会把好书从中间切开（《书U》110 章 / 7 条顿号编号）。
-        probe_items, _ = _scan(
+        probe_items, probe_info = _scan(
             lines, bracket_sections=bracket_sections, numbered_sections=False,
             bare_cn_numbers=bare_cn_numbers, square_numbers=square_numbers,
             star_short_titles=star_short_titles,
@@ -5019,12 +5029,24 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
             numbered_sections = _numbered_section_is_structure(
                 lines, min_sections=_NUM_SECTION_MIN_SECTIONS_FALLBACK,
             )
-    items, ad_info = _scan(
-        lines, bracket_sections=bracket_sections, numbered_sections=numbered_sections,
-        bare_cn_numbers=bare_cn_numbers, square_numbers=square_numbers,
-        star_short_titles=star_short_titles,
-        bare_numbers=bare_numbers, protect=adj.protect, on_step=on_step,
-    )
+        if not numbered_sections:
+            # 兜底后门槛仍判 False：正式扫描的参数与探针完全相同，直接复用
+            # 探针的 items/ad_info，不再整本重扫；numbered_sections 翻成 True
+            # 时探针结果作废，留给下面按新闸门正式重扫。
+            items, ad_info = probe_items, probe_info
+            # 进度回调按原版两趟 _scan 的格式补发第二趟（只回调、不重扫），
+            # 让 on_step 看到的事件序列与原版一致；不传回调时无额外动作。
+            if on_step is not None:
+                total_lines = len(lines)
+                for i in range(total_lines):
+                    on_step(i + 1, total_lines, "scan")
+    if items is None:
+        items, ad_info = _scan(
+            lines, bracket_sections=bracket_sections, numbered_sections=numbered_sections,
+            bare_cn_numbers=bare_cn_numbers, square_numbers=square_numbers,
+            star_short_titles=star_short_titles,
+            bare_numbers=bare_numbers, protect=adj.protect, on_step=on_step,
+        )
     # 短篇集：整本一条章节标记都没有（诗文集、论坛体、短篇合集）时，故事标题
     # 只能靠排版认。只在 0 章的书上开这扇门 —— 有章节结构的书不掺和，
     # 免得深缩进的短行（诗词引文、排版噪音）被切成一堆章节。多一次 _scan 的
