@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>活板 · 0.6.0 手机档 ② 处理中页 · 三稿</title>
+<style>
+  @font-face {
+    font-family: "Noto Serif SC";
+    src: url("../fonts/NotoSerifCJKsc-Regular.otf") format("opentype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+  }
+  * { box-sizing: border-box; }
+  html { margin: 0; padding: 0; }
+  body {
+    margin: 0;
+    background: var(--desk);
+    color: var(--ink);
+    font-family: var(--serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  body[data-theme="light"] {
+    --desk: #E4E0D5;
+    --paper: #F1EFE8;
+    --paper-2: #E9E6DD;
+    --ink: #1B1D1E;
+    --ink-2: #6B675C;
+    --ink-3: #928C7E;
+    --seal: #A83A2E;
+    --seal-on: #F6F3EC;
+    --rule: rgba(27,29,30,.16);
+    --rule-soft: rgba(27,29,30,.09);
+    --primary-bg: #1B1D1E;
+    --primary-fg: #F6F3EC;
+    --primary-hover: #33373A;
+  }
+  body[data-theme="dark"] {
+    --desk: #0E1115;
+    --paper: #15181D;
+    --paper-2: #1D2128;
+    --ink: #E8E4DA;
+    --ink-2: #A8A296;
+    --ink-3: #77726A;
+    --seal: #D65E4D;
+    --seal-on: #15181D;
+    --rule: rgba(232,228,218,.20);
+    --rule-soft: rgba(232,228,218,.11);
+    --primary-bg: #E8E4DA;
+    --primary-fg: #15181D;
+    --primary-hover: #CFC9BC;
+  }
+  :root {
+    --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+    --sans: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--seal); outline-offset: 3px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- 审阅台 ---------- */
+  .board { width: 100%; max-width: 1320px; margin: 0 auto; padding: 24px 28px 32px; }
+  .board-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; border-bottom: 1px solid var(--rule); padding-bottom: 14px; }
+  .board h1 { margin: 0; font-size: 30px; line-height: 1.25; font-weight: 400; letter-spacing: .02em; }
+  .board .sub { margin: 8px 0 0; font-family: var(--sans); font-size: 13.5px; line-height: 1.65; color: var(--ink-2); }
+  .board .tool-note { max-width: 320px; text-align: right; font-family: var(--sans); font-size: 12px; line-height: 1.65; color: var(--ink-3); }
+  .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 14px 0 18px; }
+  .group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .group-label { flex: none; margin-right: 2px; font-family: var(--sans); font-size: 12px; letter-spacing: .06em; color: var(--ink-3); white-space: nowrap; }
+  .tbtn { min-width: 78px; height: 36px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 0; background: transparent; color: var(--ink-2); font-family: var(--sans); font-size: 13.5px; letter-spacing: .02em; white-space: nowrap; cursor: pointer; }
+  .tbtn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .phones { display: grid; grid-template-columns: repeat(3, 390px); justify-content: center; align-items: start; gap: 28px; }
+  .draft { min-width: 0; }
+  .draft-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; padding: 0 2px; }
+  .draft-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 22px; padding: 0 4px; border: 1px solid var(--seal); color: var(--seal); font-family: var(--sans); font-size: 12px; line-height: 1; letter-spacing: .04em; }
+  .draft h2 { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 400; letter-spacing: .03em; }
+  .draft-one { margin: 0 0 14px; min-height: 44px; padding: 0 2px; font-family: var(--sans); font-size: 13.5px; line-height: 1.65; color: var(--ink-2); }
+  .verdict { display: flex; align-items: baseline; gap: 16px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--rule); }
+  .verdict-k { flex: none; font-family: var(--sans); font-size: 12px; letter-spacing: .12em; color: var(--seal); }
+  .verdict p { margin: 0; font-size: 15px; line-height: 1.75; }
+  .board-foot { margin: 18px 0 0; font-family: var(--sans); font-size: 12px; line-height: 1.8; color: var(--ink-3); }
+  .board-foot p { margin: 0 0 4px; }
+  .board-foot b { font-weight: 600; color: var(--ink-2); }
+
+  /* ---------- 手机共用：纸 · 墨 · 印 ---------- */
+  .phone {
+    position: relative;
+    width: 390px;
+    height: 844px;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 15px;
+    line-height: 1.5;
+    isolation: isolate;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .phone button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .phone .chrome { position: absolute; top: 4px; right: 4px; z-index: 40; display: flex; align-items: center; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-3); }
+  .icon-btn:active { color: var(--ink); }
+  .icon-btn svg { display: block; width: 20px; height: 20px; }
+  .top-label { margin: 0; font-family: var(--sans); font-size: 12px; line-height: 1.4; letter-spacing: .16em; color: var(--ink-3); }
+  .book-title { margin: 7px 0 0; font-family: var(--serif); font-size: 30px; line-height: 1.32; font-weight: 400; letter-spacing: .03em; color: var(--ink); overflow-wrap: anywhere; }
+  .btn-t { position: relative; top: -1px; display: inline-block; padding-left: .14em; letter-spacing: .14em; }
+
+  /* 手机端减少动效档：本页所有动画只用不透明度，不用 blur、不位移。 */
+  @keyframes dot-breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .28; }
+  }
+  @keyframes text-breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .34; }
+  }
+  @keyframes block-breathe {
+    0%, 100% { opacity: 1; }
+    52% { opacity: .64; }
+  }
+  @keyframes dot-wait {
+    0%, 80%, 100% { opacity: .18; }
+    35% { opacity: 1; }
+  }
+  @keyframes proof-breathe {
+    0%, 100% { opacity: .94; }
+    50% { opacity: .38; }
+  }
+  @keyframes strike-breathe {
+    0%, 16% { opacity: 0; }
+    38%, 68% { opacity: .92; }
+    92%, 100% { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .phone * { animation: none !important; }
+  }
+
+  /* ============================================================
+     甲 · 校样笺
+     ============================================================ */
+  .ba-main { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 82px 28px 106px; }
+  .ba-top { width: 100%; text-align: center; }
+  .ba-top .book-title { display: block; padding-left: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ba-mid { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100%; min-height: 0; }
+  .ba-proof { position: relative; display: inline-block; padding: 8px 2px; }
+  .ba-proof-line { display: block; font-family: var(--serif); font-size: 15px; line-height: 1.8; letter-spacing: .04em; color: var(--ink-2); white-space: nowrap; animation: proof-breathe 3.2s ease-in-out infinite; }
+  .ba-strike { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -.8px; background: var(--seal); opacity: .92; animation: strike-breathe 3.2s ease-in-out infinite; pointer-events: none; }
+  .ba-status { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 24px; margin-top: 18px; font-family: var(--sans); font-size: 15px; line-height: 1.6; letter-spacing: .04em; color: var(--ink); }
+  .ba-status .status-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--seal); animation: dot-breathe 1.8s ease-in-out infinite; }
+  .ba-status .stage-now { display: inline-block; width: 6.28em; text-align: left; }
+
+  .rail { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; margin: 0; padding: 0; list-style: none; flex: none; }
+  .rail::before { content: ""; position: absolute; left: 12.5%; right: 12.5%; top: 7px; height: 1px; background: var(--rule); }
+  .rail-step { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .rail-dot { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 15px; height: 15px; background: var(--paper); }
+  .rail-dot::before { content: ""; width: 6px; height: 6px; border: 1px solid var(--ink-3); border-radius: 50%; background: var(--paper); }
+  .rail-step.is-done .rail-dot::before { background: var(--ink-2); border-color: var(--ink-2); }
+  .rail-step.is-current .rail-dot::before { width: 8px; height: 8px; border-color: var(--seal); background: var(--seal); animation: dot-breathe 1.8s ease-in-out infinite; }
+  .rail-label { display: block; margin-top: 7px; font-family: var(--sans); font-size: 12px; line-height: 1.4; letter-spacing: .02em; color: var(--ink-3); white-space: nowrap; }
+  .rail-step.is-done .rail-label { color: var(--ink-2); }
+  .rail-step.is-current .rail-label { color: var(--ink); }
+
+  .busy-a .cancel { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 20; display: inline-flex; align-items: center; justify-content: center; width: 128px; height: 48px; margin: 0 auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-2); font-family: var(--sans); font-size: 15px; line-height: 1; letter-spacing: .14em; }
+  .busy-a .cancel:active { color: var(--ink); }
+
+  /* ============================================================
+     乙 · 书脊
+     ============================================================ */
+  .bb-main { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 50px 28px 96px 96px; }
+  .bb-top { flex: none; width: 100%; }
+  .bb-top .book-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .bb-hero { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding-bottom: 10px; }
+  .bb-prefix { display: block; font-family: var(--sans); font-size: 15px; line-height: 1.5; letter-spacing: .24em; color: var(--ink-2); }
+  .bb-stage { display: block; margin-top: 4px; font-family: var(--serif); font-size: 44px; line-height: 1.28; font-weight: 400; letter-spacing: .06em; color: var(--ink); white-space: nowrap; }
+  .bb-prayer { display: block; margin-top: 22px; font-family: var(--sans); font-size: 15px; line-height: 1.6; letter-spacing: .10em; color: var(--ink-2); opacity: .94; animation: text-breathe 2.8s ease-in-out infinite; }
+
+  .spine { position: absolute; left: 24px; top: 154px; bottom: 116px; width: 44px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+  .spine::before { content: ""; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 1px; background: var(--rule); }
+  .spine-step { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+  .spine-dot { display: flex; align-items: center; justify-content: center; width: 15px; height: 15px; background: var(--paper); }
+  .spine-dot::before { content: ""; width: 6px; height: 6px; border: 1px solid var(--ink-3); border-radius: 50%; background: var(--paper); }
+  .spine-step.is-done .spine-dot::before { background: var(--ink-2); border-color: var(--ink-2); }
+  .spine-step.is-current .spine-dot::before { width: 8px; height: 8px; background: var(--seal); border-color: var(--seal); animation: dot-breathe 1.8s ease-in-out infinite; }
+  .spine-label { display: block; margin-top: 8px; font-family: var(--sans); font-size: 13.5px; line-height: 1.15; letter-spacing: .08em; color: var(--ink-3); writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap; }
+  .spine-step.is-done .spine-label { color: var(--ink-2); }
+  .spine-step.is-current .spine-label { color: var(--seal); }
+
+  .busy-b .cancel { position: absolute; left: 28px; right: 28px; bottom: 18px; z-index: 20; display: flex; align-items: center; justify-content: center; height: 48px; padding: 0; border: 1px solid var(--rule); border-radius: 0; background: transparent; color: var(--ink-2); font-family: var(--sans); font-size: 15px; line-height: 1; }
+  .busy-b .cancel .btn-t { padding-left: .12em; letter-spacing: .12em; }
+  .busy-b .cancel:active { border-color: var(--ink-2); color: var(--ink); }
+
+  /* ============================================================
+     丙 · 字盘
+     ============================================================ */
+  .bc-main { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 50px 28px 96px; }
+  .bc-top { flex: none; width: 100%; }
+  .bc-top .book-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .bc-mid { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding-bottom: 12px; }
+
+  .type-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; margin: 0; padding: 0; list-style: none; }
+  .type-block { position: relative; display: flex; align-items: center; justify-content: center; height: 92px; border: 1px solid var(--rule); background: transparent; color: var(--ink-3); }
+  .type-block.is-done { border-color: var(--ink-2); color: var(--ink-2); }
+  .type-block.is-current { border-color: var(--seal); background: var(--seal); color: var(--seal-on); animation: block-breathe 1.8s ease-in-out infinite; }
+  .type-glyphs { display: grid; grid-template-columns: repeat(2, auto); grid-template-rows: repeat(2, auto); column-gap: 3px; row-gap: 2px; justify-items: center; font-family: var(--serif); font-size: 22px; line-height: 1.18; font-weight: 400; }
+  .type-glyphs span { display: block; }
+
+  .bc-status { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 26px; font-family: var(--sans); font-size: 15px; line-height: 1.6; letter-spacing: .04em; color: var(--ink-2); }
+  .bc-status .stage-now { display: inline-block; min-width: 6.24em; text-align: right; }
+  .wait-dots { display: inline-flex; align-items: center; gap: 4px; height: 1em; }
+  .wait-dots i { display: block; width: 3px; height: 3px; border-radius: 50%; background: var(--ink-2); opacity: .55; animation: dot-wait 1.2s ease-in-out infinite; }
+  .wait-dots i:nth-child(2) { animation-delay: .18s; }
+  .wait-dots i:nth-child(3) { animation-delay: .36s; }
+
+  .busy-c .cancel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: center; width: 100%; height: 72px; padding: 0; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: var(--paper); color: var(--ink-2); font-family: var(--sans); font-size: 15px; line-height: 1; }
+  .busy-c .cancel:active { color: var(--ink); }
+
+  /* 审阅台在窄窗里叠成一列，手机帧本身保持 390 × 844，不缩放、不改内部版式。 */
+  @media (max-width: 1000px) {
+    .board { padding: 18px 0 28px; }
+    .board-head { flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 18px 14px; }
+    .board .tool-note { max-width: none; text-align: left; }
+    .toolbar { padding: 14px 18px 18px; }
+    .phones { grid-template-columns: 390px; gap: 40px; }
+    .draft { width: 390px; margin: 0 auto; }
+    .draft-head, .draft-one { padding-left: 12px; padding-right: 12px; }
+    .verdict { flex-direction: column; gap: 8px; padding: 16px 18px 0; }
+    .board-foot { padding: 0 18px; }
+  }
+  @media (max-width: 430px) {
+    .phones { justify-content: flex-start; }
+    .draft { margin: 0; }
+  }
+</style>
+</head>
+<body data-theme="light">
+<div class="board">
+  <header class="board-head">
+    <div>
+      <h1>手机档 · ② 处理中页</h1>
+      <p class="sub">0.6.0 网页版 · 三稿并列 · 每稿 390 × 844 · 页顶可切四阶进度与深浅；手机走减少动效档，全部等待动效只用不透明度，不用 blur。</p>
+    </div>
+    <div class="tool-note" id="proto-live" role="status" aria-live="polite">切上方四阶看当前阶段如何走；每稿的「取消」都是真的按钮。</div>
+  </header>
+
+  <div class="toolbar" aria-label="审阅工具">
+    <div class="group">
+      <span class="group-label">深浅</span>
+      <button type="button" class="tbtn" data-theme-set="light" aria-pressed="true">浅色</button>
+      <button type="button" class="tbtn" data-theme-set="dark" aria-pressed="false">深色</button>
+    </div>
+    <div class="group">
+      <span class="group-label">阶段</span>
+      <button type="button" class="tbtn" data-stage-set="0" aria-pressed="false">读入原稿</button>
+      <button type="button" class="tbtn" data-stage-set="1" aria-pressed="true">清洗原文</button>
+      <button type="button" class="tbtn" data-stage-set="2" aria-pressed="false">切分章节</button>
+      <button type="button" class="tbtn" data-stage-set="3" aria-pressed="false">整理成书</button>
+    </div>
+  </div>
+
+  <div class="phones">
+    <!-- ================= 甲 · 校样笺 ================= -->
+    <section class="draft" data-draft="a">
+      <div class="draft-head"><span class="draft-mark">甲</span><h2>校样笺</h2></div>
+      <p class="draft-one">居中留白，把「正在清洗」做成一道慢慢显隐的朱笔校样；四阶进度压成一条细线。</p>
+      <div class="phone busy-a" id="phone-a" data-draft="a" data-stage="1">
+        <div class="chrome">
+          <button class="icon-btn theme-btn" type="button" aria-label="切换深浅" data-theme-toggle><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/><circle cx="8" cy="8" r="2.9"/></svg></button>
+        </div>
+        <main class="ba-main">
+          <div class="ba-top">
+            <p class="top-label">处理中</p>
+            <h1 class="book-title">示例书名</h1>
+          </div>
+          <div class="ba-mid">
+            <div class="ba-proof">
+              <span class="ba-proof-line">更多精彩小说，尽在某某小说网</span>
+              <span class="ba-strike" aria-hidden="true"></span>
+            </div>
+            <div class="ba-status"><span class="status-dot" aria-hidden="true"></span><span class="stage-now">正在清洗原文</span></div>
+          </div>
+          <ol class="rail" aria-label="处理进度">
+            <li class="rail-step" data-step="0"><span class="rail-dot" aria-hidden="true"></span><span class="rail-label">读入原稿</span></li>
+            <li class="rail-step is-current" data-step="1" aria-current="step"><span class="rail-dot" aria-hidden="true"></span><span class="rail-label">清洗原文</span></li>
+            <li class="rail-step" data-step="2"><span class="rail-dot" aria-hidden="true"></span><span class="rail-label">切分章节</span></li>
+            <li class="rail-step" data-step="3"><span class="rail-dot" aria-hidden="true"></span><span class="rail-label">整理成书</span></li>
+          </ol>
+        </main>
+        <button class="cancel" type="button" data-cancel><span class="btn-t">取消</span></button>
+      </div>
+    </section>
+
+    <!-- ================= 乙 · 书脊 ================= -->
+    <section class="draft" data-draft="b">
+      <div class="draft-head"><span class="draft-mark">乙</span><h2>书脊</h2></div>
+      <p class="draft-one">左侧一条竖书脊列四阶，右侧把当前阶段放到最大；像翻到书的订口看进度。</p>
+      <div class="phone busy-b" id="phone-b" data-draft="b" data-stage="1">
+        <div class="chrome">
+          <button class="icon-btn theme-btn" type="button" aria-label="切换深浅" data-theme-toggle><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/><circle cx="8" cy="8" r="2.9"/></svg></button>
+        </div>
+        <div class="bb-main">
+          <div class="bb-top">
+            <p class="top-label">处理中</p>
+            <h1 class="book-title">示例书名</h1>
+          </div>
+          <div class="bb-hero">
+            <span class="bb-prefix">正在</span>
+            <span class="bb-stage">清洗原文</span>
+            <span class="bb-prayer">墨正在醒</span>
+          </div>
+        </div>
+        <ol class="spine" aria-label="处理进度">
+          <li class="spine-step" data-step="0"><span class="spine-dot" aria-hidden="true"></span><span class="spine-label">读入原稿</span></li>
+          <li class="spine-step is-current" data-step="1" aria-current="step"><span class="spine-dot" aria-hidden="true"></span><span class="spine-label">清洗原文</span></li>
+          <li class="spine-step" data-step="2"><span class="spine-dot" aria-hidden="true"></span><span class="spine-label">切分章节</span></li>
+          <li class="spine-step" data-step="3"><span class="spine-dot" aria-hidden="true"></span><span class="spine-label">整理成书</span></li>
+        </ol>
+        <button class="cancel" type="button" data-cancel><span class="btn-t">取消</span></button>
+      </div>
+    </section>
+
+    <!-- ================= 丙 · 字盘 ================= -->
+    <section class="draft" data-draft="c">
+      <div class="draft-head"><span class="draft-mark">丙</span><h2>字盘</h2></div>
+      <p class="draft-one">四枚并排的字模就是四阶，当前一枚压成朱底白文；底栏只留「取消」。</p>
+      <div class="phone busy-c" id="phone-c" data-draft="c" data-stage="1">
+        <div class="chrome">
+          <button class="icon-btn theme-btn" type="button" aria-label="切换深浅" data-theme-toggle><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/><circle cx="8" cy="8" r="2.9"/></svg></button>
+        </div>
+        <div class="bc-main">
+          <div class="bc-top">
+            <p class="top-label">处理中</p>
+            <h1 class="book-title">示例书名</h1>
+          </div>
+          <div class="bc-mid">
+            <ol class="type-row" aria-label="处理进度">
+              <li class="type-block" data-step="0"><span class="type-glyphs" aria-hidden="true"><span>读</span><span>入</span><span>原</span><span>稿</span></span><span class="sr-only">读入原稿</span></li>
+              <li class="type-block is-current" data-step="1" aria-current="step"><span class="type-glyphs" aria-hidden="true"><span>清</span><span>洗</span><span>原</span><span>文</span></span><span class="sr-only">清洗原文</span></li>
+              <li class="type-block" data-step="2"><span class="type-glyphs" aria-hidden="true"><span>切</span><span>分</span><span>章</span><span>节</span></span><span class="sr-only">切分章节</span></li>
+              <li class="type-block" data-step="3"><span class="type-glyphs" aria-hidden="true"><span>整</span><span>理</span><span>成</span><span>书</span></span><span class="sr-only">整理成书</span></li>
+            </ol>
+            <div class="bc-status"><span class="stage-now">正在清洗原文</span><span class="wait-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+          </div>
+        </div>
+        <button class="cancel" type="button" data-cancel><span class="btn-t">取消</span></button>
+      </div>
+    </section>
+  </div>
+
+  <section class="verdict" aria-label="设计建议">
+    <span class="verdict-k">建议</span>
+    <p>推荐<span>乙 · 书脊</span>：它把「当前阶段」放到最大，一眼知道在等什么；左侧四阶与书脊同构，竖排沿自下读的轨道走，最有手机档自己的样子。甲最安静、沿用桌面祈祷句最顺；丙四枚字模最像排印工序，但四格都要读，且朱块偏重。</p>
+  </section>
+
+  <footer class="board-foot">
+    <p><b>看哪里：</b>甲看校样朱线与文案呼吸时版心不动；乙看竖排书脊四阶与 44px 当前阶段题；丙看四枚字模 76 × 92 等大、当前块换纸色字且只淡不位移。三稿的四阶用名相同，完成／当前／未到的状态只变颜色与不透明度，不跳版。</p>
+    <p><b>数据与口径：</b>书名用文档通用示例「示例书名」；甲中央校样句取自仓库真实样稿 <code>samples/messy.txt</code> 的广告行；未编造百分比、耗时或结果统计。现役桌面版按决定 7 不显示阶段名与百分比，<code>job_poll</code> 也未返回阶段；本稿按本单「显示当前阶段/进度」要求，把清洗流水线归为四阶供评审，属设计稿新增用名，落地前需开发者确认改口径并由 worker 提供真实阶段事件。</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var STATES = [
+    { big: "读入原稿", now: "正在读入原稿", prayer: "正在检字" },
+    { big: "清洗原文", now: "正在清洗原文", prayer: "墨正在醒" },
+    { big: "切分章节", now: "正在切分章节", prayer: "字在纸上等" },
+    { big: "整理成书", now: "正在整理成书", prayer: "手还没停" }
+  ];
+  var ICONS = {
+    light: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/><circle cx="8" cy="8" r="2.9"/></svg>',
+    dark: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M13.4 9.6A5.6 5.6 0 0 1 6.4 2.6a5.7 5.7 0 1 0 7 7z"/></svg>'
+  };
+  var live = document.getElementById("proto-live");
+  var body = document.body;
+  var initialTheme = "light";
+  var initialStage = 1;
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get("theme") === "dark") { initialTheme = "dark"; }
+    var st = parseInt(q.get("stage"), 10);
+    if (st >= 0 && st <= 3) { initialStage = st; }
+  } catch (e) {}
+
+  function setLive(msg) { if (live) { live.textContent = msg; } }
+  function draftName(phone) {
+    var m = { a: "甲 · 校样笺", b: "乙 · 书脊", c: "丙 · 字盘" };
+    return m[phone.getAttribute("data-draft")] || "手机";
+  }
+
+  function applyTheme(mode) {
+    body.setAttribute("data-theme", mode);
+    document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-theme-set") === mode ? "true" : "false");
+    });
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (b) {
+      b.innerHTML = ICONS[mode] || ICONS.light;
+      var next = mode === "dark" ? "浅色" : "深色";
+      b.setAttribute("aria-label", "切换为" + next);
+      b.title = "切换为" + next;
+    });
+  }
+
+  function applyStage(idx) {
+    var s = STATES[idx];
+    if (!s) { return; }
+    document.querySelectorAll(".phone").forEach(function (phone) {
+      phone.setAttribute("data-stage", String(idx));
+    });
+    document.querySelectorAll(".phone [data-step]").forEach(function (li) {
+      var n = parseInt(li.getAttribute("data-step"), 10);
+      li.classList.toggle("is-done", n < idx);
+      li.classList.toggle("is-current", n === idx);
+      if (n === idx) { li.setAttribute("aria-current", "step"); }
+      else { li.removeAttribute("aria-current"); }
+    });
+    document.querySelectorAll(".phone .stage-now").forEach(function (el) { el.textContent = s.now; });
+    document.querySelectorAll(".phone .bb-stage").forEach(function (el) { el.textContent = s.big; });
+    document.querySelectorAll(".phone .bb-prayer").forEach(function (el) { el.textContent = s.prayer; });
+    document.querySelectorAll("[data-stage-set]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-stage-set") === String(idx) ? "true" : "false");
+    });
+  }
+
+  document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+    b.addEventListener("click", function () { applyTheme(b.getAttribute("data-theme-set")); });
+  });
+  document.querySelectorAll("[data-theme-toggle]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      applyTheme(body.getAttribute("data-theme") === "dark" ? "light" : "dark");
+      setLive("已切到" + (body.getAttribute("data-theme") === "dark" ? "深色" : "浅色") + "；深浅只换变量，不动版式。");
+    });
+  });
+  document.querySelectorAll("[data-stage-set]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var i = parseInt(b.getAttribute("data-stage-set"), 10);
+      applyStage(i);
+      setLive("当前阶段：" + STATES[i].big + "。三稿同步；阶段变化只换字色与不透明度。");
+    });
+  });
+  document.querySelectorAll("[data-cancel]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var p = b.closest(".phone");
+      setLive("点了" + draftName(p) + "的「取消」：应立刻回到 ① 选书页——这次没发生，产物不落。");
+    });
+  });
+
+  applyTheme(initialTheme);
+  applyStage(initialStage);
+})();
+</script>
+</body>
+</html>
