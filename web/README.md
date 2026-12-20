@@ -18,6 +18,7 @@ python -B tools/build_web.py
 默认生成 `dist/web/`（`dist/` 已被 `.gitignore` 忽略，不入库）：
 
 - `index.html`：由 `gui/ui.html` 复制后注入网页入口（不改仓库里的 `gui/ui.html` 本体）；`@font-face` 的 `../fonts/...` 改写为相对页面的 `fonts/...`。
+- `favicon.ico`：桌面窗口图标 `gui/assets/huoban.ico` 原样复制（网页标签页图标）；`index.html` 的 `<head>` 注入对应 `<link rel="icon">`。
 - `web/`：`boot.js`、`worker.js`、`py/*.py`、`manifest.json`（worker 期望的清单字段 + `files` 全量 `path/bytes/sha256`）。
 - `huoban/*.py`、`gui/*.py`（manifest `guiModules`）、`platform_layer.py`、`gui/assets/**`（19 份封面素材）、`fonts/*`（三份母版）、`pyodide/**`（Pyodide 314.0.8 运行时与 Pillow/fontTools wheels）。
 - 构建不写时间戳；同一份源码重跑 `web/manifest.json` 字节与 sha256 一致。

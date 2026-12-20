@@ -23,7 +23,7 @@
 
 | 文件 | 用在哪 |
 |---|---|
-| `huoban.ico` | 窗口图标（`gui/app.py`、`gui/launcher.py`）、exe 图标 |
+| `huoban.ico` | 窗口图标（`gui/app.py`、`gui/launcher.py`）、exe 图标、网页 favicon |
 | `icon_light_1024.png` / `icon_dark_1024.png` | 浅底 / 深底两套 1024 方图 |
 | `icon_tile_1024.png` | tile 方案：**有意复用浅底方图**（`tools/make_icon.py` 同印色同蒙版输出，不是漏生成；2026-11-14 核实与 `icon_light_1024.png` 逐字节相同） |
 | `icon_mask_264.png` | **母版**：264×264 的印面蒙版，生成上面四件用 |

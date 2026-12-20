@@ -9,6 +9,7 @@
 
 产物（全部同源，无外部 CDN）：
     index.html          由 gui/ui.html 复制后注入网页入口（不改仓库本体）
+    favicon.ico         桌面窗口图标 gui/assets/huoban.ico 原样复制（网页标签页图标）
     web/                boot.js、worker.js、py/*.py、manifest.json
     huoban/*.py         引擎全部模块
     gui/*.py            纯逻辑模块（manifest guiModules）
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 from pathlib import Path
 
@@ -43,6 +45,8 @@ REQUIRED_RUNTIME = [
 ]
 INJECT_ANCHOR = "\n<script>\n(function () {"
 FONT_CSS_OLD = 'src: url("../fonts/NotoSerifCJKsc-Regular.otf") format("opentype");'
+FAVICON_SOURCE = "gui/assets/huoban.ico"
+FAVICON_NAME = "favicon.ico"
 ENTRY_TEMPLATE = r"""<!-- 活板网页版静态产物：由 tools/build_web.py 从 gui/ui.html 生成；勿手改本文件，改源请改 gui/ui.html -->
 <script>
 (function () {
@@ -117,6 +121,11 @@ def build_ui_html(ui_text: str, base_prefix: str) -> bytes:
     if anchor_count != 1:
         raise SystemExit("构建失败：gui/ui.html 里主脚本锚点出现 %d 次（预期恰好 1 次）" % anchor_count)
     text = text.replace(INJECT_ANCHOR, build_entry_script(base_prefix) + INJECT_ANCHOR, 1)
+    favicon_href = (base_prefix + FAVICON_NAME) if base_prefix else FAVICON_NAME
+    favicon_tag = '<link rel="icon" href="%s" type="image/x-icon">' % html.escape(favicon_href, quote=True)
+    if "</head>" not in text:
+        raise SystemExit("构建失败：gui/ui.html 里找不到 </head>，无法注入 favicon link")
+    text = text.replace("</head>", favicon_tag + "\n</head>", 1)
     return text.encode("utf-8")
 
 
@@ -166,6 +175,13 @@ def runtime_payload_files(runtime_dir: Path) -> list[Path]:
     return sorted(p for p in runtime_dir.rglob("*") if p.is_file())
 
 
+def favicon_source(root: Path) -> Path:
+    path = root / FAVICON_SOURCE
+    if not path.is_file():
+        raise SystemExit("构建失败：缺少网页 favicon 源文件 %s -> %s" % (FAVICON_SOURCE, path))
+    return path
+
+
 def assemble_entries(
     root: Path,
     ui_bytes: bytes,
@@ -174,8 +190,9 @@ def assemble_entries(
     assets: list[str],
     runtime_files: list[Path],
     runtime_dir: Path,
+    favicon: Path,
 ) -> list[tuple[str, str, object]]:
-    entries: list[tuple[str, str, object]] = [("index.html", "data", ui_bytes)]
+    entries: list[tuple[str, str, object]] = [("index.html", "data", ui_bytes), (FAVICON_NAME, "path", favicon)]
     for label, path in required[1:]:
         entries.append((label, "path", path))
     for p in huoban_files:
@@ -203,8 +220,9 @@ def collect_entries(root: Path, runtime_dir: Path, base_prefix: str) -> list[tup
     huoban_files = huoban_module_files(root)
     assets = project_assets(root)
     runtime_files = runtime_payload_files(runtime_dir)
+    favicon = favicon_source(root)
     ui_bytes = build_ui_html((root / "gui" / "ui.html").read_text(encoding="utf-8"), base_prefix)
-    return assemble_entries(root, ui_bytes, required, huoban_files, assets, runtime_files, runtime_dir)
+    return assemble_entries(root, ui_bytes, required, huoban_files, assets, runtime_files, runtime_dir, favicon)
 
 
 def build_manifest(entries: list[tuple[str, str, object]], inventory: list[dict], root: Path) -> dict:
