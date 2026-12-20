@@ -5,6 +5,11 @@
   ],
   "files": [
     {
+      "bytes": 81924,
+      "path": "favicon.ico",
+      "sha256": "61b79218d32fafb2cadfe67b532bf80d9622c03252d819c60325845799d31bdc"
+    },
+    {
       "bytes": 32201032,
       "path": "fonts/HanaMinB.otf",
       "sha256": "cfec2d1577f15b4bb9fbeab956b03d3fc6317ee97da3ab1515889cb5ce4fd46e"
@@ -250,9 +255,9 @@
       "sha256": "7dbe1d11cfb3f2fb25164e77cbaf531af490fe3bf595bcd74b5caa4748e24479"
     },
     {
-      "bytes": 399473,
+      "bytes": 399530,
       "path": "index.html",
-      "sha256": "cabea5330e4726d05667eb8d576197a5188b67693b5f1f3a50399541ab827f1d"
+      "sha256": "a52af35fc1d2db27e3e7d3e499eef2c85d06f4ff53a7d018ed1337400946d4d5"
     },
     {
       "bytes": 5372,
