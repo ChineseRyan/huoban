@@ -242,6 +242,9 @@ def build(out_dir: Path, base_prefix: str, runtime_dir: Path, root: Path = ROOT)
         dest.write_bytes(data)
         inventory.append({"path": rel, "bytes": len(data), "sha256": sha256_hex(data)})
     inventory.sort(key=lambda item: item["path"])
+    # GitHub Pages（legacy 分支部署）默认跑 Jekyll：会吞掉以 _ 开头的文件（huoban/__init__.py 等）。
+    # 放一个 .nojekyll 让 Pages 原样发布静态文件。
+    (out_dir / ".nojekyll").write_bytes(b"")
     manifest = build_manifest(entries, inventory, root)
     manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
     (out_dir / "web").mkdir(parents=True, exist_ok=True)
