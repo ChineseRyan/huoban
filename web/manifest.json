@@ -1,0 +1,418 @@
+{
+  "apiVersion": 1,
+  "coverFonts": [
+    "NotoSerifCJKsc-Regular.otf"
+  ],
+  "files": [
+    {
+      "bytes": 32201032,
+      "path": "fonts/HanaMinB.otf",
+      "sha256": "cfec2d1577f15b4bb9fbeab956b03d3fc6317ee97da3ab1515889cb5ce4fd46e"
+    },
+    {
+      "bytes": 25928940,
+      "path": "fonts/LXGWWenKai-Regular.ttf",
+      "sha256": "2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b"
+    },
+    {
+      "bytes": 24543080,
+      "path": "fonts/NotoSerifCJKsc-Regular.otf",
+      "sha256": "2a2eae2628df83556c54018c41e20fa532c1b862c5256ae8b3f23feb918d12ca"
+    },
+    {
+      "bytes": 936,
+      "path": "gui/__init__.py",
+      "sha256": "db21aa47bccfafce201b65ec61f3045bae3601f8253b59f5923a3d3260a1ca25"
+    },
+    {
+      "bytes": 47168,
+      "path": "gui/api.py",
+      "sha256": "3fdc73ae8b07a585c550e8a5595a07bd3ae508a4036d66496f185bd7f37b9030"
+    },
+    {
+      "bytes": 146775,
+      "path": "gui/assets/backgrounds/dark_01.png",
+      "sha256": "b5964df2113b90321b5324fb6ae0eff2d27eb300c9344de4a958bf4c6a11fa8f"
+    },
+    {
+      "bytes": 139038,
+      "path": "gui/assets/backgrounds/dark_02.png",
+      "sha256": "6bbe1f2df7e3f67c72a1a021d56c9e1d8ac0696a6dd2320084228acf7dcdfc30"
+    },
+    {
+      "bytes": 147242,
+      "path": "gui/assets/backgrounds/dark_03.png",
+      "sha256": "d5271335fd0717628e72e9b9a38485c7b9a6884d81be19cca0ce2870926f3b17"
+    },
+    {
+      "bytes": 149389,
+      "path": "gui/assets/backgrounds/dark_04.png",
+      "sha256": "69415289874609e9decc4545740e5205c038f6c967fc9b02162f391ba5128a93"
+    },
+    {
+      "bytes": 110329,
+      "path": "gui/assets/backgrounds/dark_05.png",
+      "sha256": "e9744846ba5ecdb6713894510fe8384ef7aa22a4d24efeced84a7b1cb7a75a57"
+    },
+    {
+      "bytes": 144545,
+      "path": "gui/assets/backgrounds/light_01.png",
+      "sha256": "039fd71877123aa6dddb69b4bbacc446a4816474a5896b35660b6b714a1520b6"
+    },
+    {
+      "bytes": 117526,
+      "path": "gui/assets/backgrounds/light_02.png",
+      "sha256": "6c57da87ae8bbdd09362217a3c35a1147252275d3036c601a6eeffc6e58b7d6e"
+    },
+    {
+      "bytes": 119533,
+      "path": "gui/assets/backgrounds/light_04.png",
+      "sha256": "5b3fdee63a7dbd6e3aac8576164e88f1450d403bd69216f4c2de8584e2811ce2"
+    },
+    {
+      "bytes": 110102,
+      "path": "gui/assets/backgrounds/light_05.png",
+      "sha256": "cd44e89006303802d59ab9d135b4194b4ba836410ced0d6e9de74520d57d4e8d"
+    },
+    {
+      "bytes": 6639,
+      "path": "gui/assets/seal_plate_615x576.png",
+      "sha256": "3fa89ed354752454a0756d18072d801dd966c8bab4d4aa4684d77f32d1e03e67"
+    },
+    {
+      "bytes": 4853,
+      "path": "gui/assets/textures/cloth_dark.png",
+      "sha256": "bd06965e64770fa8eccf5fcccd8781f3815b7d4a7017e04bffa5b2c4baf74761"
+    },
+    {
+      "bytes": 1354,
+      "path": "gui/assets/textures/grain_dark.png",
+      "sha256": "7971f3d5c8e995139661b4359e1220df1912c37fcb8412b360d6cd93b152504e"
+    },
+    {
+      "bytes": 807,
+      "path": "gui/assets/textures/grain_light.png",
+      "sha256": "3240b03770e690016e392a211600c0ce3c032acd12ede72d00b4ad3cd12b4a55"
+    },
+    {
+      "bytes": 2046,
+      "path": "gui/assets/textures/ink_dark.png",
+      "sha256": "461bc74366f64b2a8c3067a67d47c450889f48beb5194936e1412a0bbe1bd891"
+    },
+    {
+      "bytes": 2084,
+      "path": "gui/assets/textures/ink_light.png",
+      "sha256": "976f64329dceb8db2d502d58b4f2f28da84af363b6747acc4a83e4a87921dc61"
+    },
+    {
+      "bytes": 1670,
+      "path": "gui/assets/textures/metal_dark.png",
+      "sha256": "9987f666f5035341a82b1ac0659a0019392b664825c6d3661e4e2789640ac371"
+    },
+    {
+      "bytes": 2324,
+      "path": "gui/assets/textures/metal_light.png",
+      "sha256": "36c355b46c332ad94eb0f5adff6f8bf52590f75ce98397de44161b4baa20c86d"
+    },
+    {
+      "bytes": 2422,
+      "path": "gui/assets/textures/paper_dark.png",
+      "sha256": "d0dae6e19dbd9368373b5db5e49d34b40f626f9082ef687f5018898d6d080d15"
+    },
+    {
+      "bytes": 1881,
+      "path": "gui/assets/textures/paper_light.png",
+      "sha256": "5477f97a8067e0eef755c6356b71ba6cb1bb018001a4013d2ec722eb02d0ba71"
+    },
+    {
+      "bytes": 83243,
+      "path": "gui/cover.py",
+      "sha256": "879212b86c45ad1ad17f6450e3e4fb57edf511bb1c9f413eb7055bde5b67e56a"
+    },
+    {
+      "bytes": 79984,
+      "path": "gui/jobs.py",
+      "sha256": "ba8947d57655f89537e4124c84ababbb68a0566389c3020f991340a41405ad43"
+    },
+    {
+      "bytes": 16738,
+      "path": "gui/prefs.py",
+      "sha256": "e11868874fd29dd30ac5486afebfa4802b33ae7d0779ff491e0a8c7b51eef18e"
+    },
+    {
+      "bytes": 26328,
+      "path": "gui/review.py",
+      "sha256": "f8a36ef74e33603a97ebda55805192619c10060b4734484d7ca33f37f6b9e1ff"
+    },
+    {
+      "bytes": 7087,
+      "path": "gui/workdir.py",
+      "sha256": "6e0f345f3b79268466cbd8dc475c72815fe8abf5283329b9c53a2423df309e84"
+    },
+    {
+      "bytes": 15668,
+      "path": "gui/workspace.py",
+      "sha256": "b5b94616a9baba19810a6bd9202cac757ac1327c3f78a97d9443d370435ae095"
+    },
+    {
+      "bytes": 80,
+      "path": "huoban/__init__.py",
+      "sha256": "995f71fea5f10d658d190521d6dc4449dc0f3a0b4151990e72198a002e177bac"
+    },
+    {
+      "bytes": 79,
+      "path": "huoban/__main__.py",
+      "sha256": "307299fda7b77d22c64cb51430ec75e5f59d78e9c948786afb3b2544fe45e4b7"
+    },
+    {
+      "bytes": 3336,
+      "path": "huoban/azw3.py",
+      "sha256": "e6a887a2d811ee56775780c63daa76a2f6fe502f4c45bb1919316414d7a0f106"
+    },
+    {
+      "bytes": 281283,
+      "path": "huoban/clean.py",
+      "sha256": "119c577b37c319b4ec169d4a3677e4f6d7280ebca4b54b230f06e58e7016f224"
+    },
+    {
+      "bytes": 20759,
+      "path": "huoban/cleanreport.py",
+      "sha256": "312dc551468a826d119607e9886a009082b3b8c18b57a27e6b86aa8260faeb0c"
+    },
+    {
+      "bytes": 40799,
+      "path": "huoban/cli.py",
+      "sha256": "89899a42e85196e5cf220bf11ef36d275219ad608ddb9848a8b67745039aabe7"
+    },
+    {
+      "bytes": 61599,
+      "path": "huoban/diagnose.py",
+      "sha256": "ee5426aebc4c1faf8c94a4dfd8a65d3d8db37c191f28c1b7657b8bec2e468865"
+    },
+    {
+      "bytes": 12024,
+      "path": "huoban/encoding.py",
+      "sha256": "04d6a156cb4ffbcb0b6d2cb9634687b89c47bb37ff4d7981c0516723e8e3f98c"
+    },
+    {
+      "bytes": 109101,
+      "path": "huoban/epub.py",
+      "sha256": "8e5d274ff00bf5e1b4fc974c37164306bfe66e2a627a5f803c0adb4e57cbc9db"
+    },
+    {
+      "bytes": 99306,
+      "path": "huoban/epubread.py",
+      "sha256": "45759c306b49bb764ca181b0440ebf71962a94a91906785f9bcdda0b23049d25"
+    },
+    {
+      "bytes": 28797,
+      "path": "huoban/fonts.py",
+      "sha256": "c3092604196957c74103243eedd633240d324c3c03372cee94fe0fafdbbc292c"
+    },
+    {
+      "bytes": 11257,
+      "path": "huoban/guard.py",
+      "sha256": "ffd8e770e2a4d189397b1273cdf31d87ae2996bb0b5512f6f676118a6c1948e4"
+    },
+    {
+      "bytes": 126725,
+      "path": "huoban/kf8.py",
+      "sha256": "5cdd243281a13281e351ce6ce5d96de599c70806de59b7922a182277194125f2"
+    },
+    {
+      "bytes": 39453,
+      "path": "huoban/model.py",
+      "sha256": "eed79c0a350e7aa0c76d24fd7468b828a0658fbf8bf82a6f335ac8df065dde6e"
+    },
+    {
+      "bytes": 22340,
+      "path": "huoban/normalize.py",
+      "sha256": "e211ae1c600e09f62702224c048e9a152e7d09c38796d34d191d6aa0b1636bbf"
+    },
+    {
+      "bytes": 15211,
+      "path": "huoban/redact.py",
+      "sha256": "ae816f8d19bd8d2e4e484b0cf4f3dbe6772ea35cba9b3bc710d442e13099c8c2"
+    },
+    {
+      "bytes": 9081,
+      "path": "huoban/render.py",
+      "sha256": "4354d3aaedc8a49d7f3631f9428ea0ef85e1b596dd9d0d13f48988a69a045c09"
+    },
+    {
+      "bytes": 5533,
+      "path": "huoban/report.py",
+      "sha256": "d2b2bfd81f439024908d50eb346b4681361f1a0463546118cccff211b503e4bc"
+    },
+    {
+      "bytes": 11370,
+      "path": "huoban/writes.py",
+      "sha256": "7dbe1d11cfb3f2fb25164e77cbaf531af490fe3bf595bcd74b5caa4748e24479"
+    },
+    {
+      "bytes": 399473,
+      "path": "index.html",
+      "sha256": "cabea5330e4726d05667eb8d576197a5188b67693b5f1f3a50399541ab827f1d"
+    },
+    {
+      "bytes": 5372,
+      "path": "platform_layer.py",
+      "sha256": "c2aa809a341701edf49c125a26ffaea83b497637213990584a3a703f2b7d311b"
+    },
+    {
+      "bytes": 1152647,
+      "path": "pyodide/fonttools-4.62.1-py3-none-any.whl",
+      "sha256": "0d1516e073fd0a8d8e6d9af46417b6a26209a42518024a18f7085e72d2599605"
+    },
+    {
+      "bytes": 115486,
+      "path": "pyodide/micropip-0.11.1-py3-none-any.whl",
+      "sha256": "e2d52886594fd4cd0d0847110a1c34ae0134d3a970eb4496d3b5eb31ee2d8af6"
+    },
+    {
+      "bytes": 2999,
+      "path": "pyodide/package.json",
+      "sha256": "cf0265c994f7de049944185538891e5d5c362ebef249e08b145ce64c3a562dd6"
+    },
+    {
+      "bytes": 95852,
+      "path": "pyodide/packaging-26.1-py3-none-any.whl",
+      "sha256": "565acbbea54da30348b6d68b6a54373e6f777987db9f1db6966b4b3a5060d303"
+    },
+    {
+      "bytes": 1037806,
+      "path": "pyodide/pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "e29838b7a756e4ee0f27a9cfa9a387ee0dfa2e9dd44be2dd595130b9f9d93ac3"
+    },
+    {
+      "bytes": 119077,
+      "path": "pyodide/pyodide-lock.json",
+      "sha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010"
+    },
+    {
+      "bytes": 1250259,
+      "path": "pyodide/pyodide.asm.mjs",
+      "sha256": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972"
+    },
+    {
+      "bytes": 9597892,
+      "path": "pyodide/pyodide.asm.wasm",
+      "sha256": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329"
+    },
+    {
+      "bytes": 18726,
+      "path": "pyodide/pyodide.js",
+      "sha256": "d4e1e0f06c29162eadf0c3f323c746884242b257d1faa94760442a4ac929e9a1"
+    },
+    {
+      "bytes": 17758,
+      "path": "pyodide/pyodide.mjs",
+      "sha256": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70"
+    },
+    {
+      "bytes": 2545550,
+      "path": "pyodide/python_stdlib.zip",
+      "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
+    },
+    {
+      "bytes": 44219,
+      "path": "web/boot.js",
+      "sha256": "06439bb7454f22b5a20f89ad0bb13fc6b15dee91671d190ae8e1b5ec8aa5f352"
+    },
+    {
+      "bytes": 45315,
+      "path": "web/py/web_api.py",
+      "sha256": "892fc46a5172698ae6b0d611444e374f5554687a4c054e4c1292f86ed6a032df"
+    },
+    {
+      "bytes": 3742,
+      "path": "web/py/web_boot.py",
+      "sha256": "8f025634f43eaec59f08bc4cd836b4b4b410ebadae08a5541ac5c7c8802dc04a"
+    },
+    {
+      "bytes": 23481,
+      "path": "web/worker.js",
+      "sha256": "fa81c503c92b5730ca89425a033464a8d4777184fa781c04366a3685b180a397"
+    }
+  ],
+  "fontBase": "../fonts/",
+  "fonts": [
+    {
+      "bytes": 24543080,
+      "name": "NotoSerifCJKsc-Regular.otf"
+    },
+    {
+      "bytes": 25928940,
+      "name": "LXGWWenKai-Regular.ttf"
+    },
+    {
+      "bytes": 32201032,
+      "name": "HanaMinB.otf"
+    }
+  ],
+  "guiAssets": [
+    "textures/cloth_dark.png",
+    "textures/grain_dark.png",
+    "textures/grain_light.png",
+    "textures/ink_dark.png",
+    "textures/ink_light.png",
+    "textures/metal_dark.png",
+    "textures/metal_light.png",
+    "textures/paper_dark.png",
+    "textures/paper_light.png",
+    "backgrounds/dark_01.png",
+    "backgrounds/dark_02.png",
+    "backgrounds/dark_03.png",
+    "backgrounds/dark_04.png",
+    "backgrounds/dark_05.png",
+    "backgrounds/light_01.png",
+    "backgrounds/light_02.png",
+    "backgrounds/light_04.png",
+    "backgrounds/light_05.png",
+    "seal_plate_615x576.png"
+  ],
+  "guiAssetsBase": "../gui/assets/",
+  "guiBase": "../gui/",
+  "guiModules": [
+    "__init__.py",
+    "prefs.py",
+    "review.py",
+    "cover.py",
+    "jobs.py",
+    "workspace.py",
+    "workdir.py",
+    "api.py"
+  ],
+  "huobanBase": "../huoban/",
+  "modules": [
+    "__init__.py",
+    "__main__.py",
+    "azw3.py",
+    "clean.py",
+    "cleanreport.py",
+    "cli.py",
+    "diagnose.py",
+    "encoding.py",
+    "epub.py",
+    "epubread.py",
+    "fonts.py",
+    "guard.py",
+    "kf8.py",
+    "model.py",
+    "normalize.py",
+    "redact.py",
+    "render.py",
+    "report.py",
+    "writes.py"
+  ],
+  "optionalPackages": [
+    "pillow",
+    "fonttools"
+  ],
+  "phase": "1e",
+  "rootBase": "../",
+  "rootModules": [
+    "platform_layer.py"
+  ],
+  "webPyBase": "./py/"
+}
