@@ -1,19 +1,24 @@
 # 文档地图（docs/）
 
-> 2026-11-17 更新。**这个目录只有七份现役文档**（界面设计、发版流程、字体许可证、项目框架、bug 修复流程、设计管理流程、设计资产）。
-> 要改代码/界面时读现役的那几份。
+> 2026-12-26 更新。下表是本目录的现役文档（含本文件）；要改代码/界面时读对应的那几份。
 
 ## 现役（有效）
 
 | 文件 | 是什么 | 什么时候读 |
 |---|---|---|
+| [README.md](README.md) | 本文件：docs/ 文档地图 | 找文档入口时 |
 | [gui-design.md](gui-design.md) | 桌面界面的设计权威 | 要改 `gui/` 下任何东西之前读它 |
-| [release-package.md](release-package.md) | 发试用包的流程：打包步骤、发出去之前的自查（2026-11-17 起包内与 `dist/` 都不带说明文件） | 准备发版/打包给别人的时候 |
-| [licenses/](licenses/README.md) | 三份内嵌字体的许可证原文（OFL 1.1 三份 + Hanazono Font License 一份，共四份文本）与来源说明 | 改字体、发版、或有人问「这字库能商用吗」的时候 |
 | [project-framework.md](project-framework.md) | 架构树、入口、运行方式、测试怎么跑、环境 | 改代码或跑测试之前读它 |
+| [release-package.md](release-package.md) | 发版流程：打包步骤、发出前自查、GitHub Release 同步（含纯网页版无 zip 资产口径） | 准备发版/打包给别人的时候 |
+| [release-link-checklist.md](release-link-checklist.md) | 发版前七条链路清单与打勾规矩（`tools/cut_tag.py` 会先跑自动半段） | 准备打 tag / 发版之前 |
 | [bugfix-workflow.md](bugfix-workflow.md) | 修 bug 的流程：怎么定位、怎么定版本、修完怎么算完、决策笔记什么时候写 | 接到一个 bug、或修完一个 bug 的时候 |
 | [design-workflow.md](design-workflow.md) | 设计需求的流程：需求边界、三稿对比、开发者评判、定稿留痕、落地验收、设计资产同步 | 接到一个设计需求、或出稿/落地的时候 |
 | [design-assets.md](design-assets.md) | 设计资产清单：图标 / 底纹 / 背景 / 印面在哪、谁在用、母版与生成关系、新增资产怎么登记 | 要找素材、换素材、加素材之前 |
+| [decisions-test-hardening.md](decisions-test-hardening.md) | 测试补强决策：哪些场景进 CI、止损与挂账口径（CI 的 `browser-e2e` 注释引用它） | 改 CI 测试门禁或浏览器场景时 |
+| [decisions-0.5.0-round1.md](decisions-0.5.0-round1.md) | 0.5.0 第一轮界面裁决记录 | 查 0.5.0 界面取舍依据时 |
+| [decisions-0.5.0-design-language-audit.md](decisions-0.5.0-design-language-audit.md) | 0.5.0 设计语言审计清单逐条裁决 | 查设计语言审计判词时 |
+| [rule-enforcement-ledger.md](rule-enforcement-ledger.md) | 规矩台账：`AGENTS.md` 每条规矩靠什么拦住 | 想知道某条项目规矩有没有机器门禁时 |
+| [licenses/](licenses/README.md) | 三份内嵌字体的许可证原文（OFL 1.1 三份 + Hanazono Font License 一份，共四份文本）与来源说明 | 改字体、发版、或有人问「这字库能商用吗」的时候 |
 
 **`gui-design.md` 是带病上岗的**：2026-11-06 复核发现视图数、js_api 方法表、验收里的测试计数三处与代码不符，
 已在原文逐处标注订正块（不是悄悄改掉，因为要看得出「设计当初怎么想的」与「代码现在是什么」的差）。

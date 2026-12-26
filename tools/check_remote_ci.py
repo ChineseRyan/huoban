@@ -10,19 +10,19 @@ r"""查远端 CI 绿不绿：只看 GitHub 上的记录，不从本地 diff 猜�
   1. `gh run list --branch <branch>` 拿得到最近一次运行；
   2. 这次运行 status=completed；
   3. 这次运行覆盖的提交 `headSha` 就是远端 `<branch>` 当前的提交
-     （`git ls-remote origin refs/heads/<branch>`）—— 免得「绿的是旧提交、
-     新提交还没跑过」被当成绿；
+     （`gh api repos/{owner}/{repo}/commits/<branch>`，走 HTTPS 而不是 SSH）——
+     免得「绿的是旧提交、新提交还没跑过」被当成绿；
   4. 这次运行的**每一个 job** conclusion 都是 success。
 
 已完成的运行如果被取消（cancelled）或有 job 非 success，一律按红处理。
 
-`gh` / `git` 的路径不写死：先 PATH，再按 host-env.md 的登记找（复用同目录的
+`gh` 的路径不写死：先 PATH，再按 host-env.md 的登记找（复用同目录的
 check_env.py），找不到就报清楚 —— 这也是「一份事实来源」的用途。
 
 退出码：
     0  绿
     1  红：运行失败、有 job 非 success、或被取消
-    2  查不到 / 还没跑完：没有运行记录、还在跑、gh 或 git 不可用、
+    2  查不到 / 还没跑完：没有运行记录、还在跑、gh 不可用、
        远端分支当前提交与最近一次运行不一致
 """
 
@@ -73,10 +73,6 @@ def check_remote_ci(branch: str = "main") -> dict:
     if gh["status"] != "found":
         result["reason"] = f"找不到 gh 命令（{gh.get('reason', '未知原因')}）"
         return result
-    git = _tool("git")
-    if git["status"] != "found":
-        result["reason"] = f"找不到 git 命令（{git.get('reason', '未知原因')}）"
-        return result
 
     listed = _run(
         [gh["path"], "run", "list", "--branch", branch, "--limit", "1", "--json", RUN_FIELDS],
@@ -109,12 +105,19 @@ def check_remote_ci(branch: str = "main") -> dict:
         )
         return result
 
-    remote = _run([git["path"], "ls-remote", "origin", f"refs/heads/{branch}"])
+    remote = _run(
+        [gh["path"], "api", f"repos/{{owner}}/{{repo}}/commits/{branch}", "--jq", ".sha"],
+    )
     if remote.returncode != 0:
-        result["reason"] = "git ls-remote 失败：" + (remote.stderr.strip() or remote.stdout.strip())
+        result["reason"] = "gh api 查远端分支提交失败：" + (
+            remote.stderr.strip() or remote.stdout.strip()
+        )
         return result
-    remote_sha = (remote.stdout.split() or [""])[0]
-    if remote_sha and run.get("headSha") and remote_sha != run["headSha"]:
+    remote_sha = remote.stdout.strip()
+    if not remote_sha:
+        result["reason"] = f"gh api 没返回 origin/{branch} 的提交哈希"
+        return result
+    if run.get("headSha") and remote_sha != run["headSha"]:
         result["reason"] = (
             f"最近一次运行测的是 {_short(run['headSha'])}，"
             f"origin/{branch} 现在指向 {_short(remote_sha)} —— 新提交还没跑过"

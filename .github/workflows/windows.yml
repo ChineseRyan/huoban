@@ -50,10 +50,22 @@ jobs:
         run: python -B tools/smoke_test.py
       - name: 版本一致性
         run: python -B tools/check_version.py
-      - name: 构建 wheel 并检查 GUI 资源
+      - name: 构建 wheel 并检查发行资源
         run: |
           python -m pip wheel . --no-deps -w dist
           python -B tools/check_package_assets.py --wheel-dir dist
+      - name: 验证 wheel 安装后可运行 CLI
+        shell: pwsh
+        run: |
+          $site = Join-Path $env:RUNNER_TEMP "huoban-wheel-install"
+          if (Test-Path $site) { Remove-Item -Recurse -Force $site }
+          $wheel = (Get-ChildItem dist\*.whl | Select-Object -First 1).FullName
+          python -m pip install --no-deps --target $site $wheel
+          Push-Location $site
+          try {
+            python -m huoban --help > $null
+            if ($LASTEXITCODE -ne 0) { throw "wheel 安装后 python -m huoban --help 失败" }
+          } finally { Pop-Location }
 
   cross-platform:
     name: cross-platform-linux
@@ -117,7 +129,7 @@ jobs:
             python -B tools/e2e_ui.py --only $scenario --sample $sample --chrome $chrome
             if ($LASTEXITCODE -ne 0) { $failed = $true; Write-Host "scenario $scenario FAILED" }
           }
-          if ($failed) { throw "界面场景有失败（tick/inkmeta/inkchev）" }
+          if ($failed) { throw "界面场景有失败（tick/inkmeta/inkchev/prefsfonts）" }
 
   build-windows:
     name: build-windows
@@ -144,7 +156,11 @@ jobs:
           fi
       - name: 取得三字体并校验 SHA256
         run: python -B tools/fetch_fonts.py
-      - name: 构建 wheel 并检查 GUI 资源
+      - name: 取得 Pyodide 运行时并校验 SHA256
+        run: python -B tools/fetch_pyodide.py
+      - name: 网页版构建可复现自检
+        run: python -B tools/check_web_build.py
+      - name: 构建 wheel 并检查发行资源
         run: |
           python -m pip wheel . --no-deps -w dist
           python -B tools/check_package_assets.py --wheel-dir dist

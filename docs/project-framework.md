@@ -15,6 +15,8 @@
       ├─ cleanreport.py/report.py  清洗账单与 markdown 报告
       └─ redact.py     脱敏：形状描述与代号（真书正文不进 AI 会话）
 
+    platform_layer.py  平台适配层（回收站 / 用户数据目录 / 字体目录 / 启动器），huoban 与 gui 共用
+
     gui/               桌面界面（独立于上面这条线，只调用不改动）
       ├─ app.py        窗建 + 拖放注册 + 资源路径解析（全项目唯一一处）
       ├─ api.py        js_api：import_file / job_poll / review / apply_adjust / build_epub / preview_cover / pick_* / reveal_in_explorer
@@ -28,8 +30,21 @@
                        ├─ about_seal_mask.png    手 P 透明底母版（ui.html 内嵌 base64 的独立留存）
                        ├─ about_qr_light.png     悬停二维码·浅色（透明底印色模块，360px，tools/make_qr_card.py 生成）
                        └─ about_qr_dark.png      悬停二维码·深色（#C9C3B6 纸签 + 墨码，360px，同上）
+
+    web/               网页版（纯静态前端，在浏览器 Pyodide 314.0.8 里跑同一套 huoban 引擎）
+      ├─ boot.js       主线程兼容桥（window.pywebview.api / HuobanWeb、文件令牌、偏好、下载）
+      ├─ worker.js     module worker：加载同源 Pyodide，按 web/manifest.json 装入模块并执行 RPC
+      ├─ py/           web_boot.py / web_api.py：Pyodide 内启动与薄会话层
+      ├─ protocol.md   RPC 信封、字段、错误契约与能力表（唯一来源）
+      └─ README.md     目录说明、构建步骤与自检方式
+
+    tools/build_web.py       网页版静态产物构建（默认 dist/web/）
+    tools/fetch_pyodide.py   取得并 SHA256 校验网页版 Pyodide 运行时（默认 backups/pyodide-314.0.8/）
+    tools/check_web_build.py 网页版构建可复现自检（CI 同款）
+
 CLI 只有四个子命令：`diagnose` / `clean` / `epub` / `reflow`（EPUB 导入）。
 GUI 是第五条入口，设计权威是 `docs/gui-design.md`（视图数、js_api 方法表以代码为准）。
+网页版复用 `gui/ui.html` 与 `huoban` 引擎，界面差异只在构建时注入，不改仓库里的 `gui/ui.html` 本体。
 
 ## 运行方式
 

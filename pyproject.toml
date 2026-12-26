@@ -23,6 +23,7 @@ build = ["pyinstaller"]
 
 [tool.setuptools]
 packages = ["huoban", "gui"]
+py-modules = ["platform_layer"]
 include-package-data = true
 
 [tool.setuptools.package-data]

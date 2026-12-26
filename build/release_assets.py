@@ -44,7 +44,9 @@ DIST_ASSETS = (
     f"fonts/{name}" for name in FONT_LICENSES
 )
 
-WHEEL_ASSETS = GUI_RESOURCES
+CORE_RUNTIME_MODULES = ("platform_layer.py",)
+
+WHEEL_ASSETS = CORE_RUNTIME_MODULES + GUI_RESOURCES
 
 
 def missing_assets(root: Path) -> list[str]:
@@ -74,6 +76,6 @@ def missing_dist_assets(internal: Path) -> list[str]:
 
 
 def missing_wheel_assets(names) -> list[str]:
-    """检查 wheel 成员是否带齐 GUI 资源。"""
+    """检查 wheel 成员是否带齐核心模块与 GUI 资源。"""
     have = set(names)
     return sorted(name for name in WHEEL_ASSETS if name not in have)

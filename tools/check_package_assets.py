@@ -23,11 +23,11 @@ def _check_wheel(wheel: Path) -> int:
     with zipfile.ZipFile(wheel) as archive:
         missing = missing_wheel_assets(archive.namelist())
     if missing:
-        print("wheel 缺少 GUI 资源：", file=sys.stderr)
+        print("wheel 缺少发行资源：", file=sys.stderr)
         for name in missing:
             print(f"  - {name}", file=sys.stderr)
         return 1
-    print(f"wheel GUI 资源齐全：{wheel}")
+    print(f"wheel 发行资源齐全：{wheel}")
     return 0
 
 

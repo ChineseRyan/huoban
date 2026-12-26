@@ -1,6 +1,6 @@
 # 规矩台账：AGENTS.md 每条规矩靠什么拦住
 
-审计日期：2026-12-01 ｜ 对象：项目根 `AGENTS.md`（51 行，20 条规矩）｜ 本轮只新增本文件，未改被审文件
+审计日期：2026-12-01（2026-12-26 复核订正）｜ 对象：项目根 `AGENTS.md` ｜ 本轮只新增本文件，未改被审文件
 
 ## 读法（四档强弱）
 
@@ -19,7 +19,7 @@
 | 用户 / 开发者两个词不可混用 | 无 | 文档 | 写错不会被发现；只能靠读者纠正 |
 | 永不修改用户输入文件（默认只读；授权后只移回收站；输出另建目录） | `huoban/writes.py` 的 `ensure_safe_target` / `atomic_write` 拒绝同文件与链接目标；`tests/test_writes.py`、`test_epub.py`、`test_gui.py`、`test_format.py` 的别名用例；0.4.2 的 17 个对抗场景 | 机制 | 写盘统一走一层，属于「没地方犯」 |
 | 不提供、不引导任何小说获取渠道 | 无 | 没人拦 | 没有检查点；只有对外文案评审时可能被看到；无机器可判，已判靠人 |
-| 库代码只返回数据，不 print；出口只有命令行与启动器 | 仅 `tests/test_cleanreport.py` 的 `case_no_stdout` 与 `test_cli.py` 的 stdout 断言（局部） | 文档 | 没有全局 lint；新模块里 print 不会红 |
+| 库代码只返回数据，不 print；出口只有命令行与启动器 | `pyproject.toml` 全局启用 ruff `select = ["ALL"]`（含 T201），只豁免 `huoban/cli.py` 与 `gui/launcher.py`；另有 `tests/test_cleanreport.py` 的 `case_no_stdout` 与 `test_cli.py` 的 stdout 断言 | 检查（全量档） | CI 阻断档只跑 `--select F,E9,B`，不跑 T201；print 漏进库代码要靠全量 ruff 档拦住 |
 | 参考实现可以读，代码行不能抄 | 发版只查许可文件齐不齐（`tools/check_package_assets.py`、`tests/test_project_meta.py`） | 文档 | 没有抄袭检测；靠人眼与自律 |
 | 逐个脚本直跑，看末行 `N/M passed`，不用 pytest | CI workflow 的逐脚本循环；`tests/test_project_meta.py` 的 `case_ci_workflow_runs_the_project_gates` 断言命令里无 pytest | 检查 | 本地跑 pytest 不会报错，只有 CI 拦 |
 | 新增判定规则必须配套用例，先红后绿 | 无（红证据只有报告自述） | 文档 | 没人复跑红证据；可要求交差附「注释掉实现再跑一次」的输出 |
@@ -49,7 +49,7 @@
 
 ## 三条被纠正的事：现在靠什么、还能不能更强
 
-### 1. CI 红了 48 小时没人看
+### CI 红了 48 小时没人看
 
 - 现在靠什么：`docs/release-package.md` 新写的「打 tag 之前必须看远端 CI」——**文档**档。
 - 更强的拦法（可做，检查→机制）：
@@ -57,14 +57,14 @@
   - 更进一步：把「建 tag」收成 `tools/cut_tag.py`，先跑上面的检查、绿了才建 tag——**唯一入口即机制**。
   - 不用分支保护 / 仓库 hook（开发者已判这类做法不必提）。
 
-### 2. `todo/` 被 gitignore，把「`git status` 没变化」推断成「改回原样」
+### `todo/` 被 gitignore，把「`git status` 没变化」推断成「改回原样」
 
 - 现在靠什么：`docs/release-package.md` 新写的「todo 不进 git，直接看文件本身」——**文档**档。
 - 更强的拦法：
   - **机制（需开发者同意改布局）**：把现行 `todo/` 放进私有库 `huoban-notes`，项目里的 `todo/` 做联接点；这样改动在私有库 `git status` 里可见，不再靠推断。
   - **检查（代价小）**：加 `tools/todo_state.py` 打印每个 todo 文件的 mtime + sha256，交差时贴输出——至少能看出「有没有变」。
 
-### 3. `Get-Command` 扫 PATH 查不到就报「ruff 没装」
+### `Get-Command` 扫 PATH 查不到就报「ruff 没装」
 
 - 现在靠什么：`knowledge/host-env.md` 记了工具路径——**文档**档。
 - 更强的拦法（检查）：

@@ -131,6 +131,20 @@ def case_pyproject_package_data_covers_gui() -> None:
     assert any(pattern.startswith("assets/") for pattern in patterns), patterns
 
 
+def case_pyproject_ships_platform_layer_in_wheel() -> None:
+    """platform_layer.py 在仓库根，必须声明成 py-modules 才会进 wheel。"""
+    assert (ROOT / "platform_layer.py").is_file(), "仓库根没有 platform_layer.py"
+    text = _read(ROOT / "pyproject.toml")
+    try:
+        import tomllib
+    except ImportError:  # pragma: no cover - 3.10 退化成文本检查
+        assert "py-modules" in text and "platform_layer" in text, text
+        return
+    data = tomllib.loads(text)
+    modules = data.get("tool", {}).get("setuptools", {}).get("py-modules", [])
+    assert "platform_layer" in modules, f"pyproject.toml 的 py-modules 漏了 platform_layer：{modules}"
+
+
 def _write_complete_dist(root: Path, *, omit: tuple[str, ...] = ()) -> None:
     files = (
         "_internal/LICENSE",
@@ -199,9 +213,10 @@ def case_package_asset_checker_rejects_wheel_without_gui() -> None:
     assert "gui/ui.html" in (proc.stdout + proc.stderr), proc.stdout + proc.stderr
 
 
-def _write_complete_wheel(path: Path) -> None:
+def _write_complete_wheel(path: Path, *, omit: tuple[str, ...] = ()) -> None:
     with zipfile.ZipFile(path, "w") as zf:
         for name in (
+            "platform_layer.py",
             "gui/ui.html",
             "gui/assets/huoban.ico",
             "gui/assets/about_qr_light.png",
@@ -209,7 +224,17 @@ def _write_complete_wheel(path: Path) -> None:
             "gui/assets/textures/paper_light.png",
             "gui/assets/backgrounds/light_01.png",
         ):
-            zf.writestr(name, "asset")
+            if name not in omit:
+                zf.writestr(name, "asset")
+
+
+def case_package_asset_checker_rejects_wheel_without_platform_layer() -> None:
+    """wheel 漏了根目录的 platform_layer.py 时必须被检查器拒绝。"""
+    wheel = Path(tempfile.mkdtemp(prefix="t2e-wheel-no-platform-")) / "huoban-test.whl"
+    _write_complete_wheel(wheel, omit=("platform_layer.py",))
+    proc = _run_asset_checker("--wheel", str(wheel))
+    assert proc.returncode != 0, "缺 platform_layer.py 的 wheel 仍通过"
+    assert "platform_layer.py" in (proc.stdout + proc.stderr), proc.stdout + proc.stderr
 
 
 def case_package_asset_checker_accepts_wheel_dir() -> None:
@@ -324,6 +349,9 @@ def case_ci_workflow_runs_the_project_gates() -> None:
     assert "--selftest" in text, "没有自检步骤"
     assert "ui.html" in text, "自检反向注入没注入 ui.html"
     assert "check_version.py" in text, "没有版本一致性检查"
+    assert "tools/fetch_pyodide.py" in text, "CI 没有取得网页版运行时"
+    assert "tools/check_web_build.py" in text, "CI 没有网页版构建可复现检查"
+    assert "python -m huoban --help" in text, "CI 没有验证 wheel 安装后命令可用"
 
 
 def case_version_check_tool_agrees_with_repo() -> None:
@@ -348,9 +376,11 @@ _CASES = [
     case_pyproject_declares_dependency_groups,
     case_release_licenses_and_fonts_are_mandatory,
     case_pyproject_package_data_covers_gui,
+    case_pyproject_ships_platform_layer_in_wheel,
     case_package_asset_checker_accepts_complete_dist,
     case_package_asset_checker_rejects_missing_license,
     case_package_asset_checker_rejects_wheel_without_gui,
+    case_package_asset_checker_rejects_wheel_without_platform_layer,
     case_package_asset_checker_accepts_wheel_dir,
     case_ci_is_matrixed_locked_and_browser_tested,
     case_version_check_can_require_a_tag,

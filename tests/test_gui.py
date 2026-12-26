@@ -2461,12 +2461,47 @@ def _ui_source() -> str:
     return (ROOT / "gui" / "ui.html").read_text(encoding="utf-8")
 
 
+def _resolve_node() -> str:
+    """找一个真能运行的 node：PATH 优先，再查 host-env.md 登记路径；没有就跳过用例。"""
+    import shutil
+    import subprocess
+
+    candidates = []
+    found = shutil.which("node")
+    if found:
+        candidates.append(found)
+    try:
+        if str(ROOT / "tools") not in sys.path:
+            sys.path.insert(0, str(ROOT / "tools"))
+        import check_env
+
+        info = check_env.resolve_tool("node", check_env.load_tool_table())
+        if info.get("status") == "found" and info.get("path"):
+            candidates.append(info["path"])
+    except Exception:  # noqa: BLE001 - 没有 host-env.md 时只靠 PATH
+        pass
+    seen = set()
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        try:
+            proc = subprocess.run(
+                [candidate, "--version"], capture_output=True, text=True, timeout=15,
+            )
+        except Exception:  # noqa: BLE001 - shim / 坏路径都算不可用
+            continue
+        if proc.returncode == 0:
+            return candidate
+    raise _SkippedCase("找不到可用的 node（PATH 与 host-env.md 都没有能跑通的 node）")
+
+
 def _run_resize_check(url: str, sizes: str = "720x520"):
     """Run the real resize checker for one size and return its completed process."""
     import subprocess
 
     return subprocess.run(
-        ["node", str(ROOT / "tools" / "ui_resize_check.js"), url, "--sizes=" + sizes],
+        [_resolve_node(), str(ROOT / "tools" / "ui_resize_check.js"), url, "--sizes=" + sizes],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=180, env={**os.environ, "CHROME": _browser_path()},
     )
@@ -2687,7 +2722,7 @@ fs.writeFileSync(tmp, html);
 """
     script = script.replace("await send('Page.navigate',{url:pathToFileURL(sourcePath === '__rendered__' ? tmp : sourcePath === tmp ? tmp : tmp).href});\n    // Navigate the prepared in-memory-rendered source written to tmp.\n    ", "")
     proc = subprocess.run(
-        ["node", "-e", script, str(page_source), render_call, evaluate, _browser_path(), hover or "",
+        [_resolve_node(), "-e", script, str(page_source), render_call, evaluate, _browser_path(), hover or "",
          "x".join(str(part) for part in viewport) if viewport else "", "1" if unhover else "",
          "1" if needs_fonts else "0", color_scheme or ""],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
@@ -3212,12 +3247,9 @@ def case_ui_resize_check_refuses_to_run_without_a_url():
     所以不需要 CHROME、也不需要浏览器，跑得很快。机器上没有 node 时跳过而不是判失败
     （这支脚本只在开发机跑，不是产品运行时的依赖）。
     """
-    import shutil
     import subprocess
 
-    node = shutil.which("node")
-    if not node:
-        return  # 没装 node 不算回归失败
+    node = _resolve_node()
 
     script = Path(__file__).resolve().parents[1] / "tools" / "ui_resize_check.js"
     assert script.exists(), f"找不到脚本：{script}"

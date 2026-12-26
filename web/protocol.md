@@ -287,7 +287,7 @@
 ### 装载与缓存
 
 - manifest 新增 `fonts`：三份字体母版的 `[{name, bytes}]`（本仓实测 `NotoSerifCJKsc-Regular.otf 24,543,080 B`、`LXGWWenKai-Regular.ttf 25,928,940 B`、`HanaMinB.otf 32,201,032 B`，合计 **82,673,052 B**）；`fontBase` 仍为 `/fonts/`。worker `info` 结果增 `fonts` 列表（含 name/bytes）与 `fontBase`；`phase:'1d'`、`WORKER_VERSION='1d'`。
-- 静态服务（自检 `serve.py` 与生产部署）对 `/fonts/` 路由必须返回 **`Cache-Control: public, max-age=31536000, immutable`**；其余路由仍 `no-store`。页面不引外网，母版只从同源 `/fonts/` 取。
+- 静态服务（本地预览 `tools/web_serve.py` 与生产部署）对 `/fonts/` 路由必须返回 **`Cache-Control: public, max-age=31536000, immutable`**；其余路由仍 `no-store`。页面不引外网，母版只从同源 `/fonts/` 取。
 - `fonts=true` 的 `build`：worker 在调用 Python 前把 manifest `fonts` 三份母版**每次**从同源 `fontBase+name` `fetch` 写入 Pyodide `/fonts/<name>`（不因上次已在虚拟 FS 而跳过，这样浏览器 HTTP 缓存可在同 profile 的第二次运行命中；热跑时由浏览器缓存供数）。每份记录 `{name, bytes, fetch_ms, transfer_size, encoded_body_size, decoded_body_size}`（`transfer_size` 取 worker 内 Resource Timing 同名最新条目；未知记 null）。抓取失败（非 2xx / 网络异常）返回明确错误对象 `fonts_fetch_failed`，不继续打包、不静默降级。
 - 封面字体懒加载（1C 的 `coverFonts`）仍只在首次自动封面时取一次；若本次 `fonts=true` 已拉过三份母版，则把 `coverFontsPromise` 置为已完成（等价于封面字体已加载；不再重复拉取），避免自动封面重复拉取；`fonts=false` 时不拉任何母版，行为与 1C 完全一致。
 

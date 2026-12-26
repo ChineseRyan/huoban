@@ -11,7 +11,10 @@
 
 ## 构建静态产物（阶段五）
 
+干净克隆先取 Pyodide 运行时（下载到 `backups/pyodide-314.0.8/`，逐个文件校验 SHA256；目录被 `.gitignore` 忽略）：
+
 ```bash
+python -B tools/fetch_pyodide.py
 python -B tools/build_web.py
 ```
 
@@ -23,14 +26,15 @@ python -B tools/build_web.py
 - `huoban/*.py`、`gui/*.py`（manifest `guiModules`）、`platform_layer.py`、`gui/assets/**`（19 份封面素材）、`fonts/*`（三份母版）、`pyodide/**`（Pyodide 314.0.8 运行时与 Pillow/fontTools wheels）。
 - 构建不写时间戳；同一份源码重跑 `web/manifest.json` 字节与 sha256 一致。
 - 默认不写死根路径：`index.html` 注入的配置从 `new URL('.', location.href)` 推出 `base`，`web/manifest.json` 内的各资源目录相对 manifest 自身解析，因此部署在根路径 `/` 或子路径（如 `/huoban/`、GitHub Pages `/<repo>/`）都能用。
-- 选项：`--out DIR` 换输出目录；`--base /huoban/` 指定站点前缀（生成绝对前缀 URL）；`--pyodide DIR` 指定 Pyodide 运行时目录（默认 `backups/web-phone-test-20261219/pyodide`）。缺文件时构建直接失败并列出缺失清单。
+- 选项：`--out DIR` 换输出目录；`--base /huoban/` 指定站点前缀（生成绝对前缀 URL）；`--pyodide DIR` 指定 Pyodide 运行时目录（默认 `backups/pyodide-314.0.8`）。缺文件时构建直接失败并列出缺失清单。
 - 产物全部同源加载，不引外网 CDN。发布时只走 HTTPS 静态托管（iOS 需要 HTTPS 才有 JIT 满速）。
 
 ## 启动守卫（离线 / 非安全上下文）
 
 构建出的 `index.html` 在 `boot.js` 之前注入一段小脚本：只允许 HTTPS、`localhost` / `127.0.0.1` / `[::1]` 且 `navigator.onLine` 为真时加载 `boot.js`。否则**不加载引擎、不请求 worker/pyodide/manifest**，只显示中文提示（离线 / 需要 HTTPS 或 localhost）。
 
-## 本地自检（不随仓库发布）
+## 本地自检
 
-- 阶段 5A 静态构建自检：`python -B backups/web-060-phase5a/_run_5a_selfcheck.py`（构建两次验可复现 → 启动根路径 8038 与子路径 8039 两个静态服务 → headless CentBrowser + CDP 走真实 `index.html` 主线 + 守卫提示 → 结果 `backups/web-060-phase5a/selfcheck-5a.json`）。
-- 开发/自检用的静态服务见 `backups/web-060-phase5a/serve.py`（只读 `dist/web/`，非产品）。
+- 构建可复现自检（CI 同款）：取得运行时后跑 `python -B tools/check_web_build.py`。它用同一份源码构建两次，比对 `web/manifest.json` 的 SHA256 与文件总数/字节数，并核对必要产物；任何缺件或不一致都非零退出。
+- 本地预览静态服务：`python -B tools/web_serve.py`（只读 `dist/web/`，非产品；`HOST` / `PORT` / `MOUNT=root|sub` / `DIST_DIR` 可调）。
+- 入库的自动化用例见 `tests/test_web.py`（不联网、不依赖私有运行时）。

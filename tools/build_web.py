@@ -3,9 +3,10 @@
 """活板网页版静态构建：从仓库生成可发布的纯静态目录（默认 dist/web/）。
 
 用法：
+    python -B tools/fetch_pyodide.py
     python -B tools/build_web.py
     python -B tools/build_web.py --out dist/web --base /huoban/
-    python -B tools/build_web.py --pyodide backups/web-phone-test-20261219/pyodide
+    python -B tools/build_web.py --pyodide backups/pyodide-314.0.8
 
 产物（全部同源，无外部 CDN）：
     index.html          由 gui/ui.html 复制后注入网页入口（不改仓库本体）
@@ -30,7 +31,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_RUNTIME = ROOT / "backups" / "web-phone-test-20261219" / "pyodide"
+DEFAULT_RUNTIME = ROOT / "backups" / "pyodide-314.0.8"
 GUI_MODULES = ["__init__.py", "prefs.py", "review.py", "cover.py", "jobs.py", "workspace.py", "workdir.py", "api.py"]
 FONT_MASTERS = ["NotoSerifCJKsc-Regular.otf", "LXGWWenKai-Regular.ttf", "HanaMinB.otf"]
 REQUIRED_RUNTIME = [
@@ -151,7 +152,7 @@ def required_sources(root: Path, runtime_dir: Path) -> list[tuple[str, Path]]:
 def ensure_required_sources(required: list[tuple[str, Path]]) -> None:
     missing = [label + " -> " + str(path) for label, path in required if not path.is_file()]
     if missing:
-        raise SystemExit("构建失败：缺少 %d 个必需文件：\n  %s\n（Pyodide 可用 --pyodide 指定完整运行时目录；默认在 backups/web-phone-test-20261219/pyodide）" % (len(missing), "\n  ".join(missing)))
+        raise SystemExit("构建失败：缺少 %d 个必需文件：\n  %s\n（先跑 python -B tools/fetch_pyodide.py；也可用 --pyodide 指定完整运行时目录）" % (len(missing), "\n  ".join(missing)))
 
 
 def huoban_module_files(root: Path) -> list[Path]:
@@ -290,7 +291,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="构建活板网页版纯静态产物（默认 dist/web/）")
     ap.add_argument("--out", default=str(ROOT / "dist" / "web"), help="输出目录（默认仓库下 dist/web）")
     ap.add_argument("--base", default="", help="可选的站点前缀（如 /huoban/ 或 https://example.com/huoban/）；缺省用相对页面路径，根/子路径都能跑")
-    ap.add_argument("--pyodide", default="", help="Pyodide 运行时目录（默认 backups/web-phone-test-20261219/pyodide）")
+    ap.add_argument("--pyodide", default="", help="Pyodide 运行时目录（默认 backups/pyodide-314.0.8）")
     ns = ap.parse_args()
     base_prefix = normalize_base(ns.base)
     runtime_dir = Path(ns.pyodide).expanduser().resolve() if ns.pyodide else DEFAULT_RUNTIME

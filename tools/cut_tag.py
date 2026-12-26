@@ -69,6 +69,37 @@ def _echo(proc: subprocess.CompletedProcess) -> None:
             print(text)
 
 
+def _require_tools() -> tuple[dict[str, str], str]:
+    """找齐 git / gh；缺任何一个都返回（空表, 人话原因）。"""
+    found: dict[str, str] = {}
+    for name in ("git", "gh"):
+        info = _tool(name)
+        if info["status"] != "found":
+            return {}, f"找不到 {name} 命令（{info.get('reason', '未知原因')}）"
+        found[name] = info["path"]
+    return found, ""
+
+
+def _missing_scripts() -> list[str]:
+    names = ("check_remote_ci.py", "check_version.py", "check_release_links.py")
+    return [str(TOOLS / name) for name in names if not (TOOLS / name).is_file()]
+
+
+def _remote_branch_sha(gh_path: str, branch: str) -> tuple[str, str]:
+    """走 gh API（HTTPS）拿远端分支当前提交，不依赖 SSH 22 端口。"""
+    remote = _run(
+        [gh_path, "api", f"repos/{{owner}}/{{repo}}/commits/{branch}", "--jq", ".sha"],
+    )
+    if remote.returncode != 0:
+        return "", "gh api 查不到远端分支提交：" + (
+            remote.stderr.strip() or remote.stdout.strip()
+        )
+    sha = remote.stdout.strip()
+    if not sha:
+        return "", "gh api 没返回远端分支提交哈希"
+    return sha, ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="建 tag 的唯一入口：远端 CI 绿 + 版本一致，两道都过才建",
@@ -82,14 +113,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    git = _tool("git")
-    if git["status"] != "found":
-        print(f"找不到 git 命令（{git.get('reason', '未知原因')}）", file=sys.stderr)
+    tool_paths, tool_error = _require_tools()
+    if tool_error:
+        print(tool_error, file=sys.stderr)
         return 2
-    for script in ("check_remote_ci.py", "check_version.py", "check_release_links.py"):
-        if not (TOOLS / script).is_file():
-            print(f"缺少检查脚本：{TOOLS / script}", file=sys.stderr)
-            return 2
+    missing_scripts = _missing_scripts()
+    if missing_scripts:
+        print("缺少检查脚本：" + "、".join(missing_scripts), file=sys.stderr)
+        return 2
+    git_path = tool_paths["git"]
+    gh_path = tool_paths["gh"]
 
     # ---- 第一道：远端 CI ----
     ci = _run(
@@ -118,10 +151,13 @@ def main(argv: list[str] | None = None) -> int:
     # ---- 第二道：版本（--require-tag 的建 tag 前等价检查）----
     # 先确认本地 HEAD 就是远端那个提交：check_remote_ci 只保证「最近一次运行
     # = origin 当前提交」，本地若还有没推的提交，tag 会指向 CI 从没测过的东西。
-    head_full = _run([git["path"], "rev-parse", "HEAD"]).stdout.strip()
-    remote = _run([git["path"], "ls-remote", "origin", f"refs/heads/{args.branch}"])
-    remote_sha = (remote.stdout.split() or [""])[0] if remote.returncode == 0 else ""
-    if remote_sha and head_full and head_full != remote_sha:
+    # 远端提交走 gh API（HTTPS），不依赖 SSH 22 端口。
+    head_full = _run([git_path, "rev-parse", "HEAD"]).stdout.strip()
+    remote_sha, remote_error = _remote_branch_sha(gh_path, args.branch)
+    if remote_error:
+        print("拒绝建 tag：" + remote_error, file=sys.stderr)
+        return 2
+    if head_full and head_full != remote_sha:
         print(
             f"拒绝建 tag：本地 HEAD {head_full[:7]} 与 origin/{args.branch} "
             f"{remote_sha[:7]} 不一致 —— tag 会指向没跑过 CI 的提交，先把提交推上去",
@@ -141,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     version = match.group(1)
     tag = f"v{version}"
 
-    existing = _run([git["path"], "rev-parse", "-q", "--verify", f"refs/tags/{tag}"])
+    existing = _run([git_path, "rev-parse", "-q", "--verify", f"refs/tags/{tag}"])
     if existing.returncode == 0:
         short = (existing.stdout or "").strip()[:7]
         print(
@@ -151,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    head = _run([git["path"], "rev-parse", "--short", "HEAD"])
+    head = _run([git_path, "rev-parse", "--short", "HEAD"])
     if head.returncode != 0:
         print("拒绝建 tag：拿不到 HEAD 的提交哈希", file=sys.stderr)
         return 2
@@ -162,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     message = args.message.strip() or f"活板 {version}"
-    made = _run([git["path"], "tag", "-a", tag, "-m", message])
+    made = _run([git_path, "tag", "-a", tag, "-m", message])
     if made.returncode != 0:
         print("git tag 失败：" + (made.stderr.strip() or made.stdout.strip()), file=sys.stderr)
         return 2
