@@ -21,7 +21,7 @@
 | 源码断言棘轮 | `python -B tools/check_source_assertions.py` | PASS |
 | 版本一致性（开发期仍为 0.6.1） | `python -B tools/check_version.py` | PASS |
 | 纯标准库路径检查 | `python -B tools/check_portable_paths.py` | PASS |
-| 全部测试脚本逐个直跑 | `python -B tests/test_*.py` | 全部退出码 0；`test_kf8.py` 仅 `calibre-field-sample` 因本机未安装 Calibre 跳过，其余用例全过；`test_gui.py` 含浏览器场景全过、无 skip |
+| 全部测试脚本逐个直跑 | `python -B tests/test_*.py` | 全部退出码 0；`test_gui.py` 含浏览器场景全过、无 skip。订正（2026-12-28 评审复核）：初跑 `test_kf8.py` 的 `calibre-field-sample` 跳过原因是 worktree 缺样本 `backups/azw3-20261027/t3/书_gui/测试书.azw3` 而非未装 Calibre（本机 Calibre 在 `G:\software\calibre\`，Calibre 读回用例当时已真跑通过）；补拷该样本目录后重跑 `test_kf8.py` 为 `68/68 passed, 0 skipped` |
 | 端到端冒烟 | `python -B tools/smoke_test.py` | PASS |
 | 网页构建可复现 | `python -B tools/check_web_build.py --pyodide <Pyodide 目录>` | PASS，双构建 manifest 一致，产物无 `fonts/` |
 | 清洗基线核对 | `python -B tools/clean_baseline.py check` | PASS，全部 448 个样本与基线一致、0 变化、0 出错 |
@@ -78,7 +78,7 @@
 ## 已知限制与未闭环项
 
 - **阅读器真机项**：Kobo 为「清除已知高危诱因，未做用户原书与真机保证」；微信读书墨水屏与掌阅 Tango 2S 为「未经真机复测」。开发者明确验收前不宣称真机修复完成或关闭 BUG。
-- `test_kf8.py` 的 `calibre-field-sample` 用例因本机未安装 Calibre 跳过；其余 KF8 回归全过，CI 装 Calibre 的任务会真跑该对照。
+- `test_kf8.py` 的 `calibre-field-sample` 初跑因 worktree 缺样本文件跳过（非缺 Calibre，Calibre 本机已装在 `G:\software\calibre\`）；评审阶段补拷样本重跑已 `68/68 passed, 0 skipped`。
 - `tools/e2e_ui.py` 的 `atoms` 场景（③ 校定与 ④ 付梓右缘对齐）在当前基线 `main` 上同样报 2px 差异，未纳入 CI `browser-e2e` 必需场景，属于既有界面量测债务，非 0.7.0 引入；建议另开界面修复，不影响本次发版门禁。
 - 真实浏览器 Pyodide + IndexedDB + Canvas 验证本次由临时 Playwright 驱动脚本完成，未新增入库的 `tools/e2e_web.py`，CI 也未挂网页真浏览器 job；后续可将其固化为可选/CI 步骤，防止网页链路回归只靠人工验证。
 - 按范围基线说明，0.7.0 的阅读器 CSS 与 `<p class="para">` 修复必然使普通 EPUB 与 0.6.1 snapshot 字节不同；本次按 `docs/test-plan-0.7.0.md` 的同构建等价判据核验（`fonts=true` 空选择与 `fonts=false` 逐字节一致、桌面/网页同条件一致等），未把旧 0.6.1 哈希当 0.7.0 断言。

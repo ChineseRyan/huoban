@@ -44,7 +44,8 @@
 
 `docs/test-report-0.7.0.md` 记录的最终代码验证结果：
 
-- `tests/test_*.py` 逐个直跑全部退出码 0：`test_gui.py` 含浏览器场景全过无 skip；`test_kf8.py` 仅 `calibre-field-sample` 因本机未装 Calibre 跳过；冒烟全过。
+- `tests/test_*.py` 逐个直跑全部退出码 0：`test_gui.py` 含浏览器场景全过无 skip；`test_kf8.py` 初跑仅 `calibre-field-sample` 跳过（后经本评审复核，原因是 worktree 缺样本文件而非未装 Calibre，见下方订正）；冒烟全过。
+- **Calibre 与 `test_kf8.py` 订正（2026-12-28 开发者提醒后复核）**：本机装有 Calibre，工具位于 `G:\software\calibre\`（测试写死的 `ebook-meta.exe` / `ebook-convert.exe` 均存在，用它们的读回用例此前已真跑通过）；`calibre-field-sample` 跳过是因为本 worktree 忽略目录缺样本 `backups/azw3-20261027/t3/书_gui/测试书.azw3`，跳过原文是「本机没有 Calibre 样本」。本步已从主仓库只读复制该样本目录到本 worktree `backups/` 并重跑 `python -B tests/test_kf8.py`：退出码 0，末行 `68/68 passed, 0 skipped`。测试报告原文中「因本机未安装 Calibre 跳过」的表述一并据此订正。
 - ruff `F,E9,B`、复杂度与源码断言棘轮、`check_version.py`（开发期 `0.6.1`）、`check_portable_paths.py` 全过。
 - 真实 Chromium + Pyodide + IndexedDB + Canvas 实测：空配置/空 IDB 降级、三角色注入嵌入、删角色与伪造 sha256 单角色降级、同文件多角色去重、IDB 不可用降级、4/5 复核组随注入切换、封面改标题像素变化、EPUB 封面图 sha 与合成 PNG 一致、Canvas 失败回退无封面、跨代构建带旧缓存普通刷新无混代、全程无 `/fonts/` 与外网请求。
 - wheel 构建/资产检查/隔离安装后 `--help`、PyInstaller onedir 构建与自检（含移走 `ui.html` 反向自检失败）全过。
@@ -70,7 +71,7 @@
 
 **非阻断既有债务 / 边界说明**
 
-- 本机 `test_kf8.py` 的 `calibre-field-sample` 因未装 Calibre 跳过，远端 CI 结果以推送后实际运行各 job 为准。
+- `test_kf8.py` 的 Calibre 相关用例现已全部真跑通过、0 跳过（见上文订正）；远端 CI 结果仍以推送后实际运行各 job 为准。
 - `tools/e2e_ui.py` 的 `atoms` 场景（右缘 2px 差异）在未改代码的 `main` 基线同样失败，属既有界面量测债务，不在 CI `browser-e2e` 必需场景内，建议另开条目处理。
 - 网页 Pyodide + IndexedDB + Canvas 真实浏览器链路本次用临时 Playwright 脚本验证，未新增入库的 `tools/e2e_web.py`，也未挂 CI 网页真浏览器 job；建议后续版本固化，避免只能靠人工脚本防回归。
 - 因 EPUB CSS 与 `<p class="para">` 修复，0.7.0 普通书 EPUB 与 0.6.1 参考 sha 必然不同，已按测试计划「同构建等价判据」核验，不按旧 sha 判回归。
