@@ -3264,7 +3264,7 @@
   /* ===== W354：触屏 iPad 等宽屏平板——手机单栏限制 560px 列居中；390 手机保持原值 ===== */
   /* ④ 元数据与封面：页名与 44×44 返回键同一行，行盒中心都落在 y=26；页码行 52px 高，文字从 x=52 起 */
   html[data-mobile="1"] #view-meta .scroll { padding: 0 max(24px, calc((100% - 560px) / 2 + 24px)) 22px; }
-  html[data-mobile="1"] #view-meta .pagetop { display: flex; align-items: center; height: 52px; margin: 0 0 6px 0; padding-left: 28px; font-size: 12px; line-height: 1.4; }
+  html[data-mobile="1"] #view-meta .pagetop { display: flex; align-items: center; flex: none; position: sticky; top: 0; z-index: 20; height: 52px; margin: 0 0 6px 0; padding-left: 28px; background: var(--paper); box-shadow: 0 6px 0 var(--paper); font-size: 12px; line-height: 1.4; }
   html[data-mobile="1"] #view-meta .sk-back { left: max(4px, calc((100% - 560px) / 2 + 4px)); }
   html[data-mobile="1"] #view-review .sk-back { left: max(4px, calc((100% - 560px) / 2 + 4px)); }
   html[data-mobile="1"] #view-prefs .pf-back { left: max(6px, calc((100% - 560px) / 2 + 6px)); }

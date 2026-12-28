@@ -6524,6 +6524,55 @@ def case_ui_meta_outdir_text_is_optically_centered():
     assert pairs >= 3, f"只量到 {pairs} 对中线差：{detail!r}"
 
 
+def case_ui_mobile_meta_header_stays_pinned_and_centered():
+    """手机 ④ 页：页名与返回箭头同处 52px 顶栏，居中且滚动时不跟着内容走。
+
+    0.7.1 用户反馈：小屏手机/展开更多选项后，页名随滚动上下移动，返回箭头却固定在
+    左上角。根因是 `.scroll` 为纵向 flex，`.pagetop` 默认 `flex-shrink: 1` 被压扁，
+    且它本身在滚动容器里而不是吸顶。这里用 390×667 真渲染量：静止与滚动后顶栏
+    中心都必须与 44×44 箭头中心同在 y=26，滚动后顶栏 top 仍为 0。
+    """
+    got = _rendered_dom(
+        """
+        window.__setView("meta");
+        document.documentElement.setAttribute("data-mobile", "1");
+        document.querySelector("#more-options").open = true;
+        """,
+        """
+        var sc = document.querySelector("#view-meta .scroll");
+        var pt = document.querySelector("#view-meta .pagetop");
+        var bk = document.getElementById("btn-meta-back");
+        sc.scrollTop = 0;
+        var r0 = pt.getBoundingClientRect();
+        var b0 = bk.getBoundingClientRect();
+        sc.scrollTop = 120;
+        var r1 = pt.getBoundingClientRect();
+        var b1 = bk.getBoundingClientRect();
+        return {
+          scrollable: sc.scrollHeight > sc.clientHeight,
+          st: sc.scrollTop,
+          restTop: r0.top,
+          restHeight: r0.height,
+          restPtCenter: r0.top + r0.height / 2,
+          restBkCenter: b0.top + b0.height / 2,
+          scrolledTop: r1.top,
+          scrolledHeight: r1.height,
+          scrolledPtCenter: r1.top + r1.height / 2,
+          scrolledBkCenter: b1.top + b1.height / 2
+        };
+        """,
+        viewport=(390, 667),
+        needs_fonts=False,
+    )
+    assert got["scrollable"] is True and got["st"] >= 100, f"测试内容没滚起来，测不到吸顶：{got}"
+    assert abs(got["restHeight"] - 52) <= 0.5, f"静止时顶栏不是 52px 高：{got}"
+    assert abs(got["restTop"]) <= 0.5, f"静止时顶栏没贴顶：{got}"
+    assert abs(got["restPtCenter"] - got["restBkCenter"]) <= 0.5, f"静止时页名与箭头不居中：{got}"
+    assert abs(got["scrolledTop"]) <= 0.5, f"滚动后页名跟着内容滚走了：{got}"
+    assert abs(got["scrolledHeight"] - 52) <= 0.5, f"滚动后顶栏被压扁了：{got}"
+    assert abs(got["scrolledPtCenter"] - got["scrolledBkCenter"]) <= 0.5, f"滚动后页名与箭头不居中：{got}"
+
+
 def case_ui_prefs_outdir_text_and_arrow_are_optically_centered():
     """偏好页「输出到」：路径文字与右侧箭头的墨迹中线差 ≤1px（深浅两版都要）。
 
@@ -7900,6 +7949,7 @@ _CASES = [
     case_ui_meta_outdir_text_is_optically_centered,
     # 0.4.0 测试期已知问题：偏好页「输出到」文字与箭头的墨迹对齐（真截图量）
     case_ui_prefs_outdir_text_and_arrow_are_optically_centered,
+    case_ui_mobile_meta_header_stays_pinned_and_centered,
     # 设计复验打回：④ 页七条里的 ①②③④（文案与「更多选项」上面那条横线）
     case_ui_meta_option_labels_have_no_explanations,
     case_ui_meta_facts_row_is_gone,
