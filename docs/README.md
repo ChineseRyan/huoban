@@ -18,6 +18,7 @@
 | [decisions-0.5.0-round1.md](decisions-0.5.0-round1.md) | 0.5.0 第一轮界面裁决记录 | 查 0.5.0 界面取舍依据时 |
 | [decisions-0.5.0-design-language-audit.md](decisions-0.5.0-design-language-audit.md) | 0.5.0 设计语言审计清单逐条裁决 | 查设计语言审计判词时 |
 | [rule-enforcement-ledger.md](rule-enforcement-ledger.md) | 规矩台账：`AGENTS.md` 每条规矩靠什么拦住 | 想知道某条项目规矩有没有机器门禁时 |
+| [scope-0.7.0.md](scope-0.7.0.md) | 0.7.0 范围与开发测试基线：目标、边界、验收、发布约束、风险与双轨交接 | 参与 0.7.0 开发或测试前 |
 | [licenses/](licenses/README.md) | 三份内嵌字体的许可证原文（OFL 1.1 三份 + Hanazono Font License 一份，共四份文本）与来源说明 | 改字体、发版、或有人问「这字库能商用吗」的时候 |
 
 **`gui-design.md` 是带病上岗的**：2026-11-06 复核发现视图数、js_api 方法表、验收里的测试计数三处与代码不符，
