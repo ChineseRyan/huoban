@@ -1,6 +1,6 @@
 {
   "apiVersion": 1,
-  "buildId": "a4b1f058f2ce9907",
+  "buildId": "72ef77c6a42be0ef",
   "files": [
     {
       "bytes": 81924,
@@ -145,7 +145,7 @@
     {
       "bytes": 80,
       "path": "huoban/__init__.py",
-      "sha256": "3d40873213b038d2936ef8244361b8624d888c032e51f94a9a51b999ab0be037"
+      "sha256": "cfc415a44f185d79b6c8c33c14f26baa7383b86d57d81cc2acf8fab5c5c0d70b"
     },
     {
       "bytes": 79,
@@ -248,9 +248,9 @@
       "sha256": "7dbe1d11cfb3f2fb25164e77cbaf531af490fe3bf595bcd74b5caa4748e24479"
     },
     {
-      "bytes": 398385,
+      "bytes": 398496,
       "path": "index.html",
-      "sha256": "702a432604acdbdbf6c87810f350642cfe81e9820be19a3911b8dd64eb49a360"
+      "sha256": "25860586a6c64ccce1457f1f61c6454a89797646e106d14969a780ed2e75e90c"
     },
     {
       "bytes": 5322,

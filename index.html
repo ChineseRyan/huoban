@@ -3264,7 +3264,7 @@
   /* ===== W354：触屏 iPad 等宽屏平板——手机单栏限制 560px 列居中；390 手机保持原值 ===== */
   /* ④ 元数据与封面：页名与 44×44 返回键同一行，行盒中心都落在 y=26；页码行 52px 高，文字从 x=52 起 */
   html[data-mobile="1"] #view-meta .scroll { padding: 0 max(24px, calc((100% - 560px) / 2 + 24px)) 22px; }
-  html[data-mobile="1"] #view-meta .pagetop { display: flex; align-items: center; height: 52px; margin: 0 0 6px 0; padding-left: 28px; font-size: 12px; line-height: 1.4; }
+  html[data-mobile="1"] #view-meta .pagetop { display: flex; align-items: center; flex: none; position: sticky; top: 0; z-index: 20; height: 52px; margin: 0 0 6px 0; padding-left: 28px; background: var(--paper); box-shadow: 0 6px 0 var(--paper); font-size: 12px; line-height: 1.4; }
   html[data-mobile="1"] #view-meta .sk-back { left: max(4px, calc((100% - 560px) / 2 + 4px)); }
   html[data-mobile="1"] #view-review .sk-back { left: max(4px, calc((100% - 560px) / 2 + 4px)); }
   html[data-mobile="1"] #view-prefs .pf-back { left: max(6px, calc((100% - 560px) / 2 + 6px)); }
@@ -3776,7 +3776,7 @@
 <script>
 (function () {
   var base = "/huoban/";
-  var buildId = "a4b1f058f2ce9907";
+  var buildId = "72ef77c6a42be0ef";
   var secure = (window.isSecureContext === true) || /^https:$/i.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var online = (typeof navigator.onLine !== "boolean") || navigator.onLine;
   window.__HUOBAN_WEB_ENTRY__ = { secure: secure, online: online, base: base, buildId: buildId };
@@ -3786,7 +3786,7 @@
       workerUrl: base + "web/worker.js?v=" + buildId,
       pyodideBase: base + "pyodide/",
       manifestUrl: base + "web/manifest.json?v=" + buildId,
-      about: {"version":"0.7.1","maxInputMb":50,"azw3":true,"azw3Ticks":{"epub":{"checked":false,"locked":false},"epub+azw3":{"checked":true,"locked":false},"azw3":{"checked":true,"locked":true}},"links":{"xiaohongshu":"https://www.xiaohongshu.com/user/profile/63c200200000000027028222","github":"https://github.com/ChineseRyan/huoban","ifdian":"https://ifdian.net/a/ChineseRyan"}}
+      about: {"version":"0.7.2","maxInputMb":50,"azw3":true,"azw3Ticks":{"epub":{"checked":false,"locked":false},"epub+azw3":{"checked":true,"locked":false},"azw3":{"checked":true,"locked":true}},"links":{"xiaohongshu":"https://www.xiaohongshu.com/user/profile/63c200200000000027028222","github":"https://github.com/ChineseRyan/huoban","ifdian":"https://ifdian.net/a/ChineseRyan"}}
     };
     document.write('<script src="' + base + 'web/cover_canvas.js?v=' + buildId + '"><\/script>');
     document.write('<script src="' + base + 'web/boot.js?v=' + buildId + '"><\/script>');
