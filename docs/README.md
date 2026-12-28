@@ -24,6 +24,7 @@
 | [release-review-0.7.0.md](release-review-0.7.0.md) | 0.7.0 验收与发版评审：开发/测试汇总、遗留风险与待裁决项、发版与 Pages 同步避坑步骤 | 0.7.0 人工评审与正式发布前 |
 | [release-record-0.7.0.md](release-record-0.7.0.md) | 0.7.0 发布记录：tag/Release/Pages 结果、发布前门禁、七条链路结论与发版后冒烟验证 | 查 0.7.0 发版凭据或复盘发布时 |
 | [release-record-0.7.1.md](release-record-0.7.1.md) | 0.7.1 发布记录：关于页加载修复的 tag/Release/Pages 结果、门禁与线上核验 | 查 0.7.1 发版凭据或复盘发布时 |
+| [release-record-0.7.2.md](release-record-0.7.2.md) | 0.7.2 发布记录：手机端确认书名与封面页顶栏修复的 tag/Release/Pages 结果、门禁与线上核验 | 查 0.7.2 发版凭据或复盘发布时 |
 | [licenses/](licenses/README.md) | 三份内嵌字体的许可证原文（OFL 1.1 三份 + Hanazono Font License 一份，共四份文本）与来源说明 | 改字体、发版、或有人问「这字库能商用吗」的时候 |
 
 **`gui-design.md` 是带病上岗的**：2026-11-06 复核发现视图数、js_api 方法表、验收里的测试计数三处与代码不符，
