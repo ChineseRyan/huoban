@@ -54,25 +54,12 @@ def case_pyproject_declares_dependency_groups() -> None:
             assert "==" not in item, f"依赖不许锁死版本：{item}"
 
 
-def _fake_release_tree(module, *, fonts: bool) -> Path:
-    """造一棵发行输入齐全的假源码树；`fonts=False` 就是 CI 上的源码树。
-
-    字库本体不入 git（发行构建时才由 `tools/fetch_fonts.py` 取），所以 CI
-    的 checkout 里只有「除字库本体之外」的那些输入。
-    """
+def _fake_release_tree(module) -> Path:
+    """造一棵发行输入齐全的假源码树（0.7.0 起不再要求字体/字体许可证）。"""
     root = Path(tempfile.mkdtemp(prefix="t2e-release-source-"))
     (root / "LICENSE").write_text("MIT", encoding="utf-8")
     for name in ("Pillow-LICENSE.txt", "fontTools-LICENSE.txt", "webview-LICENSE.txt"):
         path = root / "build" / "licenses" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("license", encoding="utf-8")
-    if fonts:
-        for name in module.REQUIRED_FONTS:
-            path = root / "fonts" / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"font")
-    for name in module.FONT_LICENSES:
-        path = root / "docs" / "licenses" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("license", encoding="utf-8")
     for name in module.GUI_RESOURCES:
@@ -83,34 +70,25 @@ def _fake_release_tree(module, *, fonts: bool) -> Path:
 
 
 def case_release_licenses_and_fonts_are_mandatory() -> None:
-    """B01/B03：发行构建必须显式收齐项目许可、第三方许可与三字体。"""
+    """B01/B03（0.7.0 口径）：收齐许可与 GUI 资源；发行包不再要求字体。"""
     licenses = ROOT / "build" / "licenses"
     for name in ("Pillow-LICENSE.txt", "fontTools-LICENSE.txt", "webview-LICENSE.txt"):
         assert (licenses / name).is_file(), f"缺第三方许可通知：{name}"
     spec = _read(ROOT / "build" / "gui.spec")
     assert "LICENSE" in spec and "licenses" in spec, "spec 没纳入项目/第三方许可"
     assert "require_release_assets" in spec, "spec 没调用发行资产硬校验"
+    datas_block = spec.split("datas =", 1)[1].split("hiddenimports", 1)[0]
+    assert "fonts" not in datas_block, "spec 不应再把字体/字体许可证打进包"
     module_path = ROOT / "build" / "release_assets.py"
     assert module_path.is_file(), "没有统一发行资产清单"
     spec_obj = importlib.util.spec_from_file_location("release_assets", module_path)
     module = importlib.util.module_from_spec(spec_obj)
     spec_obj.loader.exec_module(module)
-    # `missing_assets()` 返回的是相对路径，字库那一项带 `fonts/` 前缀 ——
-    # 期望值必须同格式。以前这里写的是裸文件名：本机字体齐全时两边都是空列表，
-    # 蒙混过关；CI 上没有字库（不入 git），当场红。
-    assert module.missing_assets(ROOT) == sorted(
-        f"fonts/{name}"
-        for name in module.REQUIRED_FONTS
-        if not (ROOT / "fonts" / name).is_file()
-    ), "源码树只应缺未入库的字库本体"
-    complete = _fake_release_tree(module, fonts=True)
+    assert not hasattr(module, "REQUIRED_FONTS"), "不应再要求发行字体"
+    assert not any(str(name).startswith("fonts/") for name in module.DIST_ASSETS), module.DIST_ASSETS
+    assert module.missing_assets(ROOT) == [], module.missing_assets(ROOT)
+    complete = _fake_release_tree(module)
     assert module.missing_assets(complete) == [], module.missing_assets(complete)
-    # 「无字库」现场（= CI 的源码树）只许缺字库本体，别的发行输入一个都不许缺。
-    # 这条把返回格式一并钉死：少了 `fonts/` 前缀就红，不必等 CI 才发现。
-    ci_like = _fake_release_tree(module, fonts=False)
-    assert module.missing_assets(ci_like) == sorted(
-        f"fonts/{name}" for name in module.REQUIRED_FONTS
-    ), module.missing_assets(ci_like)
 
 
 def case_pyproject_package_data_covers_gui() -> None:
@@ -157,13 +135,6 @@ def _write_complete_dist(root: Path, *, omit: tuple[str, ...] = ()) -> None:
         "_internal/gui/assets/about_qr_dark.png",
         "_internal/gui/assets/textures/paper_light.png",
         "_internal/gui/assets/backgrounds/light_01.png",
-        "_internal/fonts/NotoSerifCJKsc-Regular.otf",
-        "_internal/fonts/HanaMinB.otf",
-        "_internal/fonts/LXGWWenKai-Regular.ttf",
-        "_internal/fonts/OFL-NotoSerifCJK.txt",
-        "_internal/fonts/OFL-HanaMinB.txt",
-        "_internal/fonts/Hanazono-Font-License.txt",
-        "_internal/fonts/OFL-LXGWWenKai.txt",
     )
     for name in files:
         if name in omit:
@@ -217,6 +188,8 @@ def _write_complete_wheel(path: Path, *, omit: tuple[str, ...] = ()) -> None:
     with zipfile.ZipFile(path, "w") as zf:
         for name in (
             "platform_layer.py",
+            "huoban/plugins/__init__.py",
+            "huoban/plugins/fonts.py",
             "gui/ui.html",
             "gui/assets/huoban.ico",
             "gui/assets/about_qr_light.png",

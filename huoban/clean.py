@@ -3490,6 +3490,42 @@ def _indent_is_informative(items: list[_Line]) -> bool:
     return ratio > INDENT_SIGNAL_LOW
 
 
+# 行首禁则标点：这些标点出现在新段开头一定是上一句被错误切开。
+# 刻意不收左引号/左括号/破折号/省略号（它们可以正常起段）。
+_LEADING_FORBIDDEN_PUNCT = "，。、；：？！”’」』）】》"
+
+
+def _leading_punct_carrier(out: list[_Line], it: _Line, merge_breaks: frozenset[int]):
+    """行首禁则标点并段：返回 (载体下标, 需要移除的尾部空行数) 或 None。"""
+    if (
+        not it.content
+        or it.blank
+        or it.is_title
+        or it.ad is not None
+        or it.sep
+        or it.frozen
+        or it.para_start
+        or it.no in merge_breaks
+        or it.content.lstrip()[:1] not in _LEADING_FORBIDDEN_PUNCT
+    ):
+        return None
+    idx = len(out) - 1
+    while idx >= 0 and out[idx].blank:
+        idx -= 1
+    if idx < 0:
+        return None
+    prev = out[idx]
+    if (
+        prev.blank
+        or prev.is_title
+        or prev.ad is not None
+        or prev.sep
+        or prev.frozen
+    ):
+        return None
+    return idx, len(out) - 1 - idx
+
+
 def _join(a: str, b: str) -> str:
     """把两段正文接起来。
 
@@ -3576,6 +3612,7 @@ def _merge_fragments(
         prev = out[-1] if out else None
         # 硬折行碎片：放宽"上一行必须没写完""当前行不能有缩进"两条。
         forced = it.wrap_frag
+        punct_target = _leading_punct_carrier(out, it, merge_breaks)
         # 这一行附近是不是硬折行（全书级闸门没开时的第二道证据）。
         # block_join 也算：那块已经判成"整块就是一段"，块里的行当然按硬折行口径
         # 处理 —— 缩进是折行工具给的，长度上限也不该管。
@@ -3640,6 +3677,15 @@ def _merge_fragments(
             # 那样报告里的数就不可信了。
             can_merge = False
             breaks_hit_lines.add(it.no)
+        if punct_target is not None and not can_merge:
+            target_idx, blank_tail = punct_target
+            # 先确认载体合法，再把断句中间的空行节点移除；找不到合法载体时
+            # 上面已经返回 None，绝不会误弹空行或跨标题/广告/分隔线焊接。
+            prev = out[target_idx]
+            if blank_tail:
+                del out[target_idx + 1:]
+            can_merge = True
+            forced = False
         if can_merge:
             merged = _join(prev.content, it.content)
             # 合并之后必须把"标点归一 + 引号归一"整条重跑一遍。

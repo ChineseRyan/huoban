@@ -39,14 +39,8 @@ datas = [
     (str(GUI / "assets"), "gui/assets"),
 ]
 
-# 发行包必须带齐三份字库；缺一份就在 spec 阶段失败，不能悄悄退回系统字体。
-# 源码运行仍由 huoban/fonts.py 自行回退，不受这里影响。
-_FONTS = ROOT / "fonts"
-datas.append((str(_FONTS), "fonts"))
-
-# 字体许可证原文必须跟字库一起进 _internal/fonts/。README.md 是地图，不进包。
-_LICENSES = ROOT / "docs" / "licenses"
-datas.append((str(_LICENSES / "*.txt"), "fonts"))
+# 0.7.0 起发行包不再随带任何字体母版或字体许可证原文（系统字体回退；
+# 用户自选字体走内部插件受管目录）。README.md 是地图，不进包。
 
 # webview 的 WebView2 平台层是**动态导入**的（webview/platforms/__init__.py 里
 # 按 os.name 挑），静态分析看不到，必须显式点名，否则打出来的 exe 一启动就
@@ -54,6 +48,8 @@ datas.append((str(_LICENSES / "*.txt"), "fonts"))
 hiddenimports = [
     "webview.platforms.edgechromium",
     "webview.platforms.winforms",
+    "huoban.plugins",
+    "huoban.plugins.fonts",
 ]
 
 # PyInstaller 自带 webview 的 hook（webview/__pyinstaller），但不同版本覆盖

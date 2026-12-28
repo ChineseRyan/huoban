@@ -1,4 +1,4 @@
-# 活板网页版运行时协议（阶段 1A + 1B + 1C + 1D + 1E）
+# 活板网页版运行时协议（阶段 1A + 1B + 1C + 1D + 1E + 0.7.0 字体插件/Canvas 封面）
 
 - 状态：阶段一第五小单（1E）已更新契约；实现见 `web/boot.js`、`web/worker.js`、`web/py/web_boot.py`、`web/py/web_api.py`。1A 的 info / import_file / build / cancel 契约保持向后兼容（见「1A → 1B 变更」）。
 - 范围：1A 引擎信息、TXT 清洗摘要、EPUB 构建、取消重建；1B 复核数据链路（review / review_more / review_detail / apply_adjust / force_import / validate_adjust）与 EPUB 导入；1C 封面链路（素材/字体装载、pick_cover / preview_cover / 自动与来源封面、封底）与 AZW3(KF8) 导出、多产物 build。1D 补齐内嵌字体（`fonts=true` 三份母版按需拉取 + 浏览器缓存 + 子集化/嵌入计时 + 错误对象）。1E 补界面接入前的兼容桥：localStorage 网页偏好（prefs_load / prefs_save）、app_info 网页字段、关于页外链（about_links / open_url）、真实选文件（pick_file）、拖放令牌桥（window.__onDropPath）与产物下载（download）。`gui/ui.html` 仍未接入（阶段二）。增量契约按序见文末「阶段 1C 增量契约」「阶段 1D 增量契约」与「阶段 1E 增量契约」，冲突处以更后者为准。
@@ -422,3 +422,14 @@
   - `api.job_poll(jobId)` 结果新增 `stage`（0..3 或 null）与 `stage_key`；运行中/完成/失败/取消均带当前阶段。导入/重跑作业初值 0（读入原稿），构建作业初值 3（整理成书）；此后随真实进度事件推进。`state.mobile` 时 ui 监听 `huoban:progress` 与轮询 `stage`，同步手机处理中页的大字/等待语（等待语取 `['正在检字','墨正在醒','字在纸上等','手还没停'][stage]`）与书脊三态；桌面端不看这些字段，行为不变。
 - 取消仍走 `api.cancel(jobId)`（terminate worker，下次调用重建）；手机档取消按钮 immediate 可点、回 `busyReturn`（导入/重跑/构建的既有返回屏）。
 - 阶段/版本仍保持 `'1e'` 不改（2A 自检的 `phase=='1e'` 断言保持成立）；本档不重排 result/review/meta/done/prefs/about/error 的其余页面，手机端它们仍走原界面（能跑）。
+
+## 0.7.0 增量契约（覆盖 1C/1D/2B 的字体母版、coverFonts 与错误码口径）
+
+- **不再分发字体母版**：manifest 删除 `fonts` / `fontBase` / `coverFonts`，静态产物不再有 `fonts/` 目录；worker 全程不请求同源 `/fonts/`，也不读外网。`info` 结果增 `buildId`，不再含 `coverFonts`/`fontBase`/`fonts`；`phase`/`WORKER_VERSION` 为 `'1f'`。
+- **缓存击穿**：`build_entry_script` 注入 `buildId`（由构建源码内容确定性哈希得出，不含时间/随机），worker URL、`boot.js`、`cover_canvas.js`、manifest URL 带 `?v=<buildId>`；worker 拉 huoban/gui/root/webPy 模块时同样附带 `?v=<buildId>`，写 Pyodide FS 的路径不带查询串。`web/manifest.json` 含 `buildId` 字段，`modules` 用相对 `huoban/` 的 posix 子路径（如 `plugins/fonts.py`）。
+- **字体插件走 IndexedDB（内部，无公开桥/界面入口）**：库 `huoban-plugin-fonts`、版本 `1`、store `fonts`（`keyPath:'role'`），记录 `{role, name, sha256, bytes, data}`。每次 `prefs_sync` / `build` / `review*` 前在 `withFontLock` 内读取记录，校验角色合法、`sha256`、字节数、≤128 MB 与允许扩展名，写入 `/work/_plugin_fonts/files/<sha256>.<ext>` 与 `/work/_plugin_fonts/config.json`，Python 侧 `HUOBAN_FONT_PLUGIN_DIR=/work/_plugin_fonts`。IDB 不可用/损坏/写入失败只产生 `font_warnings` 并降级，不抛主线程错误页。
+- **字体结果字段**：`fonts` 仍表示本次是否请求内嵌；`font_files*` / `font_file_details` 表示实际嵌入；`font_details` 改为本地插件明细 `{role,name,bytes,sha256,file,source:'indexeddb',transfer_size:0}`；`fonts_transfer_size` 恒为 0；`fonts_plan_ms` 口径保留；新增 `font_warnings`。`fonts=true` 无选择或 0 条目**成功返回**无字体 EPUB，不再返回 `fonts_embed_failed`；`prefs_sync` 不再返回 `fonts_fetch_failed`。
+- **复核缺字组**：仅当 `prefs.fonts=true` 且插件存在可读 `body` 选择时 `review` 返回 5 组（含 `font`）；否则返回 4 组且不报错。`_review_font_problem` 不再因 `/fonts/` 缺失挡复核；`_review_font_payload_error` 只在有可读 body 选择时要求 `font` 组。
+- **封面 Canvas 文字层（甲方案）**：`gui/cover.py` 的 `PlanBackend` 只产 `textOps`（字段固定 `{kind,text,x,y,size,weight,family,fill,tracking,stepRatio,align,deco}`）；`preview_cover` 对自动封面返回计划 `{base_png(dataURL), text_ops, pending_metrics, degraded, look, look_key, look_name, template, theme, background, width, height}`，boot 在 `pending_metrics` 非空时经内部 `measure_text` 批量向主线程 `measureText` 取度量并重算一次，再由 `web/cover_canvas.js` 的 `composeCoverText` 合成，对外仍返回原契约 `{data_url, look, look_key, ...}`。原书封面分支仍返回 `{data_url, look:null,...}`。
+- **打包链路**：worker 在 `coverMode='auto'` 时先取计划、经内部 `measure_text`/`compose_cover` 桥合成 PNG 写到 `/work/<sid>/cover.png`，再调内部 `commit_cover` 让 Python `build` 采用该封面；`cover_artifacts.cover_png_*` 按实际合成 PNG 计算；Canvas 失败回退「无封面」照常出书。封底仍由 Pillow 生成。内部桥方法（`measure_text` / `compose_cover` / `commit_cover`）不进入 `capabilities.methods`，不暴露给 `ui.html`。
+- **跨端确定性**：网页封面不再与桌面比 `cover_png_sha256` / `cover_pixel_sha256` 字节，改核 `look`、`text_ops`、文字内容与对比度审计；桌面 Pillow 后端同参连画字节一致。`fonts=false` 无封面小书 EPUB 哈希基线保持不变。

@@ -151,6 +151,7 @@ def _write_epub_output(
     language: str = "zh-CN",
     modified: str | None = None,
     fonts: bool = True,
+    font_selection: dict[str, str] | None = None,
     images: str | Path | None = None,
 ):
     """把章节树打成 EPUB 并落盘，返回 EpubResult。
@@ -173,6 +174,7 @@ def _write_epub_output(
         language=language,
         modified=modified,
         fonts=fonts,
+        font_selection=font_selection,
         image_dir=images,
     )
 
@@ -484,6 +486,17 @@ def main(argv: list[str] | None = None) -> int:
             "但正文会走阅读器默认宋体）"
         ),
     )
+    for _role, _label in (
+        ("body", "正文"),
+        ("heading", "标题"),
+        ("kai", "诗词/韵文（楷体）"),
+        ("extb", "扩展 B 区补字"),
+    ):
+        e.add_argument(
+            f"--font-{_role}",
+            metavar="PATH",
+            help=f"显式内嵌{_label}字体（.ttf/.otf/.ttc/.otc；不传=该角色不嵌）",
+        )
     e.add_argument("--json", action="store_true", help="把打包摘要以 JSON 打到标准输出")
     e.add_argument(
         "--azw3",
@@ -624,6 +637,11 @@ def main(argv: list[str] | None = None) -> int:
                 language=args.language,
                 modified=_resolve_modified(args.modified, src),
                 fonts=not args.no_fonts,
+                font_selection={
+                    role: getattr(args, "font_" + role)
+                    for role in ("body", "heading", "kai", "extb")
+                    if getattr(args, "font_" + role, None)
+                },
                 images=image_dir,
             )
         except ValueError as exc:

@@ -795,6 +795,79 @@ def case_merge_stops_at_limit() -> None:
     assert res.report["merged"]["absorbed_lines"] == 0
 
 
+def case_leading_forbidden_punct_merges_back() -> None:
+    """0.7.0：行首禁则标点起头的行（含跨空行/全角缩进）强制并回上一段。"""
+    from huoban.clean import normalize_punctuation, normalize_quotes
+    from huoban.render import render_txt
+
+    for punct in "，。、；：？！”’」』）】》":
+        res = clean_text(
+            _text("第一章 开始", "", "在意识到这个信息的时候", "", punct + "距离她最近的两个番僧当即就想退。"),
+            source="x",
+        )
+        body = _bodies(res.book.chapters[0])
+        expect = normalize_quotes(normalize_punctuation(
+            "在意识到这个信息的时候" + punct + "距离她最近的两个番僧当即就想退。"))
+        assert len(body) == 1, (punct, body)
+        assert body[0] == expect, (punct, body, expect)
+        assert res.report["merged"]["absorbed_lines"] == 1, (punct, res.report["merged"])
+        assert res.report["merged"]["groups"] == 1, (punct, res.report["merged"])
+        twice = clean_text(render_txt(res.book), source="x")
+        assert _bodies(twice.book.chapters[0]) == body, (punct, _bodies(twice.book.chapters[0]))
+    # 全角缩进 + 逗号开头
+    res = clean_text(_text("第一章 开始", "", "上一句没写完", "　　，下一句。"), source="x")
+    assert _bodies(res.book.chapters[0]) == ["上一句没写完，下一句。"], _bodies(res.book.chapters[0])
+    # EPUB 输出只有 1 个 <p> 且不以逗号开头
+    from huoban.epub import build_epub
+
+    out = build_epub(res.book, modified="2026-10-24T00:00:00Z")
+    import io, re, zipfile
+
+    with zipfile.ZipFile(io.BytesIO(out.data)) as z:
+        xhtml = z.read("OEBPS/Text/chap0001.xhtml").decode("utf-8")
+    paras = re.findall(r"<p[^>]*>(.*?)</p>", xhtml, re.S)
+    assert len(paras) == 1, paras
+    assert paras[0] == "上一句没写完，下一句。", paras[0]
+
+
+def case_leading_forbidden_punct_negative_and_priority() -> None:
+    """左引号/左括号/破折号/省略号不并；人工断开/冻结/标题/分隔线边界不并。"""
+    from huoban.clean import normalize_punctuation, normalize_quotes
+
+    for first in ("“", "「", "（", "《", "—", "…"):
+        res = clean_text(_text("第一章 开始", "", "上一句。", first + "下一段。"), source="x")
+        body = _bodies(res.book.chapters[0])
+        expect = normalize_quotes(normalize_punctuation(first + "下一段。"))
+        assert body == ["上一句。", expect], (first, body, expect)
+    # 人工断开优先（第 5 行是标点起头的当前行）
+    div = clean_text(
+        _text("第一章 开始", "", "上一句没写完", "", "，下一句。"),
+        source="x", adjust={"merge_breaks": [5]},
+    )
+    assert len(_bodies(div.book.chapters[0])) == 2, _bodies(div.book.chapters[0])
+    # 标题边界不焊
+    after_title = clean_text(
+        _text("第一章 开始", "", "，句首逗号不该焊到标题", "", "正文。"), source="x",
+    )
+    titles = [c.title for c in after_title.book.chapters]
+    assert len(titles) == 1 and "第一章" in titles[0], titles
+    assert _bodies(after_title.book.chapters[0]) == ["，句首逗号不该焊到标题", "正文。"], _bodies(after_title.book.chapters[0])
+    # 分隔线边界不焊：空行前是分隔线时恢复空行、不并
+    sep = clean_text(
+        _text("第一章 开始", "", "正文一。", "＊＊＊＊＊＊", "", "，下一句。"), source="x",
+    )
+    assert any(p.text.strip() == "，下一句。" for p in sep.book.chapters[0].paragraphs), [
+        (p.kind, p.text) for p in sep.book.chapters[0].paragraphs
+    ]
+    # 当前行带段首占位符不并
+    marked = clean_text(
+        _text("第一章 开始", "", "上一句没写完", "", "????，下一句。"), source="x",
+    )
+    texts = _bodies(marked.book.chapters[0])
+    assert len(texts) == 2, texts
+    assert texts[1].startswith("，")
+
+
 # ---------------------------------------------------------------------------
 # 六、字符层面
 # ---------------------------------------------------------------------------
@@ -5188,6 +5261,9 @@ _CASES = [
     case_square_bracket_number_chapters_need_the_gate,
     # 0.6.0 ④：「☆、」短标题（书级闸门：唯一标题 ≥10 且行长 ≤40）
     case_star_short_title_chapters_need_the_gate,
+    # 0.7.0 阅读器兼容：行首禁则标点并段
+    case_leading_forbidden_punct_merges_back,
+    case_leading_forbidden_punct_negative_and_priority,
 ]
 
 

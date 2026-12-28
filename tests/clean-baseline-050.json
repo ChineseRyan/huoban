@@ -114,7 +114,7 @@
     "chapters": 40,
     "title_list_hash": "796c9bd6025ed1ca92439f27aa70062eb883f22299ac4ad5d0a51de658e547b2",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 208793
    }
   },
@@ -257,7 +257,7 @@
     "chapters": 86,
     "title_list_hash": "dd559ee4635964a1262f38513831a39da3f7496b872fef664c86da305ca61cf4",
     "ad_dropped": 0,
-    "merged_fragments": 1,
+    "merged_fragments": 4,
     "total_chars": 1058460
    }
   },
@@ -283,7 +283,7 @@
     "chapters": 22,
     "title_list_hash": "a090d61b8e3078691ca3c953f0baa4c3a96ed37e13bb818a607d4e4c638cd0ea",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 347936
    }
   },
@@ -361,8 +361,8 @@
     "chapters": 1551,
     "title_list_hash": "40e12ac4b94138fea377142f8a89669977bcf100267c1f98cbfac0d49c700619",
     "ad_dropped": 4,
-    "merged_fragments": 2,
-    "total_chars": 4160370
+    "merged_fragments": 28,
+    "total_chars": 4160351
    }
   },
   {
@@ -374,7 +374,7 @@
     "chapters": 23,
     "title_list_hash": "23cbecf55b70c561df086b052a2d53429edc88e0c7def8d18ded21f3a6a0271e",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 3,
     "total_chars": 1607608
    }
   },
@@ -400,7 +400,7 @@
     "chapters": 106,
     "title_list_hash": "2b860e8a4cec78030205de4d895b02298f24af31a0640491360681bc4d2dbe89",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 414737
    }
   },
@@ -413,7 +413,7 @@
     "chapters": 1559,
     "title_list_hash": "32cc57f918ba8e1ebdc7fe5009f20ac6aeac33a3cebcc03f31b7c01564444ae3",
     "ad_dropped": 4,
-    "merged_fragments": 1,
+    "merged_fragments": 4,
     "total_chars": 3283016
    }
   },
@@ -439,7 +439,7 @@
     "chapters": 3,
     "title_list_hash": "1ecc6d9b0855430fad632b9e1260f267f7c30b9da4f8a42edc0281f82368e66f",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 410939
    }
   },
@@ -462,11 +462,11 @@
    "kind": "txt",
    "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\吃肉之旅.txt",
    "fp": {
-    "chapters": 0,
-    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "chapters": 186,
+    "title_list_hash": "19318296733ceb3d0684a23bed1c11b1a87ddd60b9efddee18e0fe7303e27a62",
     "ad_dropped": 0,
     "merged_fragments": 7,
-    "total_chars": 865573
+    "total_chars": 863399
    }
   },
   {
@@ -530,7 +530,7 @@
     "chapters": 344,
     "title_list_hash": "14af8a192f7eb16ce0cef9c52b830e91d9ef5cb7e6a8f8f1783bad95ab8983b0",
     "ad_dropped": 0,
-    "merged_fragments": 23,
+    "merged_fragments": 151,
     "total_chars": 1217841
    }
   },
@@ -556,7 +556,7 @@
     "chapters": 165,
     "title_list_hash": "31072f543627ccd360f9d7769cb6c15482dd8bf6b7ac46f0062b26aef2dfc0c7",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 485942
    }
   },
@@ -582,7 +582,7 @@
     "chapters": 185,
     "title_list_hash": "27c49b096c71dc562dbeefee1f022bc3d3b4a210e902ad28da81d5014a5af692",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 15,
     "total_chars": 1601647
    }
   },
@@ -608,7 +608,7 @@
     "chapters": 117,
     "title_list_hash": "4dc99504d52cd5d00f7f4c5cab5586679b74e8db49bb3d12f7e3d49fb6302560",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 16,
     "total_chars": 515561
    }
   },
@@ -725,7 +725,7 @@
     "chapters": 1188,
     "title_list_hash": "bb5bec4172c75dab00ff30d11108e83e56aa0bbd7812a206fb2cc4ce9e6f8102",
     "ad_dropped": 0,
-    "merged_fragments": 42,
+    "merged_fragments": 861,
     "total_chars": 10338139
    }
   },
@@ -738,7 +738,7 @@
     "chapters": 31,
     "title_list_hash": "1e9144eb2e5959d2b88d93094d8e33efd84ec436003ede701685ac377aba3043",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 13,
     "total_chars": 612000
    }
   },
@@ -751,7 +751,7 @@
     "chapters": 128,
     "title_list_hash": "a25b50795ed9512bde3aa039fb95a62cb2483c02c15e152d3bcafd1d45c21a95",
     "ad_dropped": 2,
-    "merged_fragments": 0,
+    "merged_fragments": 8,
     "total_chars": 3328341
    }
   },
@@ -764,7 +764,7 @@
     "chapters": 670,
     "title_list_hash": "a14cbd99a284d5c182a3d8e08a9b4e6a92e8fa9a352d206645025a0176f2c727",
     "ad_dropped": 1,
-    "merged_fragments": 7854,
+    "merged_fragments": 8031,
     "total_chars": 7640377
    }
   },
@@ -790,7 +790,7 @@
     "chapters": 13,
     "title_list_hash": "793215fe9dfeba8c428231c60fae6d3ca3b0ad3a85b01c82fb12d14731055ed6",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 4,
     "total_chars": 160573
    }
   },
@@ -842,7 +842,7 @@
     "chapters": 54,
     "title_list_hash": "de124c920d29f9103b0180efb8e274a2458f47d82d73038b84e40db6c4de27b3",
     "ad_dropped": 17,
-    "merged_fragments": 1016,
+    "merged_fragments": 1059,
     "total_chars": 1061240
    }
   },
@@ -881,7 +881,7 @@
     "chapters": 0,
     "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 630421
    }
   },
@@ -894,7 +894,7 @@
     "chapters": 270,
     "title_list_hash": "a800493f1279d53ed5aa747391fd59b00a84a999df514590aaedb7b9828b207b",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 1303695
    }
   },
@@ -933,7 +933,7 @@
     "chapters": 136,
     "title_list_hash": "24245ad9b4269ab73c1f8c8dad6e20a6425a1acd96c9fff34d39b250e7fe9c39",
     "ad_dropped": 8,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 471861
    }
   },
@@ -946,7 +946,7 @@
     "chapters": 64,
     "title_list_hash": "f05eb545443d9eb42d267c944da5c60d14bad82966e05dea99120efd88493c09",
     "ad_dropped": 0,
-    "merged_fragments": 164,
+    "merged_fragments": 165,
     "total_chars": 1093280
    }
   },
@@ -959,7 +959,7 @@
     "chapters": 36,
     "title_list_hash": "32e68d0b81dc2812208ad356109c688bfb400665d94c929f093080967b187b37",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 20,
     "total_chars": 294621
    }
   },
@@ -972,7 +972,7 @@
     "chapters": 133,
     "title_list_hash": "3028586761fc755453fc0fa1f7e72a0e68be86b37076913ac857508ef57ab908",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 3,
     "total_chars": 512868
    }
   },
@@ -985,7 +985,7 @@
     "chapters": 80,
     "title_list_hash": "f52c171d9eaecbc5b915952f7e4e2ec54d88a74bc3cd60b1a13b505b87c54581",
     "ad_dropped": 0,
-    "merged_fragments": 310,
+    "merged_fragments": 311,
     "total_chars": 542353
    }
   },
@@ -998,7 +998,7 @@
     "chapters": 422,
     "title_list_hash": "f2bb5d86ce8c92e96b5fda4c42193769ffc0f9a875e2d5ba9f9e1b7a4850ea1f",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 6,
     "total_chars": 1819527
    }
   },
@@ -1024,7 +1024,7 @@
     "chapters": 672,
     "title_list_hash": "fffadc413954024d88e83174a661b7354be6971446a0f7c4de0c82f689a84c34",
     "ad_dropped": 0,
-    "merged_fragments": 3,
+    "merged_fragments": 6,
     "total_chars": 2764942
    }
   },
@@ -1037,7 +1037,7 @@
     "chapters": 380,
     "title_list_hash": "0528ff2b5ee98848f212704c5f6d424e4c81cf3c86449bf0d6b882426cc4791f",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 3,
     "total_chars": 1108454
    }
   },
@@ -1089,7 +1089,7 @@
     "chapters": 38,
     "title_list_hash": "8f757c8e38b342009d9ad661d6be5dc014ef0899143b160bf8c2d57035906de9",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 244449
    }
   },
@@ -1115,7 +1115,7 @@
     "chapters": 29,
     "title_list_hash": "34ba8f24706ad2b9865c9b73113f14c769011c809a2250f8e86d97c39b8d8e88",
     "ad_dropped": 0,
-    "merged_fragments": 629,
+    "merged_fragments": 632,
     "total_chars": 326933
    }
   },
@@ -1141,7 +1141,7 @@
     "chapters": 98,
     "title_list_hash": "e9206febf932f4b12448d80b11f4709f3e8ca5351b3f1ae8d2d51e0060ffaa4b",
     "ad_dropped": 2,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 299440
    }
   },
@@ -1167,7 +1167,7 @@
     "chapters": 347,
     "title_list_hash": "e251250bfe0704253f23bad8e5c4a57c3bcf2aed07e1f6fdc9cd220a6e384cdd",
     "ad_dropped": 3,
-    "merged_fragments": 0,
+    "merged_fragments": 23,
     "total_chars": 1210180
    }
   },
@@ -1180,7 +1180,7 @@
     "chapters": 2,
     "title_list_hash": "1d1a93c538b1ca0240d3205042f524df3123c92a39b4b1d6394006f3f6981f9d",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 7,
     "total_chars": 2170423
    }
   },
@@ -1193,7 +1193,7 @@
     "chapters": 0,
     "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     "ad_dropped": 1,
-    "merged_fragments": 1,
+    "merged_fragments": 2,
     "total_chars": 276385
    }
   },
@@ -1268,11 +1268,11 @@
    "kind": "txt",
    "path": "E:\\文档\\txt\\小说\\名字是假的\\成人小说\\最嘿嘿的小说\\系列\\赤色火焰作品集\\左阳回忆录.txt",
    "fp": {
-    "chapters": 35,
-    "title_list_hash": "4c2937de0785a674137d6e3764605ad01cd64b8ab10079cd75202d5a1ffecc59",
+    "chapters": 38,
+    "title_list_hash": "8888f5eb5eb9d1b5ec8dd2d6a5463b076396657467a7c07abdb78254213ef13d",
     "ad_dropped": 0,
-    "merged_fragments": 40,
-    "total_chars": 164551
+    "merged_fragments": 39,
+    "total_chars": 164543
    }
   },
   {
@@ -1284,7 +1284,7 @@
     "chapters": 22,
     "title_list_hash": "c4ba137c6e3799345a5fa509607ca82230f45da181e8a7114149d4e4b0316465",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 6,
     "total_chars": 323810
    }
   },
@@ -1336,7 +1336,7 @@
     "chapters": 100,
     "title_list_hash": "726466d085fa1329f1f55fbf11c681c6ab18b86adee039e61cb5c855ca01c013",
     "ad_dropped": 0,
-    "merged_fragments": 4937,
+    "merged_fragments": 4938,
     "total_chars": 439135
    }
   },
@@ -1349,7 +1349,7 @@
     "chapters": 776,
     "title_list_hash": "d30e6b6c9a8e94d34c2a69d7861bd9c2c2adf57c050a5e0558676b9b4fd77a71",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 15,
     "total_chars": 2377256
    }
   },
@@ -1362,7 +1362,7 @@
     "chapters": 199,
     "title_list_hash": "0ce1f8f72cc5a96e3c2f8e630b3d9c97d277e5efbd72913078e8ac78d164534d",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 466029
    }
   },
@@ -1401,7 +1401,7 @@
     "chapters": 167,
     "title_list_hash": "5c0aecfe3294b09adf9c82c62a132b8dba68dde376ff63be87084d58af705933",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 818932
    }
   },
@@ -1414,7 +1414,7 @@
     "chapters": 40,
     "title_list_hash": "bc625ca26817b0edb4d71bb4d9c70d767cc1c235a77546dd056aec5ed93c3e33",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 156004
    }
   },
@@ -1453,7 +1453,7 @@
     "chapters": 27,
     "title_list_hash": "5155f4bc4819cf513743b187ed98ebd532df279380e590f76c1d0f387af01ca7",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 10,
     "total_chars": 211663
    }
   },
@@ -1466,7 +1466,7 @@
     "chapters": 253,
     "title_list_hash": "0e62fcbc1caeb5ac09dac61d7e92578416d441b8afee0d2d21b22fba97f439a0",
     "ad_dropped": 8,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 881164
    }
   },
@@ -1492,7 +1492,7 @@
     "chapters": 42,
     "title_list_hash": "dfc85ec119f9a33312a99ada68707d2d37a3ebcc390c33c9b5e2e29f96afd198",
     "ad_dropped": 3,
-    "merged_fragments": 0,
+    "merged_fragments": 4,
     "total_chars": 241265
    }
   },
@@ -1518,7 +1518,7 @@
     "chapters": 2185,
     "title_list_hash": "5908abd431afc0445dbe0988aef5dbbd0c982ce51692963d6e8494c61f17595a",
     "ad_dropped": 0,
-    "merged_fragments": 1,
+    "merged_fragments": 4,
     "total_chars": 8202530
    }
   },
@@ -1531,7 +1531,7 @@
     "chapters": 115,
     "title_list_hash": "a4e153c4ed78f94e8461dad5d00dcd55d6c40ffce97b09523c011a1b207e7074",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 310349
    }
   },
@@ -1544,7 +1544,7 @@
     "chapters": 462,
     "title_list_hash": "af33cf7e26ea350e7093b0e309b874941235e8f1bb23327551ef0f4b540c0a49",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1821523
    }
   },
@@ -1570,7 +1570,7 @@
     "chapters": 104,
     "title_list_hash": "dd3dcda9cc9db0dcdfd7759cf4cf8f15824a169b31bdb5e8503987af0d4ea0d3",
     "ad_dropped": 6,
-    "merged_fragments": 0,
+    "merged_fragments": 16,
     "total_chars": 187494
    }
   },
@@ -1596,7 +1596,7 @@
     "chapters": 120,
     "title_list_hash": "3a50489a6a819d6b7855d1378245ac13bda269be515fc34c57adf9027e2a3e8d",
     "ad_dropped": 53,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 331061
    }
   },
@@ -1609,7 +1609,7 @@
     "chapters": 412,
     "title_list_hash": "04b5388521f837379b9b303ef41f5f76538547b29e65b2e5ee043c4ad5ce2d5f",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1170859
    }
   },
@@ -1622,7 +1622,7 @@
     "chapters": 97,
     "title_list_hash": "836e27efeb8b5dcb1ec8b47cabc1f97f3359b2fdcf563d87b341a6d18ec81bc6",
     "ad_dropped": 1,
-    "merged_fragments": 1,
+    "merged_fragments": 3,
     "total_chars": 1077404
    }
   },
@@ -1635,7 +1635,7 @@
     "chapters": 104,
     "title_list_hash": "11f13080e89adbf243e222184bd91364a781db96a9794f867cb0438965928ff9",
     "ad_dropped": 0,
-    "merged_fragments": 129,
+    "merged_fragments": 140,
     "total_chars": 629123
    }
   },
@@ -1648,7 +1648,7 @@
     "chapters": 91,
     "title_list_hash": "3f229039ffcfb6f09af5328b44c5d90f34823a0a82b0cea0b05c3abc9ff04e03",
     "ad_dropped": 0,
-    "merged_fragments": 2,
+    "merged_fragments": 3,
     "total_chars": 724839
    }
   },
@@ -1661,7 +1661,7 @@
     "chapters": 2,
     "title_list_hash": "0539ee45d95277a9cb919f73923c142ee1bb09df1d9afb1cfbdead798d49aa65",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 21,
     "total_chars": 435066
    }
   },
@@ -1700,7 +1700,7 @@
     "chapters": 8,
     "title_list_hash": "9c2a5134558550e05328446b1da09ca86b74975317580a6ba30851807ecdb801",
     "ad_dropped": 13,
-    "merged_fragments": 6,
+    "merged_fragments": 17,
     "total_chars": 114420
    }
   },
@@ -1726,7 +1726,7 @@
     "chapters": 8,
     "title_list_hash": "9c9cb3a9ce4d54bdf14efc1247f10f3c199de4e7c9d658d360f9a36fa385bf2d",
     "ad_dropped": 30,
-    "merged_fragments": 9,
+    "merged_fragments": 41,
     "total_chars": 124804
    }
   },
@@ -1791,7 +1791,7 @@
     "chapters": 8,
     "title_list_hash": "9c2a5134558550e05328446b1da09ca86b74975317580a6ba30851807ecdb801",
     "ad_dropped": 13,
-    "merged_fragments": 6,
+    "merged_fragments": 22,
     "total_chars": 114913
    }
   },
@@ -1805,7 +1805,7 @@
     "title_list_hash": "1495c2cc222214d68638852802727965958a3efa36189eee1e603203eb5f36cb",
     "ad_dropped": 57,
     "merged_fragments": 32,
-    "total_chars": 614773
+    "total_chars": 614448
    }
   },
   {
@@ -1934,8 +1934,8 @@
     "chapters": 364,
     "title_list_hash": "f89a35b94bd386fe0ec81776dc7079d693be7a3373dfeb0f5af91791ab0470a3",
     "ad_dropped": 0,
-    "merged_fragments": 0,
-    "total_chars": 606291
+    "merged_fragments": 22,
+    "total_chars": 606285
    }
   },
   {
@@ -1999,7 +1999,7 @@
     "chapters": 93,
     "title_list_hash": "43f43e17c533100bde359bfbdc84bc0edb53a01a0da9c2ce12b1ddd1506391a8",
     "ad_dropped": 19,
-    "merged_fragments": 9,
+    "merged_fragments": 10,
     "total_chars": 298865
    }
   },
@@ -2129,7 +2129,7 @@
     "chapters": 156,
     "title_list_hash": "78e2b008430c430c6c752cfd8d3509e0a02e293aa5d87205ae378baf1f5b0a3a",
     "ad_dropped": 0,
-    "merged_fragments": 9,
+    "merged_fragments": 13,
     "total_chars": 406721
    }
   },
@@ -2181,7 +2181,7 @@
     "chapters": 1,
     "title_list_hash": "3a2211a0469522dd2d280626d57b66529e8514973b30d4157bb78efdbd8e9141",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 201860
    }
   },
@@ -2195,7 +2195,7 @@
     "title_list_hash": "3198404d700de264fa53d944a153b304bec57594b9675817dba86ac7bb0d1df9",
     "ad_dropped": 5,
     "merged_fragments": 0,
-    "total_chars": 275503
+    "total_chars": 275501
    }
   },
   {
@@ -2208,7 +2208,7 @@
     "title_list_hash": "0c3fa420375de04691fba7c914691b7d745cc2a80075cd073e138ce2f13e662f",
     "ad_dropped": 5,
     "merged_fragments": 0,
-    "total_chars": 117404
+    "total_chars": 117403
    }
   },
   {
@@ -2221,7 +2221,7 @@
     "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
     "ad_dropped": 34,
     "merged_fragments": 32,
-    "total_chars": 528756
+    "total_chars": 528431
    }
   },
   {
@@ -2234,7 +2234,7 @@
     "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
     "ad_dropped": 34,
     "merged_fragments": 32,
-    "total_chars": 528756
+    "total_chars": 528431
    }
   },
   {
@@ -2247,7 +2247,7 @@
     "title_list_hash": "1495c2cc222214d68638852802727965958a3efa36189eee1e603203eb5f36cb",
     "ad_dropped": 57,
     "merged_fragments": 32,
-    "total_chars": 614773
+    "total_chars": 614448
    }
   },
   {
@@ -2260,7 +2260,7 @@
     "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
     "ad_dropped": 34,
     "merged_fragments": 32,
-    "total_chars": 529503
+    "total_chars": 529178
    }
   },
   {
@@ -2273,7 +2273,7 @@
     "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
     "ad_dropped": 34,
     "merged_fragments": 32,
-    "total_chars": 528756
+    "total_chars": 528431
    }
   },
   {
@@ -2298,7 +2298,7 @@
     "chapters": 8,
     "title_list_hash": "9c2a5134558550e05328446b1da09ca86b74975317580a6ba30851807ecdb801",
     "ad_dropped": 13,
-    "merged_fragments": 6,
+    "merged_fragments": 22,
     "total_chars": 114913
    }
   },
@@ -2337,7 +2337,7 @@
     "chapters": 108,
     "title_list_hash": "0bada516f3dd588cce5eb8689bed4399b065302834bd57d5f596236f4b7a1a33",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 5,
     "total_chars": 362220
    }
   },
@@ -2415,7 +2415,7 @@
     "chapters": 75,
     "title_list_hash": "3528e427170aa99926241b2c59fbadf162f8774f6a483dbe66e00621579987cd",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 568145
    }
   },
@@ -2506,7 +2506,7 @@
     "chapters": 115,
     "title_list_hash": "37bb9f87ecca33bf247e9743e433de6c0c5c4730547b0471b140cdc8259c273a",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 776868
    }
   },
@@ -2558,7 +2558,7 @@
     "chapters": 37,
     "title_list_hash": "b9a96323722ecc07c7714bd89793eb75441c15658bf8e3de9a4c42781df8eb0f",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 1060835
    }
   },
@@ -2571,7 +2571,7 @@
     "chapters": 200,
     "title_list_hash": "dc3d743d69c4ab3195dcfcc42d44e2efcf4e11b170921285ba30003f68a85ebb",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 534348
    }
   },
@@ -2597,7 +2597,7 @@
     "chapters": 54,
     "title_list_hash": "18333e1ddb7f6cda621321c9d43d6490605c5f3334ce5c0c1a93ca9b7baa0ed3",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 390995
    }
   },
@@ -2610,7 +2610,7 @@
     "chapters": 20,
     "title_list_hash": "3e5552a9b7ceee22409bda19c07f5f8d410ae87f392b596b16bbb6d4c31a1a35",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 326410
    }
   },
@@ -2623,7 +2623,7 @@
     "chapters": 73,
     "title_list_hash": "be34010d38afc31d93bcb1c0c70ed2615ef63809619e2ce780d952b752542d57",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 1340279
    }
   },
@@ -2662,7 +2662,7 @@
     "chapters": 103,
     "title_list_hash": "cdb0253392df899858c5b62f8ad9f5f3aadc0480501aaa23c57ca94c51a23793",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 23,
     "total_chars": 893231
    }
   },
@@ -2675,7 +2675,7 @@
     "chapters": 273,
     "title_list_hash": "7390031554bc878cbffb6da819f57f033e04c2c7a26ebc29d5fe260c772e889f",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 4,
     "total_chars": 2769690
    }
   },
@@ -2857,7 +2857,7 @@
     "chapters": 90,
     "title_list_hash": "39bd492d230c5700287a3c0938f8dc19f2a0ca326271e68e6fce022cb845407f",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 3,
     "total_chars": 619393
    }
   },
@@ -2896,7 +2896,7 @@
     "chapters": 224,
     "title_list_hash": "b5edb2602da26725ca1e97e852c950c7694d81bead1a3cf65548f2bb66ebd669",
     "ad_dropped": 5,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1134276
    }
   },
@@ -2935,7 +2935,7 @@
     "chapters": 194,
     "title_list_hash": "b2ad865ae660b9d485baa9149b83405c0556107b769496f43fd1ffbc40b8918f",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 831634
    }
   },
@@ -3039,7 +3039,7 @@
     "chapters": 404,
     "title_list_hash": "6fcd3269cb6d596082f05c1105eee985e8e2a0ef6127c599e2aafb4181adeb2c",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 5,
     "total_chars": 2017843
    }
   },
@@ -3065,7 +3065,7 @@
     "chapters": 90,
     "title_list_hash": "f72c2f805eda5bd458aa7297ed5841c77bd5b8e4ceee72c7e18994e58354ab4d",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 1046176
    }
   },
@@ -3143,7 +3143,7 @@
     "chapters": 131,
     "title_list_hash": "d58c414aee89d779d13fec40cd2a6476679c84ed47701eb3bf9a69d5fb2167be",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 352063
    }
   },
@@ -3169,7 +3169,7 @@
     "chapters": 356,
     "title_list_hash": "505fade7c367e9195cb003ddda2d7b3ed6be709781148264c6099cd31e2ee659",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1003791
    }
   },
@@ -3208,8 +3208,8 @@
     "chapters": 263,
     "title_list_hash": "04afd60060676065b3a8752ea6eae6ea7e239f8ccbd6a2a087fefc97a65bbbad",
     "ad_dropped": 3,
-    "merged_fragments": 0,
-    "total_chars": 1260356
+    "merged_fragments": 3,
+    "total_chars": 1260355
    }
   },
   {
@@ -3260,7 +3260,7 @@
     "chapters": 148,
     "title_list_hash": "4c10a295863dedeab0bcd5d3bbab9128c6ad7c71da61976b9c6cb47b81108d62",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 801060
    }
   },
@@ -3273,7 +3273,7 @@
     "chapters": 91,
     "title_list_hash": "de3667c0d62f62607307853946553303b6bfce133cb83d03800d85b2af51e51f",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 745875
    }
   },
@@ -3416,7 +3416,7 @@
     "chapters": 200,
     "title_list_hash": "253dd6d239429f66ef3621904002db9f0508ee1d435dbde0e8772c015b6776fd",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1004609
    }
   },
@@ -3468,7 +3468,7 @@
     "chapters": 93,
     "title_list_hash": "7216bcaeefe94ef775fa2ce2f674e68d2c66b1014ac6638e28060a30422a6101",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 984453
    }
   },
@@ -3533,7 +3533,7 @@
     "chapters": 268,
     "title_list_hash": "725dc384965f6206fe5444cccb5892ba57e96b9b131f23bdc67fca0c804ffe51",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 1371130
    }
   },
@@ -3572,7 +3572,7 @@
     "chapters": 114,
     "title_list_hash": "159faed06d50019b24dc3df52cd367b33636d134d52966cf6e9ba3320472ce48",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 3,
     "total_chars": 1229135
    }
   },
@@ -3585,7 +3585,7 @@
     "chapters": 43,
     "title_list_hash": "cddb4de91c6fcff2d6a466dc40acb09d1341c070010f130b7dcfe05edcdf9fce",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 550399
    }
   },
@@ -3650,7 +3650,7 @@
     "chapters": 899,
     "title_list_hash": "77dd79a1db52428a624bc326b213cb85327c0acaba64fa034f59b06ee1038db6",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1799800
    }
   },
@@ -3676,7 +3676,7 @@
     "chapters": 171,
     "title_list_hash": "85803496768583939a4cae9f60313b31eb2a5ca534e228d1c076ee47eb473b4a",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 518747
    }
   },
@@ -3715,7 +3715,7 @@
     "chapters": 27,
     "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 254463
    }
   },
@@ -3767,7 +3767,7 @@
     "chapters": 31,
     "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
     "ad_dropped": 0,
-    "merged_fragments": 1,
+    "merged_fragments": 146,
     "total_chars": 130589
    }
   },
@@ -3780,7 +3780,7 @@
     "chapters": 31,
     "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
     "ad_dropped": 0,
-    "merged_fragments": 1,
+    "merged_fragments": 146,
     "total_chars": 130589
    }
   },
@@ -3819,7 +3819,7 @@
     "chapters": 160,
     "title_list_hash": "ed6fc205dd09f32bfee7bca620dce7d3cc8a13e8157b71eccfa034fbacd6bca2",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1490966
    }
   },
@@ -3832,7 +3832,7 @@
     "chapters": 183,
     "title_list_hash": "4e0bf96c3ab43c6c1cdc444b2c5cd513be92204ff38d484ebe3122e0dfa022ae",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 977231
    }
   },
@@ -3845,7 +3845,7 @@
     "chapters": 85,
     "title_list_hash": "1eb00bce0ed80b4035c4a1d47c47b36f2ad3dc7d8d5f5ed81a52a405ec71c0cd",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 9,
     "total_chars": 199743
    }
   },
@@ -3859,7 +3859,7 @@
     "title_list_hash": "0c3fa420375de04691fba7c914691b7d745cc2a80075cd073e138ce2f13e662f",
     "ad_dropped": 5,
     "merged_fragments": 0,
-    "total_chars": 117404
+    "total_chars": 117403
    }
   },
   {
@@ -3897,8 +3897,8 @@
     "chapters": 305,
     "title_list_hash": "cfbcfa8c5b85dfef70be94e9baa75caa9aecb0d9a19652332432a86d857bb7d6",
     "ad_dropped": 2993,
-    "merged_fragments": 612,
-    "total_chars": 8003492
+    "merged_fragments": 621,
+    "total_chars": 8003448
    }
   },
   {
@@ -3976,7 +3976,7 @@
     "title_list_hash": "7e74e4e8d9a6ad40b66909aabb5c8dbcd09d7df0b32abd71fb575cfc753325fa",
     "ad_dropped": 103,
     "merged_fragments": 0,
-    "total_chars": 172092
+    "total_chars": 172088
    }
   },
   {
@@ -3988,7 +3988,7 @@
     "chapters": 99,
     "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
     "ad_dropped": 81,
-    "merged_fragments": 51,
+    "merged_fragments": 55,
     "total_chars": 188838
    }
   },
@@ -4027,7 +4027,7 @@
     "chapters": 27,
     "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 254463
    }
   },
@@ -4040,7 +4040,7 @@
     "chapters": 27,
     "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 254463
    }
   },
@@ -4053,7 +4053,7 @@
     "chapters": 27,
     "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 254463
    }
   },
@@ -4066,7 +4066,7 @@
     "chapters": 31,
     "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
     "ad_dropped": 0,
-    "merged_fragments": 1,
+    "merged_fragments": 146,
     "total_chars": 130589
    }
   },
@@ -4079,7 +4079,7 @@
     "chapters": 31,
     "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
     "ad_dropped": 0,
-    "merged_fragments": 1,
+    "merged_fragments": 146,
     "total_chars": 130589
    }
   },
@@ -4092,7 +4092,7 @@
     "chapters": 85,
     "title_list_hash": "1eb00bce0ed80b4035c4a1d47c47b36f2ad3dc7d8d5f5ed81a52a405ec71c0cd",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 9,
     "total_chars": 199743
    }
   },
@@ -4105,7 +4105,7 @@
     "chapters": 27,
     "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 254463
    }
   },
@@ -4157,7 +4157,7 @@
     "chapters": 183,
     "title_list_hash": "4e0bf96c3ab43c6c1cdc444b2c5cd513be92204ff38d484ebe3122e0dfa022ae",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 977231
    }
   },
@@ -4170,7 +4170,7 @@
     "chapters": 160,
     "title_list_hash": "ed6fc205dd09f32bfee7bca620dce7d3cc8a13e8157b71eccfa034fbacd6bca2",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1490966
    }
   },
@@ -4183,7 +4183,7 @@
     "chapters": 31,
     "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
     "ad_dropped": 0,
-    "merged_fragments": 1,
+    "merged_fragments": 146,
     "total_chars": 130589
    }
   },
@@ -4196,7 +4196,7 @@
     "chapters": 85,
     "title_list_hash": "1eb00bce0ed80b4035c4a1d47c47b36f2ad3dc7d8d5f5ed81a52a405ec71c0cd",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 9,
     "total_chars": 199743
    }
   },
@@ -4209,7 +4209,7 @@
     "chapters": 27,
     "title_list_hash": "5289592b24152f8d7c3a898cacaacb869789585813cb89a57e87c8b8134524e4",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 254463
    }
   },
@@ -4261,7 +4261,7 @@
     "chapters": 183,
     "title_list_hash": "4e0bf96c3ab43c6c1cdc444b2c5cd513be92204ff38d484ebe3122e0dfa022ae",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 977231
    }
   },
@@ -4274,7 +4274,7 @@
     "chapters": 160,
     "title_list_hash": "ed6fc205dd09f32bfee7bca620dce7d3cc8a13e8157b71eccfa034fbacd6bca2",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 1490966
    }
   },
@@ -4898,7 +4898,7 @@
     "chapters": 99,
     "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
     "ad_dropped": 81,
-    "merged_fragments": 51,
+    "merged_fragments": 55,
     "total_chars": 188542
    }
   },
@@ -4911,7 +4911,7 @@
     "chapters": 99,
     "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
     "ad_dropped": 81,
-    "merged_fragments": 51,
+    "merged_fragments": 55,
     "total_chars": 188838
    }
   },
@@ -4924,7 +4924,7 @@
     "chapters": 9,
     "title_list_hash": "82e28260e1e1a476c91e8b0931b4d1f712e941205483581bcdfeef3aff1b4d13",
     "ad_dropped": 13,
-    "merged_fragments": 7,
+    "merged_fragments": 23,
     "total_chars": 114671
    }
   },
@@ -4990,7 +4990,7 @@
     "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
     "ad_dropped": 34,
     "merged_fragments": 32,
-    "total_chars": 528756
+    "total_chars": 528431
    }
   },
   {
@@ -5003,7 +5003,7 @@
     "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
     "ad_dropped": 34,
     "merged_fragments": 32,
-    "total_chars": 528756
+    "total_chars": 528431
    }
   },
   {
@@ -5016,7 +5016,7 @@
     "title_list_hash": "48860d65a17267d925e483b25c99ca6945a6f07c5c3661d278fb9c6d4f4c9948",
     "ad_dropped": 34,
     "merged_fragments": 32,
-    "total_chars": 528756
+    "total_chars": 528431
    }
   },
   {
@@ -5067,7 +5067,7 @@
     "chapters": 99,
     "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
     "ad_dropped": 81,
-    "merged_fragments": 51,
+    "merged_fragments": 55,
     "total_chars": 188838
    }
   },
@@ -5081,7 +5081,7 @@
     "title_list_hash": "1495c2cc222214d68638852802727965958a3efa36189eee1e603203eb5f36cb",
     "ad_dropped": 57,
     "merged_fragments": 32,
-    "total_chars": 614773
+    "total_chars": 614448
    }
   },
   {
@@ -5106,7 +5106,7 @@
     "chapters": 99,
     "title_list_hash": "c0d2f53b15ef11ff9a1ca36981cf435dde2ba9eee611e105fff5fc378244828d",
     "ad_dropped": 81,
-    "merged_fragments": 51,
+    "merged_fragments": 55,
     "total_chars": 188542
    }
   },
@@ -5120,7 +5120,7 @@
     "title_list_hash": "7e74e4e8d9a6ad40b66909aabb5c8dbcd09d7df0b32abd71fb575cfc753325fa",
     "ad_dropped": 103,
     "merged_fragments": 0,
-    "total_chars": 172092
+    "total_chars": 172088
    }
   },
   {
@@ -5194,11 +5194,11 @@
    "kind": "epub",
    "path": "G:\\wish_project\\txt2epub-epubread\\backups\\rt-samples\\宰执天下\\p2\\out.epub",
    "fp": {
-    "chapters": 627,
-    "title_list_hash": "bf2092237ea6902b6bf4f9491dc6538d56c3f2b1b0d7547330c058d2a29908ec",
+    "chapters": 0,
+    "title_list_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     "ad_dropped": 0,
     "merged_fragments": 0,
-    "total_chars": 7306871
+    "total_chars": 0
    }
   },
   {
@@ -5548,7 +5548,7 @@
     "chapters": 32,
     "title_list_hash": "1896b4a93ca8118bf35ef55e0ddbe98a104c2a2ca9b8d631f626373fc32013bd",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 145,
     "total_chars": 130589
    }
   },
@@ -5561,7 +5561,7 @@
     "chapters": 31,
     "title_list_hash": "1070daaf0c992d1039c07c52e477feda8f61a98af9c6a1302e7d7b81c1c42563",
     "ad_dropped": 0,
-    "merged_fragments": 1,
+    "merged_fragments": 146,
     "total_chars": 130589
    }
   },
@@ -5717,7 +5717,7 @@
     "chapters": 8,
     "title_list_hash": "9c9cb3a9ce4d54bdf14efc1247f10f3c199de4e7c9d658d360f9a36fa385bf2d",
     "ad_dropped": 30,
-    "merged_fragments": 9,
+    "merged_fragments": 41,
     "total_chars": 124804
    }
   },
@@ -5730,7 +5730,7 @@
     "chapters": 9,
     "title_list_hash": "82e28260e1e1a476c91e8b0931b4d1f712e941205483581bcdfeef3aff1b4d13",
     "ad_dropped": 13,
-    "merged_fragments": 7,
+    "merged_fragments": 23,
     "total_chars": 114671
    }
   },
@@ -5782,7 +5782,7 @@
     "chapters": 697,
     "title_list_hash": "335f7e5666ed35e4f767bb9a9c279eeba0f22086264f56262f4d0998257adc23",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 2,
     "total_chars": 3716954
    }
   },
@@ -5808,7 +5808,7 @@
     "chapters": 287,
     "title_list_hash": "3b6b4e7362e9cda60282da91c1343e566b6396b52cfe56e0521c4d485ca9da8f",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 4,
     "total_chars": 1623283
    }
   },
@@ -5821,7 +5821,7 @@
     "chapters": 61,
     "title_list_hash": "2c95f9571c5e60068e603d0db7f2e216dd5f528df851eb2d5df15883a046fb73",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 514432
    }
   },
@@ -5834,7 +5834,7 @@
     "chapters": 2,
     "title_list_hash": "e3d9919443b022d654dbaac349a3fe7417b4f820d91c7e7f5b606494bdcc4249",
     "ad_dropped": 0,
-    "merged_fragments": 0,
+    "merged_fragments": 4,
     "total_chars": 471821
    }
   },
@@ -5847,7 +5847,7 @@
     "chapters": 524,
     "title_list_hash": "48e487e2c62409ce432a97ae3da397b97080688517ce68511a2bd6ab2972dced",
     "ad_dropped": 1,
-    "merged_fragments": 3315,
+    "merged_fragments": 3719,
     "total_chars": 4927368
    }
   },
@@ -5873,7 +5873,7 @@
     "chapters": 280,
     "title_list_hash": "e67bf3aa6a4578ac8426d0c05dae41aeda0a31be4c9951541b540279a32f9401",
     "ad_dropped": 1,
-    "merged_fragments": 0,
+    "merged_fragments": 1,
     "total_chars": 983602
    }
   }

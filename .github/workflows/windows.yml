@@ -154,8 +154,6 @@ jobs:
           else
             python -B tools/check_version.py
           fi
-      - name: 取得三字体并校验 SHA256
-        run: python -B tools/fetch_fonts.py
       - name: 取得 Pyodide 运行时并校验 SHA256
         run: python -B tools/fetch_pyodide.py
       - name: 网页版构建可复现自检

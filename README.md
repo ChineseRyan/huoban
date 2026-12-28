@@ -47,7 +47,7 @@
 
 ### 可选依赖
 
-- `fontTools` 把中文字体子集化内嵌进 EPUB，不装就只写系统字体回退链（包小得多，但正文走阅读器默认宋体）。
+- `fontTools` 供内部字体插件把用户显式选择的字体子集化内嵌进 EPUB；不装或未选择字体时只写系统字体回退链。
 - `Pillow`，给桌面版画封面用——命令行完全不需要它，桌面版缺了则画不出封面。
 
 （AZW3 导出不依赖任何外部程序：走自研的 KF8 写入器，装没装 Calibre 都能导。）
@@ -57,6 +57,12 @@
 ![首屏：把书拖到这里](docs/images/ui-drop.png)
 
 ![复核页：左边分类导航，中间原文与删除后并排](docs/images/ui-review.png)
+
+## 阅读器兼容提示
+
+- **Kobo**：直接拷入的普通 `.epub` 在 Kobo 上走的是兼容阅读模式，部分书翻页较慢或偶发卡在加载。若某本书长时间停在 Loading，可先用免费工具（Calibre 或 kepubify）把书转换成 `.kepub.epub` 格式再拷入设备阅读；转换前先保留原 `.epub` 备份，请用转换工具真正转换，不要只改文件名后缀。
+- **微信读书（含墨水屏版）**：行距与首行缩进以微信读书阅读页设置为准；若觉得段距偏大，可调小「行距」档位试试。
+- **掌阅（含 Tango 2S）**：本地书的段距与页边距会受掌阅自身阅读设置影响；若个别书页底留白仍偏大，可在阅读设置里调小段间距或页边距档位。
 
 ## 设计原则
 
@@ -79,7 +85,7 @@
 ## 许可证
 
 - 项目本体：[MIT](LICENSE)。
-- `fonts/` 下三份中文字库——思源宋体（正文）按 [OFL 1.1](docs/licenses/OFL-NotoSerifCJK.txt)，霞鹜文楷（楷体）按 [OFL 1.1](docs/licenses/OFL-LXGWWenKai.txt)，花园明朝 B（扩展 B 区补字）按 [OFL 1.1](docs/licenses/OFL-HanaMinB.txt) 与 [Hanazono Font License](docs/licenses/Hanazono-Font-License.txt) 双许可——仓库不提供，发行包中包含，许可证原文一并打在 `_internal/fonts/` 下。它们**不是** MIT。
+- 0.7.0 起发行包与网页版不再随带任何字体；界面、桌面封面与网页封面文字都改用系统字体。历史字体许可证原文仍保留在 `docs/licenses/` 供查，不进发行包。
 
 ## 致谢
 

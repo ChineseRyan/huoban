@@ -503,10 +503,11 @@ def case_image_ratio_classes() -> None:
         for name in ("tall.png", "square.png", "wide.jpg", "strip.gif"):
             assert f"OEBPS/Images/{name}" in names
         assert names.index("OEBPS/Images/tall.png") < names.index("OEBPS/Text/cover.xhtml")
-        # CSS 四档宽度 + 视口上限
+        # CSS 四档宽度；0.7.0 去掉图片视口高度限制
         for needle in ("max-width: 60%", "max-width: 70%", "max-width: 90%", "max-width: 100%"):
             assert needle in css, needle
-        assert "max-height: 95vh" in css
+        assert "max-height: 95vh" not in css
+        assert "max-height" not in css[css.index("figure.img img"):css.index("figure.img img") + 120]
 
 
 def case_decorative_and_orphan() -> None:

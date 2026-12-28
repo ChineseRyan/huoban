@@ -49,10 +49,9 @@ exe 一闪就退；一次是只拖了 exe 出来、缺 `_internal`。它们跟�
 
 **可用性自查**（发出去之前跑一遍）：
 
-- `dist/huoban/_internal/fonts/` 里应当有 **2 个 `.otf` + 1 个 `.ttf`**，以及 **4 份许可证
-  `.txt`**（`OFL-NotoSerifCJK.txt` / `OFL-HanaMinB.txt` / `Hanazono-Font-License.txt` /
-  `OFL-LXGWWenKai.txt`）。
-  缺了就是 `build/gui.spec` 的许可证收集段出了问题 —— SIL OFL 1.1 要求分发字体副本时附带许可证。
+- **包内不应出现 `_internal/fonts/`**（即 `dist/huoban/_internal/fonts/` 必须不存在；0.7.0 起不再随包分发
+  字体母版与字体许可证原文，历史许可证原文只留仓库 `docs/licenses/` 供查）。如果出现该目录，
+  说明 `build/gui.spec` 的字体收集段没清干净。
 - zip 文件名里的版本号与 `huoban/__init__.py` 的 `__version__` **两方一致**。
 - 包内与 `dist/` 根下都没有任何说明文件（2026-11-17 新口径）。
 

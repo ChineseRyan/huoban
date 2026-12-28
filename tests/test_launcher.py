@@ -200,17 +200,14 @@ def case_e2e_inputs_are_explicit_and_not_personal() -> None:
 
 
 def case_frozen_selftest_requires_bundled_fonts() -> None:
-    """B03：源码可回退系统字体，frozen 发行自检缺包内字体必须失败。"""
+    """0.7.0：frozen 自检不再要求随包字体；缺包内字体不失败。"""
     had = hasattr(sys, "frozen")
     saved = getattr(sys, "frozen", None)
     sys.frozen = True
     try:
-        assert not launcher._step_is_ok(
-            "fonts", {"release": {"missing": ["HanaMinB.otf"]}},
-        ), "发行自检缺包内字体仍判通过"
-        assert launcher._step_is_ok(
-            "fonts", {"release": {"missing": []}},
-        ), "三字体齐全时发行自检应通过"
+        detail = {"serif": {"path": None, "bundled": False},
+                  "release": {"bundled_fonts": False}}
+        assert launcher._step_is_ok("fonts", detail), "缺随包字体不该再让自检失败"
     finally:
         if had:
             sys.frozen = saved
@@ -226,8 +223,9 @@ def case_pipeline_selftest_rejects_bad_results() -> None:
         "epub_entries": 9,
         "azw3": {"available": True, "bytes": 24154},
         "epub_import": {"chapters": 2},
-        # A22 起字体链路也是关键判定的一部分
+        # 0.7.0 起字体链路仍留证据，另验证无选择时 fonts=True 正常降级
         "fonts": {"requested": True, "available": True, "embedded": 3, "font_face": 3},
+        "no_selection": {"requested": True, "embedded": 0, "ok": True},
     }
     assert launcher._step_is_ok("pipeline", healthy), "正常 pipeline 应通过"
     for label, detail in (
@@ -237,6 +235,8 @@ def case_pipeline_selftest_rejects_bad_results() -> None:
         ("没有字体证据", {k: v for k, v in healthy.items() if k != "fonts"}),
         ("字体没进包", {**healthy, "fonts": {
             "requested": True, "available": True, "embedded": 0, "font_face": 0}}),
+        ("无选择降级失败", {**healthy, "no_selection": {
+            "requested": True, "embedded": 1, "ok": False}}),
     ):
         assert not launcher._step_is_ok("pipeline", detail), f"{label} 仍判通过"
 
@@ -265,15 +265,12 @@ def case_pipeline_selftest_covers_font_embedding() -> None:
     assert isinstance(fonts, dict), f"自检没有报告字体链路：{detail}"
     assert fonts.get("requested") is True, fonts
     assert "embedded" in fonts and "font_face" in fonts, fonts
-
-    from huoban.fonts import available_fonts
-
-    if available_fonts():
+    if fonts.get("available"):
         assert fonts["embedded"] >= 1, f"带字体打包却没有字体条目：{fonts}"
         assert fonts["font_face"] >= 1, f"CSS 里没有 @font-face：{fonts}"
     else:
-        # 本机没字体：必须明确记成降级，不许静默当成已覆盖
         assert fonts.get("degraded") is True, fonts
+    assert (detail.get("no_selection") or {}).get("ok") is True, detail.get("no_selection")
 
     # 反向自证：丢掉字体证据的 pipeline 明细不许判过
     stripped = dict(detail)

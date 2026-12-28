@@ -11,12 +11,11 @@
 产物（全部同源，无外部 CDN）：
     index.html          由 gui/ui.html 复制后注入网页入口（不改仓库本体）
     favicon.ico         桌面窗口图标 gui/assets/huoban.ico 原样复制（网页标签页图标）
-    web/                boot.js、worker.js、py/*.py、manifest.json
-    huoban/*.py         引擎全部模块
+    web/                boot.js、worker.js、cover_canvas.js、py/*.py、manifest.json
+    huoban/**/*.py      引擎全部模块（含 plugins 子包）
     gui/*.py            纯逻辑模块（manifest guiModules）
     platform_layer.py
     gui/assets/         19 份封面素材（textures/backgrounds/seal）
-    fonts/              三份内嵌字体母版
     pyodide/            Pyodide 314.0.8 运行时与 Pillow/fontTools wheels
 
 可复现：不写时间戳；manifest.json 汇总除自身外全部产物的 path/bytes/sha256，
@@ -33,7 +32,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RUNTIME = ROOT / "backups" / "pyodide-314.0.8"
 GUI_MODULES = ["__init__.py", "prefs.py", "review.py", "cover.py", "jobs.py", "workspace.py", "workdir.py", "api.py"]
-FONT_MASTERS = ["NotoSerifCJKsc-Regular.otf", "LXGWWenKai-Regular.ttf", "HanaMinB.otf"]
 REQUIRED_RUNTIME = [
     "pyodide.mjs",
     "pyodide.js",
@@ -45,23 +43,25 @@ REQUIRED_RUNTIME = [
     "fonttools-4.62.1-py3-none-any.whl",
 ]
 INJECT_ANCHOR = "\n<script>\n(function () {"
-FONT_CSS_OLD = 'src: url("../fonts/NotoSerifCJKsc-Regular.otf") format("opentype");'
 FAVICON_SOURCE = "gui/assets/huoban.ico"
 FAVICON_NAME = "favicon.ico"
 ENTRY_TEMPLATE = r"""<!-- 活板网页版静态产物：由 tools/build_web.py 从 gui/ui.html 生成；勿手改本文件，改源请改 gui/ui.html -->
 <script>
 (function () {
   var base = __BASE__;
+  var buildId = __BUILD_ID__;
   var secure = (window.isSecureContext === true) || /^https:$/i.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var online = (typeof navigator.onLine !== "boolean") || navigator.onLine;
-  window.__HUOBAN_WEB_ENTRY__ = { secure: secure, online: online, base: base };
+  window.__HUOBAN_WEB_ENTRY__ = { secure: secure, online: online, base: base, buildId: buildId };
   if (secure && online) {
     window.HUOBAN_WEB_CONFIG = {
-      workerUrl: base + "web/worker.js",
+      buildId: buildId,
+      workerUrl: base + "web/worker.js?v=" + buildId,
       pyodideBase: base + "pyodide/",
-      manifestUrl: base + "web/manifest.json"
+      manifestUrl: base + "web/manifest.json?v=" + buildId
     };
-    document.write('<script src="' + base + 'web/boot.js"><\/script>');
+    document.write('<script src="' + base + 'web/cover_canvas.js?v=' + buildId + '"><\/script>');
+    document.write('<script src="' + base + 'web/boot.js?v=' + buildId + '"><\/script>');
   } else {
     window.__HUOBAN_WEB_BLOCKED__ = secure ? "offline" : "insecure";
     document.documentElement.setAttribute("data-web-blocked", window.__HUOBAN_WEB_BLOCKED__);
@@ -107,21 +107,61 @@ def gui_asset_list(root: Path) -> list[str]:
     return out
 
 
-def build_entry_script(base_prefix: str) -> str:
+def build_entry_script(base_prefix: str, build_id: str = "") -> str:
     base_expr = json.dumps(base_prefix) if base_prefix else "new URL('.', location.href).href"
-    return ENTRY_TEMPLATE.replace("__BASE__", base_expr)
+    return (
+        ENTRY_TEMPLATE
+        .replace("__BUILD_ID__", json.dumps(build_id or "dev"))
+        .replace("__BASE__", base_expr)
+    )
 
 
-def build_ui_html(ui_text: str, base_prefix: str) -> bytes:
-    font_url = (base_prefix + "fonts/NotoSerifCJKsc-Regular.otf") if base_prefix else "fonts/NotoSerifCJKsc-Regular.otf"
-    font_css_new = 'src: url("%s") format("opentype");' % font_url
-    if FONT_CSS_OLD not in ui_text:
-        raise SystemExit("构建失败：gui/ui.html 里找不到预期的内置字体 @font-face 引用（%s）" % FONT_CSS_OLD)
-    text = ui_text.replace(FONT_CSS_OLD, font_css_new)
-    anchor_count = text.count(INJECT_ANCHOR)
+def _file_digest(path: Path) -> str:
+    return sha256_hex(path.read_bytes())
+
+
+def _build_id_labels(root: Path) -> list[tuple[str, Path]]:
+    labels = [("gui/ui.html", root / "gui" / "ui.html"),
+              ("platform_layer.py", root / "platform_layer.py")]
+    for name in GUI_MODULES:
+        labels.append(("gui/" + name, root / "gui" / name))
+    for rel in ("boot.js", "worker.js", "cover_canvas.js"):
+        labels.append(("web/" + rel, root / "web" / rel))
+    for rel in ("web/py/web_boot.py", "web/py/web_api.py"):
+        labels.append((rel, root / rel))
+    for path in sorted((root / "huoban").rglob("*.py")):
+        labels.append(("huoban/" + path.relative_to(root / "huoban").as_posix(), path))
+    for rel in ("textures", "backgrounds"):
+        d = root / "gui" / "assets" / rel
+        if d.is_dir():
+            for p in sorted(d.glob("*.png")):
+                labels.append(("gui/assets/%s/%s" % (rel, p.name), p))
+    seal = root / "gui" / "assets" / "seal_plate_615x576.png"
+    if seal.is_file():
+        labels.append(("gui/assets/seal_plate_615x576.png", seal))
+    return labels
+
+
+def compute_build_id(root: Path, runtime_dir: Path) -> str:
+    """随构建内容变化的确定性版本串（源码内容 + 运行时清单，不含时间/随机）。"""
+    h = hashlib.sha256()
+    for label, path in _build_id_labels(root):
+        if path.is_file():
+            h.update(label.encode("utf-8") + b"\0" + _file_digest(path).encode("ascii") + b"\n")
+    for p in sorted(runtime_dir.rglob("*")):
+        if p.is_file():
+            rel = p.relative_to(runtime_dir).as_posix()
+            h.update(("runtime/" + rel + "\0" + _file_digest(p)).encode("utf-8") + b"\n")
+    return h.hexdigest()[:16]
+
+
+def build_ui_html(ui_text: str, base_prefix: str, build_id: str = "") -> bytes:
+    if not build_id:
+        build_id = hashlib.sha256(ui_text.encode("utf-8")).hexdigest()[:16]
+    anchor_count = ui_text.count(INJECT_ANCHOR)
     if anchor_count != 1:
         raise SystemExit("构建失败：gui/ui.html 里主脚本锚点出现 %d 次（预期恰好 1 次）" % anchor_count)
-    text = text.replace(INJECT_ANCHOR, build_entry_script(base_prefix) + INJECT_ANCHOR, 1)
+    text = ui_text.replace(INJECT_ANCHOR, build_entry_script(base_prefix, build_id) + INJECT_ANCHOR, 1)
     favicon_href = (base_prefix + FAVICON_NAME) if base_prefix else FAVICON_NAME
     favicon_tag = '<link rel="icon" href="%s" type="image/x-icon">' % html.escape(favicon_href, quote=True)
     if "</head>" not in text:
@@ -136,14 +176,13 @@ def required_sources(root: Path, runtime_dir: Path) -> list[tuple[str, Path]]:
         ("gui/ui.html", ui_path),
         ("web/boot.js", root / "web" / "boot.js"),
         ("web/worker.js", root / "web" / "worker.js"),
+        ("web/cover_canvas.js", root / "web" / "cover_canvas.js"),
         ("web/py/web_boot.py", root / "web" / "py" / "web_boot.py"),
         ("web/py/web_api.py", root / "web" / "py" / "web_api.py"),
         ("platform_layer.py", root / "platform_layer.py"),
     ]
     for name in GUI_MODULES:
         required.append(("gui/" + name, root / "gui" / name))
-    for name in FONT_MASTERS:
-        required.append(("fonts/" + name, root / "fonts" / name))
     for name in REQUIRED_RUNTIME:
         required.append(("pyodide/" + name, runtime_dir / name))
     return required
@@ -156,9 +195,13 @@ def ensure_required_sources(required: list[tuple[str, Path]]) -> None:
 
 
 def huoban_module_files(root: Path) -> list[Path]:
-    huoban_files = sorted((root / "huoban").glob("*.py"))
+    base = root / "huoban"
+    huoban_files = sorted(
+        p for p in base.rglob("*.py")
+        if "__pycache__" not in p.parts
+    )
     if not huoban_files:
-        raise SystemExit("构建失败：huoban/*.py 一个模块都没有")
+        raise SystemExit("构建失败：huoban/**/*.py 一个模块都没有")
     return huoban_files
 
 
@@ -197,7 +240,8 @@ def assemble_entries(
     for label, path in required[1:]:
         entries.append((label, "path", path))
     for p in huoban_files:
-        entries.append(("huoban/" + p.name, "path", p))
+        rel = p.relative_to(root / "huoban").as_posix()
+        entries.append(("huoban/" + rel, "path", p))
     for rel in assets:
         entries.append(("gui/assets/" + rel, "path", root / "gui" / "assets" / rel))
     for p in runtime_files:
@@ -222,17 +266,24 @@ def collect_entries(root: Path, runtime_dir: Path, base_prefix: str) -> list[tup
     assets = project_assets(root)
     runtime_files = runtime_payload_files(runtime_dir)
     favicon = favicon_source(root)
-    ui_bytes = build_ui_html((root / "gui" / "ui.html").read_text(encoding="utf-8"), base_prefix)
+    build_id = compute_build_id(root, runtime_dir)
+    ui_bytes = build_ui_html(
+        (root / "gui" / "ui.html").read_text(encoding="utf-8"), base_prefix, build_id,
+    )
     return assemble_entries(root, ui_bytes, required, huoban_files, assets, runtime_files, runtime_dir, favicon)
 
 
-def build_manifest(entries: list[tuple[str, str, object]], inventory: list[dict], root: Path) -> dict:
-    huoban_names = sorted(p.name for p in (root / "huoban").glob("*.py"))
+def build_manifest(entries: list[tuple[str, str, object]], inventory: list[dict], root: Path, build_id: str = "") -> dict:
+    huoban_names = sorted(
+        p.relative_to(root / "huoban").as_posix()
+        for p in (root / "huoban").rglob("*.py")
+        if "__pycache__" not in p.parts
+    )
     assets = gui_asset_list(root)
-    fonts = [{"name": n, "bytes": (root / "fonts" / n).stat().st_size} for n in FONT_MASTERS]
     return {
         "apiVersion": 1,
         "phase": "1e",
+        "buildId": build_id,
         "huobanBase": "../huoban/",
         "guiBase": "../gui/",
         "rootBase": "../",
@@ -243,15 +294,13 @@ def build_manifest(entries: list[tuple[str, str, object]], inventory: list[dict]
         "optionalPackages": ["pillow", "fonttools"],
         "guiAssetsBase": "../gui/assets/",
         "guiAssets": assets,
-        "fontBase": "../fonts/",
-        "coverFonts": ["NotoSerifCJKsc-Regular.otf"],
-        "fonts": fonts,
         "files": inventory,
     }
 
 
 def build(out_dir: Path, base_prefix: str, runtime_dir: Path, root: Path = ROOT) -> dict:
     entries = collect_entries(root, runtime_dir, base_prefix)
+    build_id = compute_build_id(root, runtime_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     inventory: list[dict] = []
     for rel, kind, payload in entries:
@@ -264,7 +313,7 @@ def build(out_dir: Path, base_prefix: str, runtime_dir: Path, root: Path = ROOT)
     # GitHub Pages（legacy 分支部署）默认跑 Jekyll：会吞掉以 _ 开头的文件（huoban/__init__.py 等）。
     # 放一个 .nojekyll 让 Pages 原样发布静态文件。
     (out_dir / ".nojekyll").write_bytes(b"")
-    manifest = build_manifest(entries, inventory, root)
+    manifest = build_manifest(entries, inventory, root, build_id)
     manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
     (out_dir / "web").mkdir(parents=True, exist_ok=True)
     (out_dir / "web" / "manifest.json").write_bytes(manifest_bytes)
@@ -280,7 +329,7 @@ def build(out_dir: Path, base_prefix: str, runtime_dir: Path, root: Path = ROOT)
         "manifestBytes": len(manifest_bytes),
         "manifestSha256": sha256_hex(manifest_bytes),
         "inventoryFiles": len(inventory),
-        "fonts": [item["name"] for item in manifest["fonts"]],
+        "buildId": build_id,
         "guiAssets": len(manifest["guiAssets"]),
         "huobanModules": len(manifest["modules"]),
         "pyodideFiles": len([i for i in inventory if i["path"].startswith("pyodide/")]),

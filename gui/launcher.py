@@ -73,6 +73,21 @@ _CRITICAL_IMPORTS = (
 )
 
 
+def _pipeline_fonts_ok(detail: dict) -> bool:
+    fonts = detail.get("fonts")
+    if not isinstance(fonts, dict) or fonts.get("requested") is not True:
+        return False
+    if fonts.get("available"):
+        if not (isinstance(fonts.get("embedded"), int) and fonts["embedded"] >= 1):
+            return False
+        if not (isinstance(fonts.get("font_face"), int) and fonts["font_face"] >= 1):
+            return False
+    elif fonts.get("degraded") is not True:
+        return False
+    no_sel = detail.get("no_selection")
+    return not (isinstance(no_sel, dict) and no_sel.get("ok") is not True)
+
+
 def _step_is_ok(name: str, detail) -> bool:
     """关键步骤的返回值算不算过关（没抛异常还不够）。
 
@@ -87,27 +102,16 @@ def _step_is_ok(name: str, detail) -> bool:
         # 必须是 (路径, 是文件, 字节数>0)：空文件与缺文件同样打不开窗口。
         return bool(len(ui) >= 3 and ui[1] and ui[2] > 0)
     if name == "fonts":
-        # 源码运行允许系统字体回退；frozen 发行包必须自带三份字库。
-        return not getattr(sys, "frozen", False) or not (
-            (detail.get("release") or {}).get("missing") or []
-        )
+        # 0.7.0 起不要求随包字体：系统字体/封面可用性只作报告，不再让自检失败。
+        return True
     if name == "pipeline":
         chapters = detail.get("chapters")
         epub_bytes = detail.get("epub_bytes")
         epub_entries = detail.get("epub_entries")
         azw3 = detail.get("azw3") or {}
         imported = detail.get("epub_import") or {}
-        # A22：字体嵌入与子集化必须真的跑过并留下证据。只把默认开关改成
-        # true 不算覆盖 —— 记录不到「字体条目几条、@font-face 几处」就判失败。
-        fonts = detail.get("fonts")
-        if not isinstance(fonts, dict) or fonts.get("requested") is not True:
-            return False
-        if fonts.get("available"):
-            if not (isinstance(fonts.get("embedded"), int) and fonts["embedded"] >= 1):
-                return False
-            if not (isinstance(fonts.get("font_face"), int) and fonts["font_face"] >= 1):
-                return False
-        elif fonts.get("degraded") is not True:
+        # 字体嵌入与子集化必须真的跑过并留下证据；无选择时 fonts=True 正常降级。
+        if not _pipeline_fonts_ok(detail):
             return False
         return (
             isinstance(chapters, int)
@@ -212,6 +216,7 @@ def _selftest() -> int:
     _sandbox = tempfile.TemporaryDirectory(prefix="huoban-selftest-env-")
     os.environ["HUOBAN_PREFS_PATH"] = str(Path(_sandbox.name) / "prefs.json")
     os.environ["HUOBAN_WORK_ROOT"] = str(Path(_sandbox.name) / "work")
+    os.environ["HUOBAN_FONT_PLUGIN_DIR"] = str(Path(_sandbox.name) / "plugin-fonts")
 
     report: dict = {"frozen": bool(getattr(sys, "frozen", False)), "steps": []}
 
@@ -263,7 +268,7 @@ def _selftest() -> int:
         mods = (
             "webview", "PIL", "PIL.Image", "fontTools",
             "huoban.clean", "huoban.epub", "huoban.azw3",
-            "huoban.epubread",
+            "huoban.epubread", "huoban.plugins.fonts",
             "gui.api", "gui.cover",
         )
         out = {}
@@ -285,43 +290,75 @@ def _selftest() -> int:
             "icon": [str(ico), ico.is_file(), ico.stat().st_size if ico.is_file() else 0],
         }
 
-    def s_fonts():
-        """封面用的字体是从哪儿来的。
+    def _make_selftest_font(path: Path) -> None:
+        """用 fontTools 临时造一份含测试汉字的 TTF（仅自检用）。"""
+        from fontTools.fontBuilder import FontBuilder
+        from fontTools.pens.ttGlyphPen import TTGlyphPen
 
-        用户报"封面字跟我这边不一样"时，这一条能直接回答是包内自带那份、还是
-        系统里装的另一份（字重/字形会有差异）。两条都空 = 这台机器出不了封面。
-        """
+        chars = sorted(set(
+            "第一章 开始正文一段二段结束又一段天才秒记住本站自检书作者无选择"
+            "标题"
+            + "".join(chr(c) for c in range(0x20, 0x7F))
+            + "\u3000"
+        ))
+        names = [f"u{ord(ch):04x}" for ch in chars]
+        fb = FontBuilder(1000, isTTF=True)
+        fb.setupGlyphOrder([".notdef"] + names)
+        fb.setupCharacterMap({ord(ch): name for ch, name in zip(chars, names, strict=True)})
+        glyphs = {}
+        for name in [".notdef"] + names:
+            pen = TTGlyphPen(None)
+            pen.moveTo((50, 0))
+            pen.lineTo((50, 700))
+            pen.lineTo((450, 700))
+            pen.lineTo((450, 0))
+            pen.closePath()
+            glyphs[name] = pen.glyph()
+        fb.setupGlyf(glyphs)
+        fb.setupHorizontalMetrics({name: (500, 0) for name in [".notdef"] + names})
+        fb.setupHorizontalHeader(ascent=800, descent=-200)
+        fb.setupNameTable({
+            "familyName": "HuobanSelftest",
+            "styleName": "Regular",
+            "uniqueFontIdentifier": "HuobanSelftest-Regular",
+            "fullName": "HuobanSelftest Regular",
+            "psName": "HuobanSelftest-Regular",
+            "version": "Version 1.0",
+        })
+        fb.setupOS2(sTypoAscender=800, sTypoDescender=-200,
+                    usWinAscent=800, usWinDescent=200, fsType=0)
+        fb.setupPost()
+        fb.save(path)
+
+    def s_fonts():
+        """封面用的系统字体从哪儿来（0.7.0 起不再随包带字体）。"""
         from gui import cover
-        from huoban.fonts import RELEASE_FONTS
 
         out = {}
         for kind in ("serif", "sans"):
             path = cover._font_path(kind)
-            bundled = Path(cover.__file__).resolve().parents[1] / "fonts"
-            out[kind] = {
-                "path": path,
-                "bundled": bool(path) and Path(path).parent == bundled,
-            }
+            out[kind] = {"path": path, "bundled": False}
         out["font_dirs"] = [str(d) for d in cover._font_dirs()[:3]]
-        if getattr(sys, "frozen", False):
-            bundled = Path(sys._MEIPASS) / "fonts"
-        else:
-            bundled = Path(__file__).resolve().parents[1] / "fonts"
-        out["release"] = {
-            "required": list(RELEASE_FONTS),
-            "missing": [name for name in RELEASE_FONTS if not (bundled / name).is_file()],
-        }
+        out["system_available"] = bool(out["serif"]["path"] or out["sans"]["path"])
+        out["release"] = {"bundled_fonts": False}
         return out
 
     def s_pipeline():
         from gui.api import Api
-        from huoban.fonts import available_fonts
+        from huoban.plugins import fonts as plugin_fonts
 
-        # A22：字体链路过去从来不被自检覆盖（固定 fonts: False）。这里真跑一次
-        # 带字体的打包：本机没有可用字库时明确记成降级，绝不静默当成已覆盖。
-        fonts_available = bool(available_fonts())
-        book = "第一章 开始\n\n正文一段。\n\n天才一秒记住本站\n\n正文二段。\n\n第二章 结束\n\n又一段。\n"
+        # 0.7.0：有 fontTools 时用临时造的测试字体走一次内部插件；没有时明确
+        # 记为降级。另单独验证「无字体选择 + fonts=True」正常降级出包。
         with tempfile.TemporaryDirectory(prefix="huoban-selftest-") as tmp:
+            font_path = Path(tmp) / "selftest-font.ttf"
+            fonts_available = False
+            try:
+                _make_selftest_font(font_path)
+                plugin_fonts.import_font("body", font_path)
+                fonts_available = True
+            except Exception:  # noqa: BLE001 - 没 fontTools 就降级，不挡自检
+                fonts_available = False
+            book = "第一章 开始\n\n正文一段。\n\n天才一秒记住本站\n\n正文二段。\n\n第二章 结束\n\n又一段。\n"
             src = Path(tmp) / "selftest.txt"
             src.write_bytes(book.encode("gbk"))
             api = Api()
@@ -335,8 +372,7 @@ def _selftest() -> int:
                 raise RuntimeError(f"清洗失败：{poll['error']}")
             payload = poll["payload"]
             built = api.build_epub(
-                jid, {"title": "自检", "author": "", "language": "zh-CN",
-                      "fonts": fonts_available},
+                jid, {"title": "自检", "author": "", "language": "zh-CN", "fonts": True},
             )
             for _ in range(1200):
                 poll2 = api.job_poll(built["job_id"])
@@ -347,15 +383,18 @@ def _selftest() -> int:
                 raise RuntimeError(f"打包失败：{poll2['error']}")
             ep = poll2["payload"]
             _validate_epub(Path(ep["epub"]))
-            # A22：把「字体到底进没进包」量出来，作为 pipeline 关键判定的一部分。
             import zipfile
 
-            with zipfile.ZipFile(Path(ep["epub"])) as archive:
-                names = archive.namelist()
-                css = ""
-                for name in names:
-                    if name.endswith(".css"):
-                        css += archive.read(name).decode("utf-8", "replace")
+            def _scan(epub_path):
+                with zipfile.ZipFile(Path(epub_path)) as archive:
+                    names = archive.namelist()
+                    css = ""
+                    for name in names:
+                        if name.endswith(".css"):
+                            css += archive.read(name).decode("utf-8", "replace")
+                return names, css
+
+            names, css = _scan(ep["epub"])
             embedded = [n for n in names if n.startswith("OEBPS/Fonts/")]
             out = {
                 "chapters": payload["stats"]["chapters"],
@@ -370,6 +409,26 @@ def _selftest() -> int:
                     "font_face": css.count("@font-face"),
                     "degraded": bool(not fonts_available and not embedded),
                 },
+            }
+            # 无选择时 fonts=True 必须正常出无字体 EPUB。
+            plugin_fonts.save_config({"version": 1, "roles": {}})
+            built2 = api.build_epub(
+                jid, {"title": "自检无选择", "author": "", "language": "zh-CN", "fonts": True},
+            )
+            for _ in range(1200):
+                poll_ns = api.job_poll(built2["job_id"])
+                if poll_ns["done"]:
+                    break
+                time.sleep(0.05)
+            if poll_ns.get("error"):
+                raise RuntimeError(f"无选择打包失败：{poll_ns['error']}")
+            ep_ns = poll_ns["payload"]
+            _validate_epub(Path(ep_ns["epub"]))
+            names_ns, _css_ns = _scan(ep_ns["epub"])
+            out["no_selection"] = {
+                "requested": True,
+                "embedded": len([n for n in names_ns if n.startswith("OEBPS/Fonts/")]),
+                "ok": not any(n.startswith("OEBPS/Fonts/") for n in names_ns),
             }
             # 顺手验一下 AZW3：打包版里最容易出问题的是「自研 KF8 在 frozen
             # 环境里能不能写盘」。2026-11-28 起不依赖外部 Calibre，也不再是

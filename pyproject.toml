@@ -22,7 +22,7 @@ dev = ["pywebview", "Pillow", "fonttools", "ruff"]
 build = ["pyinstaller"]
 
 [tool.setuptools]
-packages = ["huoban", "gui"]
+packages = ["huoban", "huoban.plugins", "gui"]
 py-modules = ["platform_layer"]
 include-package-data = true
 
