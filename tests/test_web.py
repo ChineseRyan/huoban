@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -41,11 +45,20 @@ def _fake_project(tmp: Path) -> tuple[Path, Path]:
     _write(root / "gui" / "assets" / "backgrounds" / "light_01.png", b"background")
     for name in build_web.GUI_MODULES:
         _write(root / "gui" / name, f"# gui {name}\n")
+    _write(
+        root / "gui" / "api.py",
+        "_ABOUT_LINKS = {\n"
+        '    "xiaohongshu": "https://example.test/x",\n'
+        '    "github": "https://example.test/g",\n'
+        '    "ifdian": "https://example.test/i",\n'
+        "}\n"
+        "MAX_INPUT_BYTES = 50 * 1024 * 1024\n",
+    )
     for name in ("boot.js", "worker.js", "cover_canvas.js"):
         _write(root / "web" / name, f"// {name}\n")
     for name in ("web_boot.py", "web_api.py"):
         _write(root / "web" / "py" / name, f"# {name}\n")
-    _write(root / "huoban" / "__init__.py", '__version__ = "0.0.0"\n')
+    _write(root / "huoban" / "__init__.py", '__version__ = "9.8.7"\n')
     _write(root / "huoban" / "epub.py", "# epub\n")
     _write(root / "huoban" / "plugins" / "__init__.py", "# plugins\n")
     _write(root / "huoban" / "plugins" / "fonts.py", "# plugin fonts\n")
@@ -146,19 +159,94 @@ def case_fetch_pyodide_pins_all_required_runtime_files() -> None:
         int(digest, 16)
 
 
+def case_build_web_injects_static_about_payload() -> None:
+    with tempfile.TemporaryDirectory(prefix="t2e-web-about-") as td:
+        tmp = Path(td)
+        project_root, runtime = _fake_project(tmp)
+        out_dir = tmp / "out"
+        build_web.build(out_dir, "/huoban/", runtime, project_root)
+        html_text = (out_dir / "index.html").read_text(encoding="utf-8")
+        m = re.search(
+            r'manifestUrl: base \+ "web/manifest\.json\?v=" \+ buildId,\s*about:\s*(\{[^\n]*\})',
+            html_text,
+        )
+        assert m, "index.html 里找不到注入的 about 静态数据"
+        about = json.loads(m.group(1))
+        assert isinstance(about, dict), f"构建配置缺 about 静态数据：{about}"
+        assert about.get("version") == "9.8.7", about
+        assert about.get("maxInputMb") == 50, about
+        assert about.get("links") == {
+            "xiaohongshu": "https://example.test/x",
+            "github": "https://example.test/g",
+            "ifdian": "https://example.test/i",
+        }, about
+        ticks = about.get("azw3Ticks") or {}
+        assert ticks.get("epub") == {"checked": False, "locked": False}, ticks
+        assert ticks.get("epub+azw3") == {"checked": True, "locked": False}, ticks
+        assert ticks.get("azw3") == {"checked": True, "locked": True}, ticks
+
+
+def case_static_about_payload_matches_python_sources() -> None:
+    import gui.api as gapi
+    import gui.prefs as gprefs
+    import huoban
+
+    payload = build_web.about_payload(ROOT)
+    assert payload["version"] == huoban.__version__, payload
+    assert payload["links"] == dict(gapi._ABOUT_LINKS), payload
+    assert payload["maxInputMb"] == gapi.MAX_INPUT_BYTES // 1024 // 1024, payload
+    for fmt in gprefs.FORMATS:
+        assert payload["azw3Ticks"][fmt] == gprefs.azw3_checkbox(fmt), (fmt, payload)
+
+
+class _SkippedCase(Exception):
+    pass
+
+
+def _resolve_node() -> str:
+    node = shutil.which("node")
+    if not node:
+        raise _SkippedCase("找不到可用的 node")
+    return node
+
+
+def case_web_boot_about_is_answered_without_worker() -> None:
+    node = _resolve_node()
+    script = Path(__file__).resolve().parent / "web_boot_about_check.js"
+    proc = subprocess.run(
+        [node, str(script), str(ROOT / "web" / "boot.js")],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        env={**os.environ},
+    )
+    assert proc.returncode == 0, f"boot.js 关于页主线程用例失败：\n{proc.stdout}\n{proc.stderr}"
+    assert "ok web boot about no worker" in proc.stdout, proc.stdout
+
+
 _CASES = [
     case_build_web_is_reproducible_and_complete,
     case_build_web_reports_missing_runtime_file,
     case_build_web_cache_buster_changes_with_content,
     case_fetch_pyodide_pins_all_required_runtime_files,
+    case_build_web_injects_static_about_payload,
+    case_static_about_payload_matches_python_sources,
+    case_web_boot_about_is_answered_without_worker,
 ]
 
 
 def main() -> int:
     failed = 0
+    skipped = 0
     for case in _CASES:
         try:
             case()
+        except _SkippedCase as exc:
+            skipped += 1
+            print(f"SKIP {case.__name__}: {exc}")
         except AssertionError as exc:
             failed += 1
             print(f"FAIL {case.__name__}: {exc}")
@@ -168,7 +256,8 @@ def main() -> int:
         else:
             print(f"ok   {case.__name__}")
     total = len(_CASES)
-    print(f"\n{total - failed}/{total} passed")
+    passed = total - failed - skipped
+    print(f"\n{passed}/{total} passed, {skipped} skipped")
     return 1 if failed else 0
 
 

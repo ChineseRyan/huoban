@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import html
 import json
@@ -45,6 +46,7 @@ REQUIRED_RUNTIME = [
 INJECT_ANCHOR = "\n<script>\n(function () {"
 FAVICON_SOURCE = "gui/assets/huoban.ico"
 FAVICON_NAME = "favicon.ico"
+ABOUT_LINK_KEYS = ("xiaohongshu", "github", "ifdian")
 ENTRY_TEMPLATE = r"""<!-- 活板网页版静态产物：由 tools/build_web.py 从 gui/ui.html 生成；勿手改本文件，改源请改 gui/ui.html -->
 <script>
 (function () {
@@ -58,7 +60,8 @@ ENTRY_TEMPLATE = r"""<!-- 活板网页版静态产物：由 tools/build_web.py �
       buildId: buildId,
       workerUrl: base + "web/worker.js?v=" + buildId,
       pyodideBase: base + "pyodide/",
-      manifestUrl: base + "web/manifest.json?v=" + buildId
+      manifestUrl: base + "web/manifest.json?v=" + buildId,
+      about: __ABOUT__
     };
     document.write('<script src="' + base + 'web/cover_canvas.js?v=' + buildId + '"><\/script>');
     document.write('<script src="' + base + 'web/boot.js?v=' + buildId + '"><\/script>');
@@ -107,12 +110,88 @@ def gui_asset_list(root: Path) -> list[str]:
     return out
 
 
-def build_entry_script(base_prefix: str, build_id: str = "") -> str:
+def _module_assignments(path: Path) -> dict[str, ast.expr]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    out: dict[str, ast.expr] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets = [node.target]
+        else:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name):
+                out[target.id] = node.value
+    return out
+
+
+def _eval_number(node: ast.expr):
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        value = _eval_number(node.operand)
+        return value if isinstance(node.op, ast.UAdd) else -value
+    if isinstance(node, ast.BinOp):
+        left = _eval_number(node.left)
+        right = _eval_number(node.right)
+        if isinstance(node.op, ast.Add):
+            return left + right
+        if isinstance(node.op, ast.Sub):
+            return left - right
+        if isinstance(node.op, ast.Mult):
+            return left * right
+        if isinstance(node.op, ast.FloorDiv):
+            return left // right
+    raise ValueError("不是可计算的数字常量")
+
+
+def _azw3_ticks() -> dict:
+    # 与 gui/prefs.py 的 azw3_checkbox 三档一致；tests/test_web.py 会逐档对照 Python 唯一实现。
+    return {
+        "epub": {"checked": False, "locked": False},
+        "epub+azw3": {"checked": True, "locked": False},
+        "azw3": {"checked": True, "locked": True},
+    }
+
+
+def about_payload(root: Path) -> dict:
+    """构建时把关于页静态数据前置到主线程配置：版本号 / 外链 / 上限 / AZW3 勾初值。"""
+    try:
+        init_values = _module_assignments(root / "huoban" / "__init__.py")
+        api_values = _module_assignments(root / "gui" / "api.py")
+        version = str(ast.literal_eval(init_values["__version__"])).strip()
+        links_raw = ast.literal_eval(api_values["_ABOUT_LINKS"])
+        max_bytes = _eval_number(api_values["MAX_INPUT_BYTES"])
+    except (OSError, KeyError, SyntaxError, ValueError) as exc:
+        raise SystemExit("构建失败：读取关于页静态数据失败（%s）" % exc) from exc
+    if not version:
+        raise SystemExit("构建失败：huoban/__init__.py 的 __version__ 为空")
+    if not isinstance(links_raw, dict):
+        raise SystemExit("构建失败：gui/api.py 的 _ABOUT_LINKS 不是字典")
+    missing = [
+        key for key in ABOUT_LINK_KEYS
+        if not isinstance(links_raw.get(key), str) or not links_raw.get(key)
+    ]
+    if missing:
+        raise SystemExit("构建失败：gui/api.py 的 _ABOUT_LINKS 缺少地址：%s" % ", ".join(missing))
+    return {
+        "version": version,
+        "maxInputMb": int(max_bytes) // 1024 // 1024,
+        "azw3": True,
+        "azw3Ticks": _azw3_ticks(),
+        "links": {key: links_raw[key] for key in ABOUT_LINK_KEYS},
+    }
+
+
+def build_entry_script(base_prefix: str, build_id: str = "", about: dict | None = None) -> str:
     base_expr = json.dumps(base_prefix) if base_prefix else "new URL('.', location.href).href"
+    about_json = json.dumps(about or {}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return (
         ENTRY_TEMPLATE
         .replace("__BUILD_ID__", json.dumps(build_id or "dev"))
         .replace("__BASE__", base_expr)
+        .replace("__ABOUT__", about_json)
     )
 
 
@@ -155,13 +234,17 @@ def compute_build_id(root: Path, runtime_dir: Path) -> str:
     return h.hexdigest()[:16]
 
 
-def build_ui_html(ui_text: str, base_prefix: str, build_id: str = "") -> bytes:
+def build_ui_html(ui_text: str, base_prefix: str, build_id: str = "", about: dict | None = None) -> bytes:
     if not build_id:
         build_id = hashlib.sha256(ui_text.encode("utf-8")).hexdigest()[:16]
     anchor_count = ui_text.count(INJECT_ANCHOR)
     if anchor_count != 1:
         raise SystemExit("构建失败：gui/ui.html 里主脚本锚点出现 %d 次（预期恰好 1 次）" % anchor_count)
-    text = ui_text.replace(INJECT_ANCHOR, build_entry_script(base_prefix, build_id) + INJECT_ANCHOR, 1)
+    text = ui_text.replace(
+        INJECT_ANCHOR,
+        build_entry_script(base_prefix, build_id, about) + INJECT_ANCHOR,
+        1,
+    )
     favicon_href = (base_prefix + FAVICON_NAME) if base_prefix else FAVICON_NAME
     favicon_tag = '<link rel="icon" href="%s" type="image/x-icon">' % html.escape(favicon_href, quote=True)
     if "</head>" not in text:
@@ -267,8 +350,9 @@ def collect_entries(root: Path, runtime_dir: Path, base_prefix: str) -> list[tup
     runtime_files = runtime_payload_files(runtime_dir)
     favicon = favicon_source(root)
     build_id = compute_build_id(root, runtime_dir)
+    about = about_payload(root)
     ui_bytes = build_ui_html(
-        (root / "gui" / "ui.html").read_text(encoding="utf-8"), base_prefix, build_id,
+        (root / "gui" / "ui.html").read_text(encoding="utf-8"), base_prefix, build_id, about,
     )
     return assemble_entries(root, ui_bytes, required, huoban_files, assets, runtime_files, runtime_dir, favicon)
 
