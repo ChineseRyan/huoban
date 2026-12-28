@@ -98,6 +98,7 @@ def case_build_web_is_reproducible_and_complete() -> None:
         assert manifest["rootModules"] == ["platform_layer.py"], manifest["rootModules"]
         assert "plugins/fonts.py" in manifest["modules"], manifest["modules"]
         assert "fonts" not in manifest and "fontBase" not in manifest and "coverFonts" not in manifest
+        assert manifest.get("phase") == "1f", manifest.get("phase")
         assert manifest.get("buildId"), manifest
         html_text = (out_a / "index.html").read_bytes().decode("utf-8")
         assert '<link rel="icon" href="/huoban/favicon.ico"' in html_text

@@ -369,6 +369,53 @@ def case_plugin_config_managed_copy_and_degrade():
         td.cleanup()
 
 
+def case_plugin_default_dir_and_path_traversal():
+    td = tempfile.TemporaryDirectory(prefix="t2e-plugin-traversal-")
+    saved_env = os.environ.get("HUOBAN_FONT_PLUGIN_DIR")
+    saved_local = os.environ.get("LOCALAPPDATA")
+    try:
+        root = Path(td.name)
+        local = root / "localappdata"
+        local.mkdir()
+        os.environ.pop("HUOBAN_FONT_PLUGIN_DIR", None)
+        os.environ["LOCALAPPDATA"] = str(local)
+        assert plugin_fonts.plugin_dir() == local / "huoban" / "plugins" / "fonts"
+        os.environ["HUOBAN_FONT_PLUGIN_DIR"] = str(root / "override")
+        assert plugin_fonts.plugin_dir() == root / "override"
+        # config 里 file 不是受管 basename / sha256 不合法：整份拒绝，绝不读到目录外。
+        font_bytes = _fixture().body.read_bytes()
+        outside = root / "outside.ttf"
+        outside.write_bytes(font_bytes)
+        cfg_dir = root / "badcfg"
+        (cfg_dir / "files").mkdir(parents=True)
+        (cfg_dir / "files" / "escape.ttf").write_bytes(font_bytes)
+        (cfg_dir / "config.json").write_text(
+            json.dumps({"version": 1, "roles": {"body": {
+                "name": "outside.ttf", "sha256": "0" * 64, "file": "../outside.ttf",
+            }}}),
+            encoding="utf-8",
+        )
+        sel, warnings = plugin_fonts.resolve_selection(cfg_dir)
+        assert sel == {} and warnings and "损坏" in warnings[0], (sel, warnings)
+        cfg_dir2 = root / "badcfg2"
+        cfg_dir2.mkdir()
+        (cfg_dir2 / "config.json").write_text(
+            json.dumps({"version": 99, "roles": {}}), encoding="utf-8",
+        )
+        sel2, warnings2 = plugin_fonts.resolve_selection(cfg_dir2)
+        assert sel2 == {} and warnings2 and "损坏" in warnings2[0], (sel2, warnings2)
+    finally:
+        if saved_env is None:
+            os.environ.pop("HUOBAN_FONT_PLUGIN_DIR", None)
+        else:
+            os.environ["HUOBAN_FONT_PLUGIN_DIR"] = saved_env
+        if saved_local is None:
+            os.environ.pop("LOCALAPPDATA", None)
+        else:
+            os.environ["LOCALAPPDATA"] = saved_local
+        td.cleanup()
+
+
 def case_all_xml_wellformed_with_fonts():
     fx = _fixture()
     book = _book(_chapter("第一章", ["甲。", Paragraph(text="按语", kind="note")]))
@@ -391,6 +438,7 @@ _CASES = [
     case_fonttools_missing_degrades_with_warning,
     case_missing_chars_explicit_only,
     case_plugin_config_managed_copy_and_degrade,
+    case_plugin_default_dir_and_path_traversal,
     case_all_xml_wellformed_with_fonts,
 ]
 

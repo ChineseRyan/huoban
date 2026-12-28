@@ -563,6 +563,16 @@ def _review_font_payload_error(payload):
     return None
 
 
+def invalidate_reviews():
+    """作废所有会话的复核缓存（worker 在字体插件配置变化后、重算复核前调用）。"""
+    invalidated = 0
+    for sess in _SESSIONS.values():
+        if "review" in sess.extra:
+            sess.extra.pop("review", None)
+            invalidated += 1
+    return _ok({"sessions_invalidated": invalidated})
+
+
 def review(session_id):
     try:
         sess, err = _review_session(session_id)

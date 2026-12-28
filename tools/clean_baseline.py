@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -160,7 +161,9 @@ def reflow_epub_to_txt(epub: Path, out_dir: Path) -> Path:
     imported = read_epub_with_report(epub)  # 不传 image_dir：不落图片
     txt = render_txt(imported.book)
     out_dir.mkdir(parents=True, exist_ok=True)
-    dst = out_dir / (epub.stem + ".txt")
+    # 不同目录下可能同名（如许多 out.epub）；并行核对时共用 stem 会互相覆盖，按完整路径哈希隔离。
+    tag = hashlib.sha1(str(epub.resolve()).encode("utf-8")).hexdigest()[:12]
+    dst = out_dir / f"{epub.stem}-{tag}.txt"
     dst.write_text(txt, encoding="utf-8")
     return dst
 

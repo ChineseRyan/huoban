@@ -282,7 +282,7 @@ def build_manifest(entries: list[tuple[str, str, object]], inventory: list[dict]
     assets = gui_asset_list(root)
     return {
         "apiVersion": 1,
-        "phase": "1e",
+        "phase": "1f",
         "buildId": build_id,
         "huobanBase": "../huoban/",
         "guiBase": "../gui/",

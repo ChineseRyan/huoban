@@ -702,6 +702,9 @@ async function handleRequest(msg) {
     if (msg.method === 'review' || msg.method === 'review_more' || msg.method === 'review_detail' || msg.method === 'validate_adjust') {
       await withFontLock(async function () {
         await syncPluginFonts();
+        if (msg.method === 'review') {
+          py.runPython("import web_api; web_api.invalidate_reviews()");
+        }
         await doSimple(id, msg.method, params);
       });
       return;

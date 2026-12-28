@@ -1565,22 +1565,16 @@ def judge_buildargs(res: dict) -> list[dict]:
         metas.append(args[1] if len(args) >= 2 else None)
     font_values = [m.get("fonts") if isinstance(m, dict) else "<无 meta>" for m in metas]
     v0 = font_values[0] if len(font_values) > 0 else "<没记到>"
-    v1 = font_values[1] if len(font_values) > 1 else "<没记到>"
     checks = [
-        _pass((d.get("run1") or {}).get("view") == "done"
-              and (d.get("run2") or {}).get("view") == "done",
-              "两趟都真的打包完成",
-              f"run1={(d.get('run1') or {}).get('view')}，run2={(d.get('run2') or {}).get('view')}"),
-        _pass(len(font_values) >= 2,
-              "桥记到了两趟 build_epub 的入参",
+        _pass((d.get("run1") or {}).get("view") == "done",
+              "打包真的完成",
+              f"run1={(d.get('run1') or {}).get('view')}"),
+        _pass(len(font_values) == 1,
+              "桥记到一次 build_epub 的入参",
               f"记录 {len(font_values)} 趟：{font_values}"),
         _pass(bool(font_values) and font_values[0] is None,
-              "没碰过字体时 build 收到的是 null",
-              f"第一趟 meta.fonts={v0!r}（④ 页勾={d.get('untouchedBox')}）"),
-        _pass(len(font_values) >= 2 and isinstance(font_values[1], bool)
-              and font_values[1] == d.get("afterClick"),
-              "碰过字体时 build 收到的是布尔且等于界面状态",
-              f"第二趟 meta.fonts={v1!r}，界面={d.get('afterClick')}（点前 {d.get('beforeClick')}）"),
+              "④ 页不再送单本 fonts（0.4.6 起内嵌只听偏好页），build 收到 null",
+              f"meta.fonts={v0!r}"),
     ]
     return checks
 

@@ -256,6 +256,51 @@ def remove_font(role: str, base_dir: str | Path | None = None) -> bool:
     return True
 
 
+def _resolved_config(
+    base_dir: str | Path | None,
+    config: dict | None,
+) -> tuple[dict | None, str | None]:
+    if config is None:
+        p = config_path(base_dir)
+        if not p.is_file():
+            return _empty_config(), None
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError, UnicodeDecodeError) as exc:
+            return None, f"字体插件配置文件损坏（{exc}）：所有角色退回系统字体回退链"
+    else:
+        raw = config
+    normalized, problem = _normalize_config(raw)
+    if problem:
+        return None, f"字体插件配置文件损坏（{problem}）：所有角色退回系统字体回退链"
+    return normalized, None
+
+
+def _resolve_role_copy(root: Path, role: str, record: dict) -> tuple[str | None, str | None]:
+    """校验单个角色的受管副本；返回 (路径, 告警)，二者恰有一个非空。"""
+    copy_path = root / _FILES_DIR / record["file"]
+    try:
+        if not copy_path.is_file():
+            return None, f"受管字体副本丢失：{record['name']}（{role}）退回系统字体回退链"
+        size = copy_path.stat().st_size
+        if size <= 0 or size > MAX_FONT_BYTES:
+            return None, (
+                f"受管字体副本不可用：{record['name']}（{role}，大小 {size} 字节）"
+                "退回系统字体回退链"
+            )
+        actual = _hash_file(copy_path)
+    except OSError as exc:
+        return None, f"受管字体副本读不出来：{record['name']}（{role}，{exc}）退回系统字体回退链"
+    if actual != record["sha256"]:
+        return None, f"受管字体副本哈希不符：{record['name']}（{role}）退回系统字体回退链"
+    problem = font_problem(copy_path)
+    if problem is not None:
+        return None, (
+            f"受管字体副本不可嵌入：{record['name']}（{role}，{problem}）退回系统字体回退链"
+        )
+    return str(copy_path), None
+
+
 def resolve_selection(
     base_dir: str | Path | dict | None = None,
     *,
@@ -265,59 +310,21 @@ def resolve_selection(
     if isinstance(base_dir, dict):
         config = base_dir
         base_dir = None
-    warnings: list[str] = []
-    if config is None:
-        p = config_path(base_dir)
-        if not p.is_file():
-            return {}, warnings
-        try:
-            raw = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError, UnicodeDecodeError) as exc:
-            return {}, [f"字体插件配置文件损坏（{exc}）：所有角色退回系统字体回退链"]
-        config, problem = _normalize_config(raw)
-        if problem:
-            return {}, [f"字体插件配置文件损坏（{problem}）：所有角色退回系统字体回退链"]
-    else:
-        config, problem = _normalize_config(config)
-        if problem:
-            return {}, [f"字体插件配置文件损坏（{problem}）：所有角色退回系统字体回退链"]
+    normalized, error = _resolved_config(base_dir, config)
+    if normalized is None:
+        return {}, [error] if error else []
     root = plugin_dir(base_dir)
     selection: dict[str, str] = {}
+    warnings: list[str] = []
     for role in ROLE_ORDER:
-        record = config["roles"].get(role)
+        record = normalized["roles"].get(role)
         if not record:
             continue
-        copy_path = root / _FILES_DIR / record["file"]
-        try:
-            if not copy_path.is_file():
-                warnings.append(
-                    f"受管字体副本丢失：{record['name']}（{role}）退回系统字体回退链",
-                )
-                continue
-            size = copy_path.stat().st_size
-            if size <= 0 or size > MAX_FONT_BYTES:
-                warnings.append(
-                    f"受管字体副本不可用：{record['name']}（{role}，大小 {size} 字节）退回系统字体回退链",
-                )
-                continue
-            actual = _hash_file(copy_path)
-        except OSError as exc:
-            warnings.append(
-                f"受管字体副本读不出来：{record['name']}（{role}，{exc}）退回系统字体回退链",
-            )
-            continue
-        if actual != record["sha256"]:
-            warnings.append(
-                f"受管字体副本哈希不符：{record['name']}（{role}）退回系统字体回退链",
-            )
-            continue
-        problem = font_problem(copy_path)
-        if problem is not None:
-            warnings.append(
-                f"受管字体副本不可嵌入：{record['name']}（{role}，{problem}）退回系统字体回退链",
-            )
-            continue
-        selection[role] = str(copy_path)
+        copy_path, warning = _resolve_role_copy(root, role, record)
+        if warning:
+            warnings.append(warning)
+        elif copy_path:
+            selection[role] = copy_path
     return selection, warnings
 
 

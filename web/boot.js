@@ -14,14 +14,14 @@
     pyodideBase: '/pyodide/',
     manifestUrl: '/web/manifest.json',
     modifiedDefault: '2026-12-19T00:00:00Z',
-    phase: '1e'
+    phase: '1f'
   };
   var userCfg = (window.HUOBAN_WEB_CONFIG && typeof window.HUOBAN_WEB_CONFIG === 'object') ? window.HUOBAN_WEB_CONFIG : {};
   var cfg = Object.assign({}, DEFAULTS, userCfg);
 
   var CAPABILITIES = {
     web: true,
-    phase: '1e',
+    phase: '1f',
     methods: {
       info: true, app_info: true, import_file: true, job_poll: true,
       build: true, build_epub: true, cancel: true,
@@ -987,7 +987,7 @@
     var jobs = [];
     state.jobs.forEach(function (j) { jobs.push({ id: j.id, kind: j.kind, status: j.status, sessionId: j.sessionId }); });
     return {
-      version: '1e',
+      version: '1f',
       config: { workerUrl: cfg.workerUrl, pyodideBase: cfg.pyodideBase, manifestUrl: cfg.manifestUrl, buildId: cfg.buildId || '', modifiedDefault: cfg.modifiedDefault },
       workerEpoch: state.workerEpoch,
       workerRestarts: state.workerRestarts,
@@ -1009,7 +1009,7 @@
   }
 
   window.HuobanWeb = {
-    version: '1e',
+    version: '1f',
     config: cfg,
     capabilities: cloneCapabilities(),
     registerFile: registerFile,
