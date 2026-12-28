@@ -53,6 +53,7 @@ import io
 import re
 import uuid
 import zipfile
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
@@ -107,7 +108,7 @@ _ILLEGAL_XML_CHARS = frozenset(
 # "blank" 不是元素而是分隔块，单独处理；契约外的 kind 由 _render_paragraphs
 # 报一条警告后按正文处理（脏中间态优先"能出包"，而不是让整本书打包失败）。
 _ELEMENT_BY_KIND = {
-    "body": ("p", ""),
+    "body": ("p", "para"),
     "heading": ("h2", "sub"),
     "note": ("p", "note"),
     # 诗词/韵文：单独一类，样式在 CSS 的 p.verse 里（居中、不缩进、楷体）。
@@ -1438,23 +1439,17 @@ body {
        眼睛从行尾折回行首会找不到下一行。手机上 max-width 不生效。 */
     max-width: 40em;
     margin: 0 auto;
-    /* 章末留白：一章的最后一页不该让正文顶到屏幕最底边（贴着底边的那行
-       看着像"被切断了"，翻页时也分不清是不是还有下文）。 */
-    padding-bottom: 2.5em;
 }
 
-/* 正文：2em 首行缩进是中文排版惯例；inter-ideograph 让两端对齐按字距伸缩，
-   行尾不会剩出参差的锯齿。line-height 1.8 是长段中文的可读性下限。 */
-p {
+/* 正文段落用扁平单类选择器，避开阅读器对裸 p 的内置段落规则。
+   只写单边段距，不写死 line-height，也不写 orphans/widows：
+   行高由 body 兜底，孤行交由阅读器与用户设置决定。 */
+.para {
     text-indent: 2em;
-    margin: 0.62em 0;
+    margin: 0 0 0.5em;
     text-align: justify;
     text-justify: inter-ideograph;
-    line-height: 1.8;
     word-wrap: break-word;
-    /* 孤行控制：段首/段尾只剩一行落在页边时，宁可整段挪页也不留"寡妇行"。 */
-    orphans: 2;
-    widows: 2;
 }
 
 /* 章标题：居中、不缩进、不加粗（中文标题用楷体本身就够"轻"，
@@ -1605,8 +1600,7 @@ div.sep {
 
 /* 插图（EPUB 导入带进来的）。四档按宽高比分流，只改容器宽度不改图片本身：
    竖图（人像/插页）排 60%，方图 70%，宽横图 90%，极端横条（长条漫画格）100%。
-   图片一律 max-width:100% + max-height:95vh —— 上限交给阅读器视口，
-   一张 2480×3508 的封面式插页才不会把屏幕撑爆。
+   图片按版心宽度等比缩放，不写视口单位（老渲染器对 vh 支持有风险）。
    位置原样保留在正文流里，不搬到章末：图在该出现的地方出现，是重排的底线。
    不写 color/边框/底色：图说只是"退到背景里"的一行小字。 */
 figure.img {
@@ -1619,7 +1613,6 @@ figure.img {
 
 figure.img img {
     max-width: 100%;
-    max-height: 95vh;
     height: auto;
 }
 
@@ -1820,15 +1813,19 @@ def _css_text(plan: FontPlan | None, with_back: bool = False) -> str:
     kai_family = ""
     header = ""
     if plan is not None:
-        for font in plan.fonts:
-            if font.family == BODY_FAMILY:
-                body_family = f'"{font.family}", '
-            elif font.family == HEADING_FAMILY:
-                head_family = f'"{font.family}", '
-            elif font.family == EXTB_FAMILY:
-                extb_family = f'"{font.family}", '
-            elif font.family == KAI_FAMILY:
-                kai_family = f'"{font.family}", '
+        # 同一字体文件可被多个角色选中：包里只有一份 EmbeddedFont，但 CSS 里
+        # 每个角色都各有一条 @font-face；占位符按 CSS 实际声明填。
+        for family in (BODY_FAMILY, HEADING_FAMILY, EXTB_FAMILY, KAI_FAMILY):
+            if f'font-family: "{family}"' not in plan.css:
+                continue
+            if family == BODY_FAMILY:
+                body_family = f'"{family}", '
+            elif family == HEADING_FAMILY:
+                head_family = f'"{family}", '
+            elif family == EXTB_FAMILY:
+                extb_family = f'"{family}", '
+            elif family == KAI_FAMILY:
+                kai_family = f'"{family}", '
         # 补字 family 排在正文/标题后面：常用字先由思源（大陆字形）接住，
         # 它没有的扩展 B 区字才落到花园明朝。两条链都要挂，标题里也可能出现
         # 生僻字（人名、篇名）。它的 @font-face 带 unicode-range，不会抢常用字。
@@ -2137,15 +2134,22 @@ def _collect_font_chars(book: Book, nav_doc: str, ncx_doc: str, extra_docs) -> s
     return {ch for ch in chars if ch not in "\t\n\r"}
 
 
-def _plan_embed_fonts(book: Book, fonts: bool, warnings: list[str]) -> FontPlan | None:
-    """按需规划内嵌字体；拿不到就记一条 warning 并返回 None。
+def _plan_embed_fonts(
+    book: Book,
+    fonts: bool,
+    warnings: list[str],
+    font_selection: Mapping[str, object] | None = None,
+) -> FontPlan | None:
+    """按显式角色选择规划内嵌字体；拿不到就记 warning 并返回 None。
 
     **这个函数绝不抛异常**（除了自身的 bug）：字体是锦上添花，缺了不该让整本书
-    打不出来。CLI 那边不做 try/except 兜底，降级责任全在这里。
+    打不出来。fonts=False 完全忽略配置；fonts=True 但选择为空时与关闭同口径，
+    不产生任何字体告警。
     """
     if not fonts:
-        # 显式关闭不是"失败"，不该报警告 —— 用户自己选了 --no-fonts，
-        # 再提示"没找到字体"会让人以为出了什么事。
+        return None
+    selection = dict(font_selection) if isinstance(font_selection, Mapping) else {}
+    if not selection:
         return None
     try:
         nav_doc = _nav_doc("zh-CN", book)
@@ -2154,18 +2158,18 @@ def _plan_embed_fonts(book: Book, fonts: bool, warnings: list[str]) -> FontPlan 
             _cover_doc("zh-CN", _FONT_PROBE_TITLE, _FONT_PROBE_AUTHOR, None),
         ]
         chars = _collect_font_chars(book, nav_doc, ncx_doc, extra)
-        plan = plan_fonts(chars)
+        plan = plan_fonts(chars, roles=selection)
     except Exception as exc:  # noqa: BLE001
-        # 计划这一步本身出问题（字体探测异常、磁盘权限等）也只降级：
+        # 计划这一步本身出问题（字体读取异常、磁盘权限等）也只降级：
         # 字体有没有都比"包打不出来"轻得多。
         warnings.append(
             f"字体子集化没能完成（{exc}）：正文用系统字体渲染",
         )
         return None
     if plan is None:
-        warnings.append(
-            "没找到可内嵌的开源中文字体（思源/Noto），正文用系统字体渲染",
-        )
+        return None
+    if not plan.fonts:
+        warnings.extend(plan.warnings)
         return None
     warnings.extend(plan.warnings)
     return plan
@@ -2187,6 +2191,7 @@ def build_epub(
     modified=None,
     generator: str = "huoban",
     fonts: bool = False,
+    font_selection: Mapping[str, object] | None = None,
 ) -> EpubResult:
     """把章节树打成 EPUB3 字节流。
 
@@ -2208,14 +2213,12 @@ def build_epub(
       图片段一律跳过并警告 —— 没有图片目录就没有图片，不能凭空造。默认 None
       （与 fonts 同一个理由：老调用方的产物不该因为升级而变）。
     - generator 写进 <meta name="generator">；
-    - fonts=True 时把正文/标题的 OFL 中文字体裁成子集打进包，并在 CSS 头部
-      补 @font-face。默认 **False**，两条理由：
-      ① 库层不突变既有产物 —— 老调用方拿到的东西不该因为升级而变大 1 MB；
-      ② tests/test_epub.py 的 case_css_contract 硬断言样式表里没有
-         @font-face、没有 .ttf，默认关才不会弄坏既有契约。
-      需要内嵌的调用方（CLI）显式传 fonts=True。
-      **拿不到字体不算错误**：没装 fontTools、本机没有思源/Noto、字体文件损坏，
-      一律降级成"系统字体回退链 + 一条 warning"，包照常产出。
+    - fonts 是总开关，默认 **False**（老调用方产物不变）；font_selection 是
+      显式角色映射 `{role: 字体文件路径}`（body/heading/kai/extb）。只有
+      fonts=True 且选择非空时才内嵌；fonts=True 但未选字体与 fonts=False
+      产物逐字节一致且无字体告警。**拿不到字体不算错误**：fontTools 不可用、
+      单角色文件缺失/损坏/不可嵌入/子集化失败都只让该角色退回系统字体并留
+      告警，包照常产出。
 
     纯函数：不改 book、不写盘、不 print。同样的入参调两次，data 逐字节相同。
     """
@@ -2259,7 +2262,7 @@ def build_epub(
     # 字体规划要在拼 content.opf 之前完成（manifest 里要写字体条目）。
     # 它是整个流程里最慢的一步（两套字体实测约 6 秒），但顺序上绕不开：
     # 好在它内部自己吞掉所有失败并降级，不会把异常抛到这里。
-    font_plan = _plan_embed_fonts(view, fonts, warnings)
+    font_plan = _plan_embed_fonts(view, fonts, warnings, font_selection)
     # 包内路径 → (manifest 里的 id, href, media-type)。
     font_items = _dedupe_item_ids(
         [

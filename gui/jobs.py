@@ -470,8 +470,29 @@ class Api:
         build_to = epub_path if want_epub else work / api_mod.AZW3_STEP_EPUB
         from huoban.epub import write_epub
 
+        fonts_on = bool(effective['fonts'])
+        font_selection: dict[str, str] = {}
+        font_plugin_warnings: list[str] = []
+        if fonts_on:
+            try:
+                from huoban.plugins.fonts import resolve_selection
+
+                font_selection, font_plugin_warnings = resolve_selection()
+            except Exception as exc:  # noqa: BLE001 - 插件坏了不能挡成书
+                font_plugin_warnings = [f'字体插件配置读取失败（{exc}）：所有角色退回系统字体回退链']
+
         def _write_epub(to: Path):
-            return write_epub(book, to, title=title or None, author=author or None, language=language, cover_path=cover_path, back_cover=back_path, modified=modified, fonts=bool(effective['fonts']), image_dir=session.extra.get('images_dir'))
+            result = write_epub(
+                book, to,
+                title=title or None, author=author or None, language=language,
+                cover_path=cover_path, back_cover=back_path, modified=modified,
+                fonts=fonts_on, font_selection=font_selection if fonts_on else None,
+                image_dir=session.extra.get('images_dir'),
+            )
+            for warning in font_plugin_warnings:
+                if warning not in result.warnings:
+                    result.warnings.append(warning)
+            return result
         epub_existed = build_to.exists()
         epub_part = api_mod._part_path(build_to)
         try:

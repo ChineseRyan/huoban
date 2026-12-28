@@ -17,25 +17,7 @@
   所以启动只 load 一次）。
 -->
 <style>
-  /* 内嵌思源宋体：界面字体不再依赖本机装没装思源/宋体，跨机器字高一致。
-     复用已打进包的 fonts/NotoSerifCJKsc-Regular.otf（电子书正文同一份，不新增体积）。
-     src 用相对 `../fonts/...`：`gui/app.py` 改用 `url=file:///...gui/ui.html` 加载文件，
-     页面 base 落到 `gui/` 目录，相对路径才能解析（`html=` 页面 base 是 about:blank，
-     且 Chromium 拦截从非 file 页面加载 `file://` 字体）。打包后 `_internal/gui` + `_internal/fonts`。
-     `font-display: block`：短暂阻塞等包内字体，不先显示系统字体再「跳一下」（包内本地文件，极快）。 */
-  /* Runtime contract: app.py loads ui.html with url=file:///.../gui/ui.html (not html=about:blank).
-     Page base is gui/; src resolves to repo-root fonts/ or packaged _internal/fonts/.
-     verifyRequiredFont() checks Noto Serif SC once. Changing loading method or src requires
-     rechecking the relative font path and every glyph-based alignment compensation. */
-  @font-face {
-    font-family: "Noto Serif SC";
-    src: url("fonts/NotoSerifCJKsc-Regular.otf") format("opentype");
-    font-weight: 400;
-    font-style: normal;
-    font-display: block;
-  }
-  :root[data-font-status="missing"],
-  :root[data-font-status="unsupported"] { --serif: serif; --sans: sans-serif; }
+  /* 0.7.0 起界面不再内嵌字体：直接走系统字体回退栈，与网页封面 Canvas 同口径。 */
   :root {
     --paper: #F1EFE8;
     --paper-2: #E9E6DD;
@@ -56,8 +38,8 @@
     --faint: #B7AE9B;
     --rule: rgba(27, 29, 30, 0.16);
     --rule-soft: rgba(27, 29, 30, 0.09);
-    --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
-    --sans: "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --serif: "Noto Serif SC", "Songti SC", "SimSun", serif;
+    --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
 
     /* 印色的几档透明度。抽成变量是为了深色模式能整组换掉 ——
        在深底上 rgba(印, 0.035) 几乎不可见，直接换色比逐处调 alpha 可靠。 */
@@ -1901,6 +1883,11 @@
     background: transparent;
     /* 版式需要保住输入框高度与下划线位置（不是为对齐；对齐见 `@supports text-box-trim`）。 */
     padding: 4px 0 5px;
+    /* 0.7.0 系统字体回退：text-box-trim 对齐帽高与基线后，Windows 回退
+       Microsoft YaHei 时 input 占位字墨迹仍略偏上、按钮文字略偏下；用亚像素
+       平移把三段拉回同一墨迹中线（Noto Sans SC / Microsoft YaHei 下 4 倍截图
+       三对中线差均 ≤0.43px，判据 0.5px 不变）。 */
+    transform: translateY(0.47px);
     color: var(--ink-2);
     font-family: var(--sans);
     font-size: var(--fs-12);
@@ -1929,6 +1916,8 @@
   /* 「选目录」去掉下划线，悬停也不出（定稿七条之⑤）。 */
   .outdir-row .quiet {
     flex: 0 0 auto;
+    /* 与 input 的亚像素补偿成对：Windows 系统字体下「选目录」墨迹略偏下。 */
+    transform: translateY(-0.30px);
     font-family: var(--sans);
     font-size: var(--fs-12);
     padding: 0;
@@ -3787,16 +3776,19 @@
 <script>
 (function () {
   var base = new URL('.', location.href).href;
+  var buildId = "4046d64caf4e3a47";
   var secure = (window.isSecureContext === true) || /^https:$/i.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var online = (typeof navigator.onLine !== "boolean") || navigator.onLine;
-  window.__HUOBAN_WEB_ENTRY__ = { secure: secure, online: online, base: base };
+  window.__HUOBAN_WEB_ENTRY__ = { secure: secure, online: online, base: base, buildId: buildId };
   if (secure && online) {
     window.HUOBAN_WEB_CONFIG = {
-      workerUrl: base + "web/worker.js",
+      buildId: buildId,
+      workerUrl: base + "web/worker.js?v=" + buildId,
       pyodideBase: base + "pyodide/",
-      manifestUrl: base + "web/manifest.json"
+      manifestUrl: base + "web/manifest.json?v=" + buildId
     };
-    document.write('<script src="' + base + 'web/boot.js"><\/script>');
+    document.write('<script src="' + base + 'web/cover_canvas.js?v=' + buildId + '"><\/script>');
+    document.write('<script src="' + base + 'web/boot.js?v=' + buildId + '"><\/script>');
   } else {
     window.__HUOBAN_WEB_BLOCKED__ = secure ? "offline" : "insecure";
     document.documentElement.setAttribute("data-web-blocked", window.__HUOBAN_WEB_BLOCKED__);
@@ -6855,26 +6847,6 @@
     system: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"/><path d="M16 12a4 4 0 0 0-4-4"/><path d="M19 5l-1.256 1.256"/><path d="M20 12h2"/></svg>'
   };
 
-  function verifyRequiredFont() {
-    var root = document.documentElement;
-    root.setAttribute("data-font-status", "checking");
-    if (!document.fonts || !document.fonts.check || !document.fonts.ready) {
-      root.setAttribute("data-font-status", "unsupported");
-      console.error("活板：document.fonts 不可用，内置字体无法验证；已退回系统字体。");
-      return;
-    }
-    document.fonts.ready.then(function () {
-      var loaded = document.fonts.check('13.5px "Noto Serif SC"');
-      root.setAttribute("data-font-status", loaded ? "loaded" : "missing");
-      if (!loaded) {
-        console.error("活板：内置 Noto Serif SC 未加载；已退回系统字体。检查 gui/ + ../fonts 路径与 app.py url= 加载方式。");
-      }
-    }).catch(function (err) {
-      root.setAttribute("data-font-status", "missing");
-      console.error("活板：字体加载检查失败；已退回系统字体。", err);
-    });
-  }
-
   function prefersDark() {
     try {
       return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -6940,7 +6912,6 @@
   } catch (e) { /* 老 WebView 没有 matchMedia，跟随系统就退化成浅色 */ }
 
   applyTheme(readTheme());
-  verifyRequiredFont();
   if (state.el("btn-theme")) { state.el("btn-theme").addEventListener("click", cycleTheme); }
 
   // ---------- 网页版差异（阶段 2A）：砍项从 DOM 真正移除 ----------

@@ -308,6 +308,43 @@ def _preview_source_cover(sess):
     }
 
 
+def _measure_key(value):
+    if isinstance(value, str):
+        parts = value.rsplit("|", 3)
+        if len(parts) != 4:
+            return None
+        try:
+            return (parts[0], int(float(parts[1])), int(float(parts[2])), parts[3])
+        except (TypeError, ValueError):
+            return None
+    if isinstance(value, (list, tuple)) and len(value) == 4:
+        try:
+            return (str(value[0]), int(value[1]), int(value[2]), str(value[3]))
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _cover_measure_map(opts):
+    """把 boot 批量量测结果转成 PlanBackend 可用的 {(text,size,weight,family): width}。"""
+    raw = opts.get("measurements") if isinstance(opts, dict) else None
+    out = {}
+    pairs = []
+    if isinstance(raw, dict):
+        pairs = list(raw.items())
+    elif isinstance(raw, (list, tuple)):
+        pairs = [item for item in raw if isinstance(item, (list, tuple)) and len(item) == 2]
+    for key, value in pairs:
+        parsed = _measure_key(key)
+        if parsed is None:
+            continue
+        try:
+            out[parsed] = float(value)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 def _preview_auto_cover(sess, opts, cover_mod):
     book = sess.result.book
     title = str(opts.get("title") or "").strip() or (book.title or "")
@@ -323,14 +360,23 @@ def _preview_auto_cover(sess, opts, cover_mod):
         elif step:
             cur = str(opts.get("current") or (cover_mod.look_key(look) if look else "")) or None
             look = cover_mod.next_look(title, cur, seen_list)
-        data = cover_mod.make_look(look, title, author, width=600, height=800, audit=False)
+        measure = _cover_measure_map(opts)
+        width = int(opts.get("width") or 600)
+        height = int(opts.get("height") or 800)
+        plan = cover_mod.make_look_plan(
+            look, title, author, width=width, height=height,
+            audit=bool(opts.get("audit")), measure=measure,
+        )
     except Exception as exc:  # noqa: BLE001
         return {"error": "封面没画出来：%s: %s" % (type(exc).__name__, exc)}
-    if not data:
+    if not plan or not plan.get("base_png"):
         return {"error": "封面没画出来"}
     key = cover_mod.look_key(look)
     return {
-        "data_url": "data:image/png;base64," + gapi._b64(data),
+        "base_png": "data:image/png;base64," + gapi._b64(plan["base_png"]),
+        "text_ops": plan.get("text_ops") or [],
+        "pending_metrics": plan.get("pending_metrics") or [],
+        "degraded": bool(plan.get("degraded")),
         "look": look,
         "look_key": key,
         "look_name": look.get("label") or "",
@@ -339,6 +385,8 @@ def _preview_auto_cover(sess, opts, cover_mod):
         "template": look.get("template"),
         "theme": look.get("theme"),
         "background": look.get("background"),
+        "width": plan.get("width", 600),
+        "height": plan.get("height", 800),
     }
 
 
@@ -449,9 +497,6 @@ def force_import(session_id):
     return _ok(out)
 
 
-REVIEW_FONT_FILES = ("NotoSerifCJKsc-Regular.otf", "LXGWWenKai-Regular.ttf", "HanaMinB.otf")
-
-
 def _web_fonts_on() -> bool:
     """网页偏好 fonts 开关（gui.prefs 读 worker 的 /work/_web_prefs.json）。"""
     try:
@@ -462,24 +507,18 @@ def _web_fonts_on() -> bool:
         return False
 
 
-def _missing_review_fonts() -> list[str]:
-    """缺字检测需要的三份母版是否已由 worker 备进 /fonts/（缺一就报明确错误）。"""
-    missing: list[str] = []
-    for name in REVIEW_FONT_FILES:
-        try:
-            if os.path.getsize("/fonts/" + name) <= 0:
-                missing.append(name)
-        except OSError:
-            missing.append(name)
-    return missing
+def _plugin_font_selection():
+    try:
+        from huoban.plugins.fonts import resolve_selection
+
+        return resolve_selection()
+    except Exception:  # noqa: BLE001
+        return {}, []
 
 
 def _review_font_problem():
-    if not _web_fonts_on():
-        return None
-    missing = _missing_review_fonts()
-    if missing:
-        return {"error": "缺字检测需要的内嵌字体母版还没有加载：%s" % (", ".join(missing),)}
+    # 0.7.0 不再从同源拉字体母版；缺字组是否存在由 gui.review 按
+    # 插件里是否有可读 body 选择决定，这里不再因字体母版缺失挡复核。
     return None
 
 
@@ -508,8 +547,11 @@ class _DesktopApiShim:
 
 
 def _review_font_payload_error(payload):
-    """fonts=true 时复核必须带缺字组；没组或没算出结果都回明确错误对象，不静默少组。"""
+    """只有存在可读 body 选择时复核才要求带缺字组；没选字体不报错。"""
     if not _web_fonts_on():
+        return None
+    selection, _warnings = _plugin_font_selection()
+    if not selection.get("body"):
         return None
     groups = payload.get("groups") if isinstance(payload, dict) else None
     font_groups = [g for g in (groups or []) if isinstance(g, dict) and g.get("key") == "font"]
@@ -519,6 +561,16 @@ def _review_font_payload_error(payload):
     if int(fg.get("num") or 0) == 0 and not fg.get("note"):
         return _err("fonts_unavailable", "缺字检测没有给出结果（字体覆盖读取失败或字体池不可用）", "font group=%r" % (fg,), error_title="复核失败")
     return None
+
+
+def invalidate_reviews():
+    """作废所有会话的复核缓存（worker 在字体插件配置变化后、重算复核前调用）。"""
+    invalidated = 0
+    for sess in _SESSIONS.values():
+        if "review" in sess.extra:
+            sess.extra.pop("review", None)
+            invalidated += 1
+    return _ok({"sessions_invalidated": invalidated})
 
 
 def review(session_id):
@@ -661,6 +713,50 @@ def _source_cover_path(sess, work):
         return None
 
 
+def commit_cover(session_id="", look=None, cover_path="", width=0, height=0):
+    """内部桥：worker 用浏览器 Canvas 合成 PNG 后登记，供本次 build 使用。"""
+    try:
+        sess = _SESSIONS.get(str(session_id))
+        if sess is None or sess.result is None:
+            return _err("no_session", "这次会话已经不在了，请重新拖一次文件")
+        if not isinstance(look, dict) or not look.get("kind"):
+            return _err("bad_request", "commit_cover 缺少 look")
+        cp = str(cover_path or "")
+        if not cp or not Path(cp).is_file():
+            return _err("bad_request", "commit_cover 缺少已合成的 cover.png")
+        from gui import cover as cover_mod
+
+        sess.extra["web_cover"] = {
+            "look": dict(look),
+            "look_key": cover_mod.look_key(look),
+            "cover_path": cp,
+            "width": int(width or 0),
+            "height": int(height or 0),
+        }
+        return _ok({"ok": True, "look_key": sess.extra["web_cover"]["look_key"], "cover_path": cp})
+    except Exception as exc:  # noqa: BLE001
+        return _err("cover_failed", str(exc) or repr(exc), traceback.format_exc())
+
+
+def _prepared_auto_cover(sess, work, mode, look_in, cover_mod, keep_back):
+    prepared = sess.extra.pop("web_cover", None)
+    if not isinstance(prepared, dict):
+        return None
+    cp = str(prepared.get("cover_path") or "")
+    if not cp or not Path(cp).is_file():
+        return None
+    want_key = cover_mod.look_key(look_in) if isinstance(look_in, dict) and look_in.get("kind") else ""
+    have_key = str(prepared.get("look_key") or "")
+    if want_key and have_key and want_key != have_key:
+        return None
+    look = prepared.get("look")
+    if not isinstance(look, dict):
+        return None
+    art = _cover_file_artifacts(cp, "cover_png")
+    bp = _write_back_cover(work, _make_back_or_none(cover_mod, look), art)
+    return cp, (bp or keep_back), art
+
+
 def _cover_for_build(sess, mode, look_in, title_for, author_for):
     """按桌面 gui/jobs.py::_cover_for_build / _back_for_build 口径准备封面与封底，返回 (cover_path, back_path, artifacts)。"""
     from gui import cover as cover_mod
@@ -670,8 +766,11 @@ def _cover_for_build(sess, mode, look_in, title_for, author_for):
     keep_back = str(src_back) if src_back and Path(src_back).is_file() else None
     mode = str(mode or "").strip()
     if mode == "auto":
-        cp, bp, art = _auto_cover(work, look_in, title_for, author_for, cover_mod)
-        return cp, (bp or keep_back), art
+        prepared = _prepared_auto_cover(sess, work, mode, look_in, cover_mod, keep_back)
+        if prepared is not None:
+            return prepared
+        # Canvas 不可用/失败时回退「无封面」，书照常出。
+        return None, keep_back, None
     if mode == "image":
         cp = _image_cover_path(sess, work)
         return cp, keep_back, (_cover_file_artifacts(cp, "cover_jpeg") if cp else None)
@@ -715,10 +814,12 @@ def _apply_build_meta(sess, meta):
     return title_meta, author_meta, language
 
 
-def _epub_kwargs_for(sess, title_meta, author_meta, language, fonts, stamp, cover_path, back_path):
+def _epub_kwargs_for(sess, title_meta, author_meta, language, fonts, stamp, cover_path, back_path,
+                     font_selection=None):
     kwargs = {
         "modified": stamp,
         "fonts": fonts,
+        "font_selection": font_selection,
         "title": title_meta or None,
         "author": author_meta or None,
         "language": language,
@@ -974,13 +1075,24 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
         cover_path, back_path, cover_artifacts = _cover_for_build(sess, mode, look_in, title_for_cover, author_meta)
         stem = gapi.safe_name(title_meta or book.title or os.path.splitext(sess.name)[0], fallback="未命名")
         from huoban import epub
-        kwargs = _epub_kwargs_for(sess, title_meta, author_meta, language, fonts, stamp, cover_path, back_path)
+        font_selection = None
+        plugin_warnings = []
+        if fonts:
+            selection, plugin_warnings = _plugin_font_selection()
+            font_selection = selection or {}
+        kwargs = _epub_kwargs_for(
+            sess, title_meta, author_meta, language, fonts, stamp,
+            cover_path, back_path, font_selection=font_selection,
+        )
         t0 = time.perf_counter()
         er, font_acc = _call_epub_build(epub, book, fonts, kwargs)
         t1 = time.perf_counter()
+        for w in plugin_warnings:
+            if w not in er.warnings:
+                er.warnings.append(w)
         font_files, font_entries, font_files_bytes = _font_build_details(er, fonts)
-        if fonts and not font_files:
-            return _err("fonts_embed_failed", "字体嵌入失败：EPUB 里没有 OEBPS/Fonts/ 字体文件（warnings=%s）" % ([str(w) for w in getattr(er, "warnings", [])],), "", error_title="打包失败")
+        # 0.7.0：fonts=true 但没有选择字体/0 条目成功返回无字体 EPUB；
+        # 单角色失败也成功返回并带告警，不再报 fonts_embed_failed。
         data = er.data
         sha = hashlib.sha256(data).hexdigest()
         return _complete_build(sess, er, book, fmt, stamp, fonts, want_epub, want_azw3, stem, data, sha, font_files, font_entries, font_files_bytes, font_acc, t0, t1, cover_path, cover_artifacts, mode)
@@ -1126,6 +1238,16 @@ def _method_prefs_sync(params):
     return prefs_sync(params.get("prefs"))
 
 
+def _method_commit_cover(params):
+    return commit_cover(
+        params.get("sessionId", ""),
+        params.get("look"),
+        params.get("coverPath", ""),
+        params.get("width", 0),
+        params.get("height", 0),
+    )
+
+
 _METHODS = {
     "import_file": _method_import_file,
     "build": _method_build,
@@ -1141,6 +1263,7 @@ _METHODS = {
     "app_info": _method_app_info,
     "about_links": _method_about_links,
     "prefs_sync": _method_prefs_sync,
+    "commit_cover": _method_commit_cover,
 }
 
 

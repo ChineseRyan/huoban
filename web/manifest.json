@@ -1,8 +1,6 @@
 {
   "apiVersion": 1,
-  "coverFonts": [
-    "NotoSerifCJKsc-Regular.otf"
-  ],
+  "buildId": "4046d64caf4e3a47",
   "files": [
     {
       "bytes": 81924,
@@ -10,29 +8,14 @@
       "sha256": "61b79218d32fafb2cadfe67b532bf80d9622c03252d819c60325845799d31bdc"
     },
     {
-      "bytes": 32201032,
-      "path": "fonts/HanaMinB.otf",
-      "sha256": "cfec2d1577f15b4bb9fbeab956b03d3fc6317ee97da3ab1515889cb5ce4fd46e"
-    },
-    {
-      "bytes": 25928940,
-      "path": "fonts/LXGWWenKai-Regular.ttf",
-      "sha256": "2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b"
-    },
-    {
-      "bytes": 24543080,
-      "path": "fonts/NotoSerifCJKsc-Regular.otf",
-      "sha256": "2a2eae2628df83556c54018c41e20fa532c1b862c5256ae8b3f23feb918d12ca"
-    },
-    {
       "bytes": 936,
       "path": "gui/__init__.py",
       "sha256": "db21aa47bccfafce201b65ec61f3045bae3601f8253b59f5923a3d3260a1ca25"
     },
     {
-      "bytes": 47168,
+      "bytes": 47856,
       "path": "gui/api.py",
-      "sha256": "3fdc73ae8b07a585c550e8a5595a07bd3ae508a4036d66496f185bd7f37b9030"
+      "sha256": "d8b4239fe4197eff875f8b4fdac0af8077c353e7fe55e73e8640a14b5add620a"
     },
     {
       "bytes": 146775,
@@ -130,14 +113,14 @@
       "sha256": "5477f97a8067e0eef755c6356b71ba6cb1bb018001a4013d2ec722eb02d0ba71"
     },
     {
-      "bytes": 83243,
+      "bytes": 94118,
       "path": "gui/cover.py",
-      "sha256": "879212b86c45ad1ad17f6450e3e4fb57edf511bb1c9f413eb7055bde5b67e56a"
+      "sha256": "0497fd6fb56ef7228bb6545ba8fcc159151e4b66c11ae109d918ee1bd3d5fe26"
     },
     {
-      "bytes": 79984,
+      "bytes": 80822,
       "path": "gui/jobs.py",
-      "sha256": "ba8947d57655f89537e4124c84ababbb68a0566389c3020f991340a41405ad43"
+      "sha256": "68c95a9086300d4787e69110e52f157dc7277c5cd332cda1e5b5e9759fa788ee"
     },
     {
       "bytes": 16738,
@@ -145,9 +128,9 @@
       "sha256": "e11868874fd29dd30ac5486afebfa4802b33ae7d0779ff491e0a8c7b51eef18e"
     },
     {
-      "bytes": 26328,
+      "bytes": 27015,
       "path": "gui/review.py",
-      "sha256": "f8a36ef74e33603a97ebda55805192619c10060b4734484d7ca33f37f6b9e1ff"
+      "sha256": "911233862ffc52615811b0202092aeb09bdffacd7cfc14296ebdd4ba886d52ed"
     },
     {
       "bytes": 7087,
@@ -162,7 +145,7 @@
     {
       "bytes": 80,
       "path": "huoban/__init__.py",
-      "sha256": "fae40305626b87926bb10b665d105e4db99501be4f4aa7bd62670a74cae6705d"
+      "sha256": "505a1772c31aa7f1f3c6123b2cf6fb46296217776b7a960ee3c0f4220d6d6705"
     },
     {
       "bytes": 79,
@@ -175,9 +158,9 @@
       "sha256": "e6a887a2d811ee56775780c63daa76a2f6fe502f4c45bb1919316414d7a0f106"
     },
     {
-      "bytes": 281283,
+      "bytes": 282886,
       "path": "huoban/clean.py",
-      "sha256": "119c577b37c319b4ec169d4a3677e4f6d7280ebca4b54b230f06e58e7016f224"
+      "sha256": "1760db796ec43bd3fc9be11df406b16035efd46f80dfdc361dd814bae7f373ab"
     },
     {
       "bytes": 20759,
@@ -185,9 +168,9 @@
       "sha256": "312dc551468a826d119607e9886a009082b3b8c18b57a27e6b86aa8260faeb0c"
     },
     {
-      "bytes": 40799,
+      "bytes": 41492,
       "path": "huoban/cli.py",
-      "sha256": "89899a42e85196e5cf220bf11ef36d275219ad608ddb9848a8b67745039aabe7"
+      "sha256": "4494e6b99ec20577e9db575421142173a686cc6c350f6753ac752e3f18b03be0"
     },
     {
       "bytes": 61599,
@@ -200,9 +183,9 @@
       "sha256": "04d6a156cb4ffbcb0b6d2cb9634687b89c47bb37ff4d7981c0516723e8e3f98c"
     },
     {
-      "bytes": 109101,
+      "bytes": 108992,
       "path": "huoban/epub.py",
-      "sha256": "8e5d274ff00bf5e1b4fc974c37164306bfe66e2a627a5f803c0adb4e57cbc9db"
+      "sha256": "8dbd43505a8e9067e659e7670bbb77619a659c49dce1f8c2f82794a6ee33f77b"
     },
     {
       "bytes": 99306,
@@ -210,9 +193,9 @@
       "sha256": "45759c306b49bb764ca181b0440ebf71962a94a91906785f9bcdda0b23049d25"
     },
     {
-      "bytes": 28797,
+      "bytes": 18676,
       "path": "huoban/fonts.py",
-      "sha256": "c3092604196957c74103243eedd633240d324c3c03372cee94fe0fafdbbc292c"
+      "sha256": "c274248bf45f7448da2e506a81eb6bcbde425adb782c484f6905f2a1dc3d7963"
     },
     {
       "bytes": 11257,
@@ -235,6 +218,16 @@
       "sha256": "e211ae1c600e09f62702224c048e9a152e7d09c38796d34d191d6aa0b1636bbf"
     },
     {
+      "bytes": 92,
+      "path": "huoban/plugins/__init__.py",
+      "sha256": "328ea99cebbcb63069c2b71453f8422d466f35f0f8d0512acaf859b40298f650"
+    },
+    {
+      "bytes": 11623,
+      "path": "huoban/plugins/fonts.py",
+      "sha256": "827f1e4c05f6a84d0ce0746e318879dad0fc1ba84729323f29cf3dbd28123673"
+    },
+    {
       "bytes": 15211,
       "path": "huoban/redact.py",
       "sha256": "ae816f8d19bd8d2e4e484b0cf4f3dbe6772ea35cba9b3bc710d442e13099c8c2"
@@ -255,14 +248,14 @@
       "sha256": "7dbe1d11cfb3f2fb25164e77cbaf531af490fe3bf595bcd74b5caa4748e24479"
     },
     {
-      "bytes": 399530,
+      "bytes": 398016,
       "path": "index.html",
-      "sha256": "a52af35fc1d2db27e3e7d3e499eef2c85d06f4ff53a7d018ed1337400946d4d5"
+      "sha256": "2c09b269edc8dc9cfd157bf7bb6834425b33d6232f62bcf01e0debaa5d78fed8"
     },
     {
-      "bytes": 5372,
+      "bytes": 5322,
       "path": "platform_layer.py",
-      "sha256": "c2aa809a341701edf49c125a26ffaea83b497637213990584a3a703f2b7d311b"
+      "sha256": "0d01105e2a4d72553517db7a68a997e19b13154cc87f404912953b142426fc1b"
     },
     {
       "bytes": 1152647,
@@ -320,14 +313,19 @@
       "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
     },
     {
-      "bytes": 44219,
+      "bytes": 47927,
       "path": "web/boot.js",
-      "sha256": "06439bb7454f22b5a20f89ad0bb13fc6b15dee91671d190ae8e1b5ec8aa5f352"
+      "sha256": "39b8b4b6421b5f9578132690fda69124047d3053e75d0e2f7cc0c97a8a998ee4"
     },
     {
-      "bytes": 45315,
+      "bytes": 7053,
+      "path": "web/cover_canvas.js",
+      "sha256": "6f4662031330a285f278dbd0255e3711bf813e461cf66d2788b1ecc65fb1c5e8"
+    },
+    {
+      "bytes": 49881,
       "path": "web/py/web_api.py",
-      "sha256": "892fc46a5172698ae6b0d611444e374f5554687a4c054e4c1292f86ed6a032df"
+      "sha256": "52f90beab9c197d646bbec5184934c9b6aee8c9c3b1e0fe2623ebf0f1ffa5607"
     },
     {
       "bytes": 3742,
@@ -335,24 +333,9 @@
       "sha256": "8f025634f43eaec59f08bc4cd836b4b4b410ebadae08a5541ac5c7c8802dc04a"
     },
     {
-      "bytes": 23481,
+      "bytes": 29285,
       "path": "web/worker.js",
-      "sha256": "fa81c503c92b5730ca89425a033464a8d4777184fa781c04366a3685b180a397"
-    }
-  ],
-  "fontBase": "../fonts/",
-  "fonts": [
-    {
-      "bytes": 24543080,
-      "name": "NotoSerifCJKsc-Regular.otf"
-    },
-    {
-      "bytes": 25928940,
-      "name": "LXGWWenKai-Regular.ttf"
-    },
-    {
-      "bytes": 32201032,
-      "name": "HanaMinB.otf"
+      "sha256": "2b4f79ff2cf90da8c79a9d1e8a331115fd442d242e59cd7f994f1bfc9cd16adb"
     }
   ],
   "guiAssets": [
@@ -405,6 +388,8 @@
     "kf8.py",
     "model.py",
     "normalize.py",
+    "plugins/__init__.py",
+    "plugins/fonts.py",
     "redact.py",
     "render.py",
     "report.py",
@@ -414,7 +399,7 @@
     "pillow",
     "fonttools"
   ],
-  "phase": "1e",
+  "phase": "1f",
   "rootBase": "../",
   "rootModules": [
     "platform_layer.py"

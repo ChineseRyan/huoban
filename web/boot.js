@@ -14,14 +14,14 @@
     pyodideBase: '/pyodide/',
     manifestUrl: '/web/manifest.json',
     modifiedDefault: '2026-12-19T00:00:00Z',
-    phase: '1e'
+    phase: '1f'
   };
   var userCfg = (window.HUOBAN_WEB_CONFIG && typeof window.HUOBAN_WEB_CONFIG === 'object') ? window.HUOBAN_WEB_CONFIG : {};
   var cfg = Object.assign({}, DEFAULTS, userCfg);
 
   var CAPABILITIES = {
     web: true,
-    phase: '1e',
+    phase: '1f',
     methods: {
       info: true, app_info: true, import_file: true, job_poll: true,
       build: true, build_epub: true, cancel: true,
@@ -143,7 +143,47 @@
     var u = new URL(cfg.workerUrl, location.href);
     u.searchParams.set('pyodideBase', String(cfg.pyodideBase));
     u.searchParams.set('manifestUrl', String(cfg.manifestUrl));
+    if (cfg.buildId && !u.searchParams.get('v')) u.searchParams.set('v', String(cfg.buildId));
     return u.href;
+  }
+
+  function coverCanvasApi() {
+    var cc = window.HuobanCoverCanvas;
+    if (!cc || typeof cc.composeCoverText !== 'function' || typeof cc.measureBatch !== 'function') return null;
+    return cc;
+  }
+
+  function handleInternalMessage(worker, m) {
+    var callId = m.callId;
+    var method = String(m.method || '');
+    var params = m.params || {};
+    function reply(ok, result, error, transfer) {
+      var out = { v: 1, internal_result: true, callId: callId, ok: ok };
+      if (ok) out.result = result; else out.error = error || { code: 'internal_error', message: '内部调用失败', detail: '' };
+      try { worker.postMessage(out, transfer || []); } catch (e) { /* 回包失败由 worker 超时/后续错误承担 */ }
+    }
+    try {
+      var cc = coverCanvasApi();
+      if (!cc) throw new Error('封面 Canvas 模块未加载');
+      if (method === 'measure_text') {
+        reply(true, cc.measureBatch(Array.isArray(params.requests) ? params.requests : []));
+        return;
+      }
+      if (method === 'compose_cover') {
+        cc.composeCoverText(params.base_png, params.text_ops || [], params.width, params.height).then(function (out) {
+          var bytes = out && out.bytes ? out.bytes : null;
+          if (!bytes) { reply(false, null, { code: 'cover_failed', message: 'Canvas 合成没有返回图片' }); return; }
+          var buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+          reply(true, { bytes: buf, data_url: out.dataUrl || '' }, null, [buf]);
+        }, function (e) {
+          reply(false, null, { code: 'cover_failed', message: String((e && (e.message || e)) || e) });
+        });
+        return;
+      }
+      reply(false, null, { code: 'unknown_internal', message: '未知内部方法：' + method });
+    } catch (e) {
+      reply(false, null, { code: 'cover_failed', message: String((e && (e.message || e)) || e) });
+    }
   }
 
   function rejectAllPending(err) {
@@ -174,6 +214,10 @@
       var m = ev.data || {};
       if (!m || m.v !== 1) return;
       if (m.event) {
+        if (m.event === 'internal') {
+          handleInternalMessage(w, m);
+          return;
+        }
         if (m.event === 'ready') {
           state.readyInfo = m.info || null;
         } else if (m.event === 'progress') {
@@ -707,8 +751,43 @@
   api.preview_cover = function (jobId, opts) {
     var r = sessionFromJob(jobId);
     if (r.error) return Promise.resolve({ error: r.error });
-    return rpc('preview_cover', { sessionId: r.sessionId, opts: opts || {} }).then(function (res) {
-      return res || { error: '封面没画出来' };
+    var baseOpts = opts || {};
+    var sessionId = r.sessionId;
+    function getPlan(o) {
+      return rpc('preview_cover', { sessionId: sessionId, opts: o }).then(function (res) {
+        return res || { error: '封面没画出来' };
+      });
+    }
+    return getPlan(baseOpts).then(function (res) {
+      if (!res || res.error) return res;
+      if (!res.base_png || !Array.isArray(res.text_ops)) return res;
+      var cc = coverCanvasApi();
+      if (!cc) return { error: '封面 Canvas 模块未加载' };
+      var step = Promise.resolve(res);
+      if (Array.isArray(res.pending_metrics) && res.pending_metrics.length) {
+        step = step.then(function (plan) {
+          return new Promise(function (resolve) {
+            try {
+              var widths = cc.measureBatch(plan.pending_metrics);
+              var pairs = [];
+              for (var i = 0; i < widths.length; i++) pairs.push([plan.pending_metrics[i], widths[i]]);
+              var nextOpts = Object.assign({}, baseOpts, { measurements: pairs });
+              getPlan(nextOpts).then(function (res2) {
+                resolve(res2 && !res2.error && res2.base_png ? res2 : plan);
+              }, function () { resolve(plan); });
+            } catch (e) { resolve(plan); }
+          });
+        });
+      }
+      return step.then(function (plan) {
+        if (!plan.base_png || !Array.isArray(plan.text_ops)) return plan;
+        return cc.composeCoverText(plan.base_png, plan.text_ops, plan.width || 600, plan.height || 800).then(function (out) {
+          var result = Object.assign({}, plan, { data_url: out.dataUrl || '' });
+          delete result.base_png;
+          delete result.pending_metrics;
+          return result;
+        });
+      });
     }).catch(function (e) {
       var er = normalizeError(e);
       return { error: er.message || '封面没画出来', error_detail: er.detail || '' };
@@ -908,8 +987,8 @@
     var jobs = [];
     state.jobs.forEach(function (j) { jobs.push({ id: j.id, kind: j.kind, status: j.status, sessionId: j.sessionId }); });
     return {
-      version: '1e',
-      config: { workerUrl: cfg.workerUrl, pyodideBase: cfg.pyodideBase, manifestUrl: cfg.manifestUrl, modifiedDefault: cfg.modifiedDefault },
+      version: '1f',
+      config: { workerUrl: cfg.workerUrl, pyodideBase: cfg.pyodideBase, manifestUrl: cfg.manifestUrl, buildId: cfg.buildId || '', modifiedDefault: cfg.modifiedDefault },
       workerEpoch: state.workerEpoch,
       workerRestarts: state.workerRestarts,
       hasWorker: !!state.worker,
@@ -930,7 +1009,7 @@
   }
 
   window.HuobanWeb = {
-    version: '1e',
+    version: '1f',
     config: cfg,
     capabilities: cloneCapabilities(),
     registerFile: registerFile,

@@ -21,9 +21,10 @@
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +36,11 @@ __all__ = [
     "TEMPLATES",
     "THEMES",
     "CoverError",
+    "PillowBackend",
+    "PlanBackend",
+    "TextBackend",
+    "make_cover_plan",
+    "make_look_plan",
     "auto_look",
     "auto_pick",
     "available",
@@ -67,20 +73,12 @@ W_DEFAULT, H_DEFAULT = 1200, 1600
 # 页边距（占位按比例给，支持非默认画布）
 _M_RATIO = 112 / 1200
 
-# 字体：与 EPUB 内嵌的是同一套（思源宋/黑），封面和正文长得一样。
+# 字体：0.7.0 起不再随包分发字体，桌面封面只查系统字体与用户字体目录。
 #
-# 按「文件名」排优先级、按「目录」挨个找，两条轴分开：
-#   - 找哪儿：项目自带 fonts/ 排最前，然后是系统字体目录（见 _font_dirs）。
-#     自带的那份是发行包的 _internal/fonts/，一定跟包走 —— 用户没装字体也能用。
-#   - 先找谁：可变字体（VF）在前，静态字体在后。**这不是排版偏好，是字重正确性**：
-#     封面标题用 700、作者用 500，只有带 wght 轴的可变字体画得出真正的粗体；
-#     静态字体（比如自带那份 NotoSerifCJKsc-Regular.otf）拿到 700 会被 Pillow
-#     直接忽略，标题会明显变细（实测同一句话墨量 5730 vs 可变字体 8950）。
-#     所以系统里装了 VF 时优先用系统的，和设计稿逐像素一致；没装才退回自带的
-#     静态宋体 —— 字形族正确、粗细偏细，但不会崩、也不会掉成宋体以外的样子。
-#
-# 顺序里为什么还留着 simsun/msyh：那是最后的兜底。前两档都没了（精简过的 Windows
-# 或没带 fonts/ 的源码树），好歹还能出一个封面，而不是直接报错。
+# 先找谁：可变字体（VF）在前，静态字体在后。**这不是排版偏好，是字重正确性**：
+# 封面标题用 700、作者用 500，只有带 wght 轴的可变字体画得出真正的粗体；
+# 静态字体拿到 700 会被 Pillow 直接忽略，标题会明显变细。
+# 顺序里留着 simsun/msyh：系统里没装 Noto/思源时的最后兜底。
 _FONT_FALLBACKS = {
     "serif": (
         "NotoSerifSC-VF.ttf",
@@ -278,9 +276,10 @@ class _Canvas:
     这里收成一个对象，模板函数签名改成 `(spec, th, seed, cv)`，语义不变。
     """
 
-    def __init__(self, w: int, h: int, theme: dict):
+    def __init__(self, w: int, h: int, theme: dict, backend=None):
         self.W = w
         self.H = h
+        self.backend = backend
         self.M = int(round(w * _M_RATIO))
         # 设计尺度：所有"看起来该多大"的绝对像素（字号、留白、线宽、印章边长）
         # 都写在 1200×1600 这套设计坐标里，画的时候乘这个系数。
@@ -464,16 +463,11 @@ _FONT_PATHS: dict[str, str | None] = {}
 
 
 def _font_dirs() -> list[Path]:
-    """可能放中文字体的目录（按优先级）。只返回真实存在的；平台探测在 platform_layer。
+    """系统/用户字体目录（按优先级），只返回真实存在的目录。
 
-    第一项是项目自带的 fonts/：开发期是「项目根/fonts」，冻结后 PyInstaller 把它
-    放在 _MEIPASS/fonts —— 两种情形下 `Path(__file__).parents[1]` 都指得到，
-    因为 gui/ 与 fonts/ 在包内是平级的两层（见 build/gui.spec 的 datas）。
-
-    这就是"用户没装字体也能出封面"的那一条：发行包自带字库，探测时它排在系统
-    目录前面。系统目录只是补充 —— 系统里那份可变字体比自带的静态字体字重更全。
+    0.7.0 起不再把项目 fonts/ 排进候选：发行包与网页版都不带字体母版。
     """
-    return platform_layer.font_dirs(Path(__file__).resolve().parents[1])
+    return platform_layer.font_dirs()
 
 
 def _font_path(kind: str) -> str | None:
@@ -509,8 +503,8 @@ def _search_font(kind: str) -> str | None:
     return None
 
 
-def F(kind: str, size: float, wght=None):
-    """取字体。kind 是 "serif"/"sans"（原型的路径参数换成角色名）。"""
+def _pillow_font(kind: str, size: float, wght=None):
+    """桌面 Pillow 后端取字体。kind 是 "serif"/"sans"。"""
     path = _font_path(kind)
     if path is None:
         raise CoverError("找不到可用的中文字体（思源宋/黑 或 系统宋体/黑体）")
@@ -530,6 +524,166 @@ def F(kind: str, size: float, wght=None):
                 pass
         _FONT_CACHE[key] = f
     return f
+
+
+# --------------------------------------------------------------------------
+# 文本后端（桌面 Pillow 落字 / 网页只产 textOps）
+# --------------------------------------------------------------------------
+
+_TEXT_BACKEND = contextvars.ContextVar("huoban_cover_text_backend", default=None)
+
+
+class TextBackend:
+    """字体度量与落字后端接口基类。"""
+
+    is_plan = False
+
+    def font(self, kind: str, size: float, wght=None):
+        raise NotImplementedError
+
+
+class PillowBackend(TextBackend):
+    """桌面后端：按系统字体目录查找 + Pillow 可变字重/绘制。"""
+
+    def font(self, kind: str, size: float, wght=None):
+        return _pillow_font(kind, size, wght)
+
+
+class _PlanFont:
+    """PlanBackend 的字体代理：只提供 .size/.weight/.kind 与 getlength 度量。"""
+
+    __slots__ = ("kind", "size", "weight", "backend")
+
+    def __init__(self, kind: str, size: float, weight: int, backend: "PlanBackend"):
+        self.kind = kind
+        self.size = int(size)
+        self.weight = int(weight)
+        self.backend = backend
+
+    def getlength(self, text: str) -> float:
+        return self.backend.measure_width(str(text), self.size, self.weight, self.kind)
+
+
+class PlanBackend(TextBackend):
+    """网页后端：不读字体文件，按注入的浏览器度量产出 textOps。"""
+
+    is_plan = True
+
+    def __init__(self, measure=None, *, metrics=None, measurements=None):
+        self._measure = measure if measure is not None else (metrics if metrics is not None else measurements)
+        self.ops: list[dict] = []
+        self.pending: list[tuple] = []
+        self._pending_seen: set[tuple] = set()
+        self.degraded = False
+
+    def reset(self) -> None:
+        self.ops = []
+        self.pending = []
+        self._pending_seen = set()
+        self.degraded = False
+
+    @property
+    def text_ops(self) -> list[dict]:
+        return self.ops
+
+    @property
+    def textOps(self) -> list[dict]:
+        return self.ops
+
+    @staticmethod
+    def _call_metric(m, text, size, weight, family, key):
+        for args in ((text, size, weight, family), (key,), (text, size)):
+            try:
+                val = m(*args)
+            except TypeError:
+                continue
+            except Exception:  # noqa: BLE001 - 度量异常按回退估算处理
+                return None
+            if val is not None:
+                return float(val)
+        return None
+
+    @staticmethod
+    def _map_metric(m, text, size, weight, key):
+        for k in (key, (text, size, weight), (text, size), text):
+            if k in m:
+                try:
+                    return float(m[k])
+                except (TypeError, ValueError):
+                    return None
+        return None
+
+    def _lookup_metric(self, key: tuple):
+        text, size, weight, family = key
+        m = self._measure
+        if m is None:
+            return None
+        if callable(m):
+            return self._call_metric(m, text, size, weight, family, key)
+        if isinstance(m, Mapping):
+            return self._map_metric(m, text, size, weight, key)
+        if isinstance(m, (int, float)):
+            return float(m) * len(text)
+        return None
+
+    def measure(self, text: str, size: int, weight: int, family: str) -> float:
+        return self.measure_width(text, size, weight, family)
+
+    def measure_width(self, text: str, size: int, weight: int, family: str) -> float:
+        if not text:
+            return 0.0
+        key = (text, int(size), int(weight or 400), str(family or "serif"))
+        got = self._lookup_metric(key)
+        if got is not None:
+            return got
+        if key not in self._pending_seen:
+            self._pending_seen.add(key)
+            self.pending.append(key)
+        self.degraded = True
+        # 回退估算：CJK 全宽、ASCII 半宽、空格更窄；绝不因度量缺失挡住出书。
+        total = 0.0
+        for ch in text:
+            code = ord(ch)
+            if ch == " ":
+                total += size * 0.30
+            elif code >= 0x2E80 or 0xFF01 <= code <= 0xFF60:
+                total += size
+            else:
+                total += size * 0.55
+        return total
+
+    def font(self, kind: str, size: float, wght=None):
+        return _PlanFont(kind, int(size), int(wght if wght is not None else 400), self)
+
+    def record(self, kind: str, text: str, x, y, f, fill, tracking: float,
+               step_ratio: float, align: str, deco: bool) -> None:
+        fill_v = [int(c) for c in tuple(fill)[:3]] if isinstance(fill, tuple) else fill
+        self.ops.append({
+            "kind": kind,
+            "text": str(text),
+            "x": float(x),
+            "y": float(y),
+            "size": int(f.size),
+            "weight": int(getattr(f, "weight", 400)),
+            "family": str(getattr(f, "kind", "serif")),
+            "fill": fill_v,
+            "tracking": float(tracking or 0),
+            "stepRatio": float(step_ratio),
+            "align": str(align),
+            "deco": bool(deco),
+        })
+
+
+def _current_backend():
+    return _TEXT_BACKEND.get()
+
+
+def F(kind: str, size: float, wght=None):
+    """取字体代理；PlanBackend 上下文里返回只供度量/记录的代理。"""
+    backend = _current_backend()
+    if backend is not None and getattr(backend, "is_plan", False):
+        return backend.font(kind, size, wght)
+    return _pillow_font(kind, size, wght)
 
 
 # --------------------------------------------------------------------------
@@ -639,16 +793,27 @@ def fit_v(text: str, maxh: float, size0: float,
     return int(min0)
 
 
+def _plan_backend_for(cv: _Canvas):
+    backend = getattr(cv, "backend", None)
+    if backend is None:
+        backend = _current_backend()
+    return backend if backend is not None and getattr(backend, "is_plan", False) else None
+
+
 def draw_h(d, cv: _Canvas, x, y, s, f, fill, tr: float = 0,
            align: str = "left", deco: bool = False):
     """横排一行。deco=True 表示这是装饰性重影，不进对比度审计。"""
     w = tw(f, s, tr)
+    if not deco and isinstance(fill, tuple) and len(fill) == 3:
+        cv.text_log.append((cv.cur, int(f.size), tuple(fill), tuple(cv.base)))
+    plan = _plan_backend_for(cv)
+    if plan is not None:
+        plan.record("h", s, x, y, f, fill, tr, 1.0, align, deco)
+        return w
     if align == "center":
         x -= w / 2
     elif align == "right":
         x -= w
-    if not deco and isinstance(fill, tuple) and len(fill) == 3:
-        cv.text_log.append((cv.cur, int(f.size), tuple(fill), tuple(cv.base)))
     if tr:
         cx = x
         for ch in s:
@@ -663,10 +828,23 @@ def draw_v(d, cv: _Canvas, x, y, text: str, f, fill, step_ratio: float = 1.05):
     """竖排一列，返回总高。"""
     if isinstance(fill, tuple) and len(fill) == 3:
         cv.text_log.append((cv.cur, int(f.size), tuple(fill), tuple(cv.base)))
+    plan = _plan_backend_for(cv)
+    if plan is not None:
+        plan.record("v", text, x, y, f, fill, 0.0, step_ratio, "center", False)
+        return len(text) * f.size * step_ratio
     st = f.size * step_ratio
     for i, ch in enumerate(text):
         d.text((x - f.getlength(ch) / 2, y + i * st), ch, font=f, fill=fill)
     return len(text) * st
+
+
+def _draw_text_center(d, cv: _Canvas, x, y, text: str, f, fill):
+    """居中落一个小字（「著」）：Pillow 走 anchor='mm'，Plan 记成居中 textOp。"""
+    plan = _plan_backend_for(cv)
+    if plan is not None:
+        plan.record("h", text, x, y - f.size * 0.5, f, fill, 0.0, 1.0, "center", False)
+        return
+    d.text((x, y), text, font=f, fill=fill, anchor="mm")
 
 
 # --------------------------------------------------------------------------
@@ -829,8 +1007,7 @@ def t_kuang(spec, th, seed, cv):
     if spec.get("author"):
         draw_h(d, cv, W / 2, H - o - cv.S(132), spec["author"], F("serif", cv.S(44), 500),
                cv.C(th["fg"]), tr=cv.Sf(6), align="center")
-        d.text((W / 2, H - o - cv.S(62)), "著", font=F("sans", cv.S(26), 400),
-               fill=cv.C(th["mu"]), anchor="mm")
+        _draw_text_center(d, cv, W / 2, H - o - cv.S(62), "著", F("sans", cv.S(26), 400), cv.C(th["mu"]))
     return img
 
 
@@ -974,8 +1151,7 @@ def t_ye(spec, th, seed, cv):
     if spec.get("author"):
         draw_h(d, cv, W / 2, H - M - cv.S(66), spec["author"], F("serif", cv.S(42), 400),
                cv.C(paper, 235), tr=cv.Sf(16), align="center")
-        d.text((W / 2, H - M - cv.S(6)), "著", font=F("sans", cv.S(25), 400),
-               fill=cv.C(paper, 140), anchor="mm")
+        _draw_text_center(d, cv, W / 2, H - M - cv.S(6), "著", F("sans", cv.S(25), 400), cv.C(paper, 140))
     return img
 
 
@@ -1365,14 +1541,18 @@ def next_look(title: str, current: str | None = None, seen: list[str] | None = N
 
 
 def make_look(look: dict, title: str, author: str = "", *,
-              width: int = 1200, height: int = 1600, audit: bool = True):
+              width: int = 1200, height: int = 1600, audit: bool = True,
+              backend=None):
     """按队列项画封面。`look` 是 `all_looks()` 里的一项。
 
-    这里只做分派，两边原有的绘制实现与配比完全不变 ——
-    统一队列改的是"怎么挑"，不是"怎么画"。
+    backend 为 PlanBackend 时返回 base_png + textOps 的计划对象；缺省/None
+    走桌面 Pillow 后端，返回 PNG 字节。
     """
     if not look:
         return None
+    if isinstance(backend, PlanBackend):
+        return make_look_plan(look, title, author, width=width, height=height,
+                              audit=audit, backend=backend)
     if look.get("kind") == "bg":
         return make_cover(title, author, background=look["background"],
                           width=width, height=height, audit=audit)
@@ -1598,10 +1778,132 @@ def _make_cover_locked(title: str, author: str, subtitle: str, source: str,
     return buf.getvalue()
 
 
+def _make_cover_plan_locked(
+    title: str, author: str, subtitle: str, source: str,
+    template: str, theme: str, width: int, height: int,
+    audit: bool, backend: PlanBackend, background: str | None = None,
+) -> dict:
+    th = THEME_TABLE[theme]
+    backend.reset()
+    cv = _Canvas(width, height, th, backend=backend)
+    spec = {"title": title, "author": author, "subtitle": subtitle, "source": source}
+    seed = int(hashlib.sha256((title + "|" + author).encode("utf-8")).hexdigest()[:8], 16)
+    token = _TEXT_BACKEND.set(backend)
+    try:
+        if background:
+            img = _draw_background_cover(spec, background, cv)
+            if audit:
+                _audit(cv.text_log, f"背景 {background}")
+            step = 256 // _BG_LEVELS
+            img = img.point(lambda v: (v // step) * step)
+        else:
+            img = _TEMPLATES[template].func(spec, th, seed, cv)
+            if audit:
+                _audit(cv.text_log, template)
+        import io
+
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "PNG", optimize=True)
+    finally:
+        _TEXT_BACKEND.reset(token)
+    ops = list(backend.ops)
+    return {
+        "base_png": buf.getvalue(),
+        "text_ops": ops,
+        "textOps": ops,
+        "degraded": bool(backend.degraded),
+        "pending_metrics": [list(k) for k in backend.pending],
+        "template": template,
+        "theme": theme,
+        "background": background,
+        "width": int(width),
+        "height": int(height),
+    }
+
+
+def _resolve_plan_request(title, template, theme, background, width, height):
+    clean_title = (title or "").strip() or "未命名"
+    if background is None and template is None and theme is None:
+        auto_item = auto_look(clean_title)
+        if auto_item["kind"] == "bg":
+            background = auto_item["background"]
+        else:
+            template, theme = auto_item["template"], auto_item["theme"]
+    if background is not None:
+        if background not in _BACKGROUNDS:
+            raise CoverError(
+                f"不认识的背景 {background!r}；只有 {'、'.join(background_names()) or '（空）'}",
+            )
+        if width < 200 or height < 200:
+            raise CoverError(f"封面太小（{width}×{height}），至少 200×200")
+        return clean_title, "章", "xuanzhi", background
+    if template is None or theme is None:
+        auto_t, auto_th = auto_pick(clean_title)
+        template = auto_t if template is None else template
+        theme = auto_th if theme is None else theme
+    if template not in _TEMPLATES:
+        raise CoverError(f"不认识的版式 {template!r}；只有 {'、'.join(TEMPLATES)}")
+    if theme not in THEME_TABLE:
+        raise CoverError(f"不认识的配色 {theme!r}；只有 {'、'.join(THEMES)}")
+    if width < 200 or height < 200:
+        raise CoverError(f"封面太小（{width}×{height}），至少 200×200")
+    return clean_title, template, theme, None
+
+
+def make_cover_plan(
+    title: str, author: str = "", subtitle: str = "", source: str = "",
+    *, template: str | None = None, theme: str | None = None,
+    width: int = W_DEFAULT, height: int = H_DEFAULT,
+    audit: bool = True, background: str | None = None,
+    measure=None, measurements=None, metrics=None, backend: PlanBackend | None = None,
+) -> dict | None:
+    """网页 PlanBackend：只画装饰底图并产出 textOps（不读字体文件）。"""
+    if not available():
+        return None
+    clean_title, tpl, th, bg = _resolve_plan_request(
+        title, template, theme, background, width, height,
+    )
+    measure_src = measure if measure is not None else (measurements if measurements is not None else metrics)
+    plan_backend = backend if isinstance(backend, PlanBackend) else PlanBackend(measure_src)
+    with _LOCK:
+        return _make_cover_plan_locked(
+            clean_title, (author or "").strip(), (subtitle or "").strip(),
+            (source or "").strip(), tpl, th, int(width), int(height),
+            audit, plan_backend, background=bg,
+        )
+
+
+def make_look_plan(
+    look: dict, title: str, author: str = "", *,
+    width: int = 1200, height: int = 1600, audit: bool = True,
+    measure=None, measurements=None, metrics=None, backend: PlanBackend | None = None,
+) -> dict | None:
+    """按统一队列项产出网页封面计划（base_png + textOps）。"""
+    if not look:
+        return None
+    if look.get("kind") == "bg":
+        plan = make_cover_plan(
+            title, author, background=look["background"], width=width, height=height,
+            audit=audit, measure=measure, measurements=measurements, metrics=metrics,
+            backend=backend,
+        )
+    else:
+        plan = make_cover_plan(
+            title, author, template=look.get("template"), theme=look.get("theme"),
+            width=width, height=height, audit=audit, measure=measure,
+            measurements=measurements, metrics=metrics, backend=backend,
+        )
+    if plan is not None:
+        plan["look"] = dict(look)
+        plan["look_key"] = _look_key(look)
+    return plan
+
+
 def make_cover(title: str, author: str = "", subtitle: str = "", source: str = "",
                *, template: str | None = None, theme: str | None = None,
                width: int = W_DEFAULT, height: int = H_DEFAULT,
-               audit: bool = True, background: str | None = None) -> bytes | None:
+               audit: bool = True, background: str | None = None,
+               backend=None) -> bytes | dict | None:
     """画一张封面 PNG。Pillow 不在时返回 None（调用方回落"无封面"）。
 
     template / theme 传 None 走 auto_pick；传值即手选，非法值直接 ValueError
@@ -1609,8 +1911,14 @@ def make_cover(title: str, author: str = "", subtitle: str = "", source: str = "
 
     `background` 是另一条路：给一张"整幅背景画"的名字（`BACKGROUNDS` 的键），
     底图铺满、文字放进留白区，模板与配色都不参与（配色由底图自己决定）。
-    两条路互斥，都给了就按 background 走。
+    两条路互斥，都给了就按 background 走。backend 为 PlanBackend 时返回计划对象。
     """
+    if isinstance(backend, PlanBackend):
+        return make_cover_plan(
+            title, author, subtitle, source, template=template, theme=theme,
+            width=width, height=height, audit=audit, background=background,
+            backend=backend,
+        )
     if not available():
         return None
     clean_title = (title or "").strip() or "未命名"

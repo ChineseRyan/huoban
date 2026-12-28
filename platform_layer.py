@@ -27,14 +27,14 @@ def local_app_data() -> Path | None:
     return Path(value) if value else None
 
 
-def font_dirs(bundled_root: Path) -> list[Path]:
-    """可能放字体的目录（按优先级，只返回真实存在的目录，去重）。
+def font_dirs(bundled_root: Path | None = None) -> list[Path]:
+    """系统字体目录（按优先级，只返回真实存在的目录，去重）。
 
-    ``bundled_root`` 是随包 ``fonts/`` 的父目录。顺序保持原有行为：随包目录、
-    Windows 系统字体、当前用户 Windows 字体、Unix/macOS 常见字体目录。
+    0.7.0 起不再随包分发字体：``bundled_root`` 仅保留为兼容参数并被忽略，
+    封面与界面只查系统字体与当前用户字体目录。
     """
-    root = Path(bundled_root).resolve()
-    dirs: list[Path] = [root / "fonts"]
+    del bundled_root
+    dirs: list[Path] = []
 
     windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
     if windir:
