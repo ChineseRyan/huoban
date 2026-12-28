@@ -1,6 +1,6 @@
 {
   "apiVersion": 1,
-  "buildId": "4046d64caf4e3a47",
+  "buildId": "a4b1f058f2ce9907",
   "files": [
     {
       "bytes": 81924,
@@ -145,7 +145,7 @@
     {
       "bytes": 80,
       "path": "huoban/__init__.py",
-      "sha256": "505a1772c31aa7f1f3c6123b2cf6fb46296217776b7a960ee3c0f4220d6d6705"
+      "sha256": "3d40873213b038d2936ef8244361b8624d888c032e51f94a9a51b999ab0be037"
     },
     {
       "bytes": 79,
@@ -248,9 +248,9 @@
       "sha256": "7dbe1d11cfb3f2fb25164e77cbaf531af490fe3bf595bcd74b5caa4748e24479"
     },
     {
-      "bytes": 398016,
+      "bytes": 398385,
       "path": "index.html",
-      "sha256": "2c09b269edc8dc9cfd157bf7bb6834425b33d6232f62bcf01e0debaa5d78fed8"
+      "sha256": "702a432604acdbdbf6c87810f350642cfe81e9820be19a3911b8dd64eb49a360"
     },
     {
       "bytes": 5322,
@@ -313,9 +313,9 @@
       "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
     },
     {
-      "bytes": 47927,
+      "bytes": 50508,
       "path": "web/boot.js",
-      "sha256": "39b8b4b6421b5f9578132690fda69124047d3053e75d0e2f7cc0c97a8a998ee4"
+      "sha256": "4a46257db4471e756630cbe23a64002ed41dbd0e52a526736120a5dd64bc9108"
     },
     {
       "bytes": 7053,

@@ -3294,7 +3294,7 @@
   /* 关于页：页脚清单限制 560 居中（印与二维码仍按屏幕中轴） */
   html[data-mobile="1"] #view-about .ab-footer { width: 100%; max-width: 560px; margin: 0 auto; }
 </style>
-<link rel="icon" href="favicon.ico" type="image/x-icon">
+<link rel="icon" href="/huoban/favicon.ico" type="image/x-icon">
 </head>
 <body data-view="drop">
 
@@ -3775,8 +3775,8 @@
 <!-- 活板网页版静态产物：由 tools/build_web.py 从 gui/ui.html 生成；勿手改本文件，改源请改 gui/ui.html -->
 <script>
 (function () {
-  var base = new URL('.', location.href).href;
-  var buildId = "4046d64caf4e3a47";
+  var base = "/huoban/";
+  var buildId = "a4b1f058f2ce9907";
   var secure = (window.isSecureContext === true) || /^https:$/i.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var online = (typeof navigator.onLine !== "boolean") || navigator.onLine;
   window.__HUOBAN_WEB_ENTRY__ = { secure: secure, online: online, base: base, buildId: buildId };
@@ -3785,7 +3785,8 @@
       buildId: buildId,
       workerUrl: base + "web/worker.js?v=" + buildId,
       pyodideBase: base + "pyodide/",
-      manifestUrl: base + "web/manifest.json?v=" + buildId
+      manifestUrl: base + "web/manifest.json?v=" + buildId,
+      about: {"version":"0.7.1","maxInputMb":50,"azw3":true,"azw3Ticks":{"epub":{"checked":false,"locked":false},"epub+azw3":{"checked":true,"locked":false},"azw3":{"checked":true,"locked":true}},"links":{"xiaohongshu":"https://www.xiaohongshu.com/user/profile/63c200200000000027028222","github":"https://github.com/ChineseRyan/huoban","ifdian":"https://ifdian.net/a/ChineseRyan"}}
     };
     document.write('<script src="' + base + 'web/cover_canvas.js?v=' + buildId + '"><\/script>');
     document.write('<script src="' + base + 'web/boot.js?v=' + buildId + '"><\/script>');

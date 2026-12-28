@@ -19,6 +19,33 @@
   var userCfg = (window.HUOBAN_WEB_CONFIG && typeof window.HUOBAN_WEB_CONFIG === 'object') ? window.HUOBAN_WEB_CONFIG : {};
   var cfg = Object.assign({}, DEFAULTS, userCfg);
 
+  // 构建时注入的关于页静态数据（版本号 / 三条外链 / 上限 / AZW3 勾初值）。
+  // 有它时 app_info / about_links 在主线程直接回答，不启动 worker，也不等 Pyodide 装载。
+  function normalizeAboutLinks(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var x = raw.xiaohongshu;
+    var g = raw.github;
+    var i = raw.ifdian;
+    if (typeof x !== 'string' || !x || typeof g !== 'string' || !g || typeof i !== 'string' || !i) return null;
+    return { xiaohongshu: x, github: g, ifdian: i };
+  }
+  function readStaticAbout() {
+    var a = cfg.about;
+    if (!a || typeof a !== 'object') return null;
+    var version = (typeof a.version === 'string') ? a.version.trim() : '';
+    var links = normalizeAboutLinks(a.links);
+    if (!version || !links) return null;
+    var ticks = (a.azw3Ticks && typeof a.azw3Ticks === 'object') ? a.azw3Ticks : {};
+    return {
+      version: version,
+      links: links,
+      maxInputMb: (typeof a.maxInputMb === 'number' && a.maxInputMb >= 0) ? a.maxInputMb : 0,
+      azw3: a.azw3 !== false,
+      azw3Ticks: ticks
+    };
+  }
+  var STATIC_ABOUT = readStaticAbout();
+
   var CAPABILITIES = {
     web: true,
     phase: '1f',
@@ -66,6 +93,13 @@
     aboutLinksPromise: null,
     pendingDrops: []
   };
+  if (STATIC_ABOUT) {
+    state.aboutLinks = {
+      xiaohongshu: STATIC_ABOUT.links.xiaohongshu,
+      github: STATIC_ABOUT.links.github,
+      ifdian: STATIC_ABOUT.links.ifdian
+    };
+  }
 
   var PREFS_KEY = 'huoban.web.prefs.v1';
   var WEB_FORMATS = ['epub', 'epub+azw3', 'azw3'];
@@ -442,10 +476,25 @@
     return Promise.resolve({ ok: ok, prefs: copyPrefs(next) });
   };
 
-  // 桌面 app_info 的字段（版本/上限/主题/AZW3 勾）由 worker 里 gui.prefs 纯函数算出，
-  // 再并上网页端自己的三项偏好与能力表（web:true 让界面认出这是网页版）。
+  // 桌面 app_info 的字段（版本/上限/主题/AZW3 勾）。
+  // 构建注入了关于页静态数据时直接在主线程算好返回（不启动 worker）；
+  // 没有注入的旧环境才退回 worker RPC，并上网页端三项偏好与能力表。
   api.app_info = function () {
     var prefs = copyPrefs(state.prefs || copyPrefs(WEB_PREFS_DEFAULTS));
+    if (STATIC_ABOUT) {
+      var tick = STATIC_ABOUT.azw3Ticks[prefs.format] || { checked: false, locked: false };
+      return Promise.resolve({
+        version: STATIC_ABOUT.version,
+        max_input_mb: STATIC_ABOUT.maxInputMb,
+        theme: prefs.theme,
+        azw3: !!STATIC_ABOUT.azw3,
+        azw3_tick: { checked: !!tick.checked, locked: !!tick.locked },
+        prefs: prefs,
+        web: true,
+        phase: cfg.phase,
+        capabilities: cloneCapabilities()
+      });
+    }
     return rpc('app_info', { prefs: prefs }).then(function (res) {
       return Object.assign({}, res, {
         prefs: prefs,
@@ -465,6 +514,10 @@
 
   function ensureAboutLinks() {
     if (state.aboutLinks) return Promise.resolve(state.aboutLinks);
+    if (STATIC_ABOUT) {
+      state.aboutLinks = normalizeAboutLinks(STATIC_ABOUT.links);
+      return Promise.resolve(state.aboutLinks);
+    }
     if (!state.aboutLinksPromise) {
       state.aboutLinksPromise = rpc('about_links', {}).then(function (res) {
         var l = res && res.links;
@@ -1021,8 +1074,20 @@
 
   installDropBridge();
 
+  // 进入网页后在后台预热引擎：先让关于页/首屏的本地数据回答完，再异步建 worker
+  // 装载 Pyodide 与模块；预热失败不挡界面，真正导入时仍会照常重建并重试。
+  var warmupStarted = false;
+  function warmupEngine() {
+    if (warmupStarted || state.worker) return;
+    warmupStarted = true;
+    try {
+      rpc('info', {}).then(function () { /* 引擎已在后台就绪 */ }, function () { /* 导入时再试 */ });
+    } catch (e) { /* ignore */ }
+  }
+
   function announceReady() {
     try { window.dispatchEvent(new Event('pywebviewready')); } catch (e) { /* 老环境无 Event 构造器 */ }
+    setTimeout(warmupEngine, 0);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(announceReady, 0); });
   else setTimeout(announceReady, 0);
