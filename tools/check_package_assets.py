@@ -48,6 +48,9 @@ def main() -> int:
             for name in missing:
                 print(f"  - {name}", file=sys.stderr)
             return 1
+        if (internal / "fonts").exists():
+            print("发行包不应包含字体目录：_internal/fonts/（0.7.0 起不再随包分发字体）", file=sys.stderr)
+            return 1
         print(f"发行资产齐全：{root}")
         return 0
 

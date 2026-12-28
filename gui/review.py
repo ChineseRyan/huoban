@@ -52,6 +52,8 @@ _ALERT_BRIEF = {
     "font_gap": "{n} 种字不在字体里",
     "font_not_ofl": "{n} 套字体不是开源的",
     "font_absent": "{n} 套字体文件不存在",
+    "font_invalid": "{n} 套字体文件不可用",
+    "font_config": "字体插件配置损坏",
     "image_missing": "{n} 张插图没进包",
     "meta_problem": "书信息没存上",
 }
@@ -224,12 +226,12 @@ def _chapter_rows(book) -> list[dict]:
     return rows
 
 
-def _font_group(book) -> tuple[int, list[str], str]:
+def _font_group(book, roles=None) -> tuple[int, list[str], str]:
     """缺字：只算"这本书要用到的字里，内嵌字库有几个没有"。
 
     口径与打包时一致：正文 + 标题 + 书名 + 作者，不算导航/NCX（那些字由
-    模板自带，模板自己保证可读）。粒度按简版走 —— 只报个数，不列每字上下文
-    （规格定稿：缺的字必然不是多数）。
+    模板自带，模板自己保证可读）。只读显式选中的 body + extb 字体；
+    没有选择时不算缺字。
     """
     chars: set[str] = set()
     for ch in getattr(book, "chapters", []) or []:
@@ -241,11 +243,24 @@ def _font_group(book) -> tuple[int, list[str], str]:
     chars |= set(getattr(book, "title", "") or "")
     chars |= set(getattr(book, "author", "") or "")
     try:
-        miss, name = missing_chars(chars)
+        miss, name = missing_chars(chars, roles=roles)
     except Exception:  # noqa: BLE001
         # 字体层出问题不该让整页复核打不开：缺字是"看一眼"级别的信息。
         return 0, [], ""
     return len(miss), miss[:12], name
+
+
+def _review_font_selection() -> tuple[bool, dict[str, str]]:
+    """复核页是否有可读的 body 字体选择；插件坏了只降级成 4 组，不挡打开。"""
+    if not prefs_mod.load().get("fonts"):
+        return False, {}
+    try:
+        from huoban.plugins.fonts import resolve_selection
+
+        selection, _warnings = resolve_selection()
+    except Exception:  # noqa: BLE001
+        return False, {}
+    return bool(selection.get("body")), selection
 
 
 def _review_groups(session) -> list[dict]:
@@ -261,9 +276,11 @@ def _review_groups(session) -> list[dict]:
     merge_rows = _rows_merge(session, getattr(result, "merges", None) or [], session.adjust)
     chap_rows = _rows_chap(report)
     tree_rows = _chapter_rows(book)
-    # 偏好页关掉内嵌字体时，不跑缺字检测：不嵌字体就没「缺字」这回事。
-    if prefs_mod.load().get("fonts"):
-        font_num, _font_miss, font_name = _font_group(book)
+    # 只有偏好开着且插件里有可读的正文选择时才追加「缺字」组：
+    # 开关开着但没选字体、或字体副本坏了，复核仍保持 4 组并正常打开。
+    has_font_body, font_selection = _review_font_selection()
+    if has_font_body:
+        font_num, _font_miss, font_name = _font_group(book, font_selection)
     else:
         font_num, font_name = 0, ""
 
@@ -327,7 +344,7 @@ def _review_groups(session) -> list[dict]:
                     "note": note,
                 }
             ]
-            if prefs_mod.load().get("fonts")
+            if has_font_body
             else []
         ),
     ]

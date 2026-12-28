@@ -386,7 +386,7 @@ def case_heading_and_note() -> None:
     assert "".join(h2.itertext()) == "小节标题"
     notes = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "note"]
     assert len(notes) == 1 and "".join(notes[0].itertext()) == "按语。"
-    plain = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") is None]
+    plain = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "para"]
     assert ["".join(p.itertext()) for p in plain] == ["正文一。"]
 
 
@@ -408,7 +408,7 @@ def case_verse_paragraph() -> None:
     verses = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "verse"]
     assert len(verses) == 2, f"应有两个 p.verse，实际 {len(verses)}"
     assert "".join(verses[0].itertext()) == "黑发难留，朱颜易变。"
-    plain = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") is None]
+    plain = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "para"]
     assert ["".join(p.itertext()) for p in plain] == ["正文一。"]
 
 
@@ -433,7 +433,7 @@ def case_sep_paragraph() -> None:
     assert len(hrs) == 1, f"应有一个 hr.sep，实际 {len(hrs)}"
     # 字符不许印出来
     assert "＊＊＊＊＊＊" not in _read(result, "OEBPS/Text/chap0001.xhtml").decode("utf-8")
-    plain = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") is None]
+    plain = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "para"]
     assert ["".join(p.itertext()) for p in plain] == ["正文一。", "正文二。"]
 
 
@@ -1257,8 +1257,18 @@ def case_page_break_and_spacing() -> None:
     # 卷标题页自己也是文档首个元素 —— 这条覆盖必须比 h1.vol 更具体才生效
     assert "h1.vol:first-child" in css
 
-    # 章末留白：正文最后一页不能顶着屏幕底边
-    assert "padding-bottom: 2.5em" in css, "章末要留白"
+    # 0.7.0 新契约：body 不再垫底部 padding，正文改用 .para 单边段距
+    import re as _re
+    body_block = css[css.index("body {"):css.index("body {") + 500]
+    assert "padding-bottom: 2.5em" not in body_block, "body 底部 padding 必须删除"
+    assert ".para {" in css
+    para_block = css[css.index(".para {"):]
+    para_block = para_block[:para_block.index("}")]
+    assert "margin: 0 0 0.5em" in para_block
+    assert "line-height" not in para_block and "orphans" not in para_block and "widows" not in para_block
+    assert "body" in body_block and "line-height: 1.8" in body_block
+    assert not _re.search(r"^\s*p\s*\{", css, _re.M), "不应再有裸 p 正文规则块"
+    assert not _re.search(r"\d(?:\.\d+)?(?:vh|vw)\b", css), "CSS 不应使用 vh/vw"
 
     # 目录：卷行加粗 + 上方留白（缩进只说明层级，加粗才看得出"这是卷"）
     assert "nav li.vol" in css
@@ -1270,6 +1280,41 @@ def case_page_break_and_spacing() -> None:
 
     # 契约没破：仍然不做页眉页脚式的装饰
     assert "page-break-after" not in css
+
+
+def case_body_para_class_and_single_side_margin() -> None:
+    """0.7.0：普通正文输出 <p class="para">；CSS 单边段距/无裸 p/无 vh。"""
+    import re as _re
+
+    book = _book(_chapter("第一章", [
+        Paragraph(text="正文一。"),
+        Paragraph(text="小标题", kind="heading"),
+        Paragraph(text="诗句一行。", kind="verse"),
+        Paragraph(text="按语。", kind="note"),
+    ]))
+    result = _build(book)
+    root = _chapter_roots(result)[0]
+    body_ps = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "para"]
+    assert ["".join(p.itertext()) for p in body_ps] == ["正文一。"], body_ps
+    verse = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "verse"]
+    note = [p for p in root.findall(".//xhtml:p", NS) if p.get("class") == "note"]
+    assert len(verse) == 1 and len(note) == 1
+    assert not any("para" in (p.get("class") or "").split() for p in verse + note)
+    css = _text(result, "OEBPS/Styles/main.css")
+    para = css[css.index(".para {"):]
+    para = para[:para.index("}")]
+    assert "margin: 0 0 0.5em" in para
+    assert "line-height" not in para and "orphans" not in para and "widows" not in para
+    assert not _re.search(r"^\s*p\s*\{", css, _re.M), "裸 p 正文规则必须删除"
+    body_match = _re.search(r"(?ms)^body \{(.*?)^\}", css)
+    assert body_match is not None
+    body = body_match.group(1)
+    assert "line-height: 1.8" in body and "padding-bottom: 2.5em" not in body
+    assert _re.search(r"@media \(prefers-color-scheme: light\)", css)
+    assert not _re.search(r"\d(?:\.\d+)?(?:vh|vw)\b", css), "CSS 不应使用 vh/vw"
+    img = css[css.index("figure.img img"):]
+    img = img[:img.index("}")]
+    assert "max-width: 100%" in img and "height: auto" in img and "max-height" not in img
 
 
 def case_notes_grouped() -> None:
@@ -1292,7 +1337,7 @@ def case_notes_grouped() -> None:
     # body 的直接子元素里不该再出现裸的 p.note：它们必须都在 div.notes 里
     body = root.find("xhtml:body", NS)
     direct = [c for c in body if c.tag.split("}")[1] == "p"]
-    assert [c.get("class") for c in direct] == [None, None], "note 段不许散在 body 下"
+    assert [c.get("class") for c in direct] == ["para", "para"], "note 段不许散在 body 下"
 
     css = _text(result, "OEBPS/Styles/main.css")
     assert ".notes {" in css and "border-top: 1px solid rgba(128, 128, 128, 0.45)" in css
@@ -1700,6 +1745,7 @@ def main() -> int:
         case_modified_string_and_invalid,
         # 成品观感：分页留白 / 注释区 / 卷标题页
         case_page_break_and_spacing,
+        case_body_para_class_and_single_side_margin,
         case_noteref_links_and_footnote_type,
         case_noteref_cross_chapter_href,
         case_note_ids_are_simple_unique_and_resolve,

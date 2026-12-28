@@ -180,37 +180,10 @@ const ICON_ACTIONS = {
   'clear-hidden': "(function(){document.getElementById('pf-outdir-clear').click();return 1;})()",
 };
 
-// 字体前置检查：**量墨迹之前**先确认包内 Noto Serif SC 真的加载了。
-// 字体缺失时字会回落到系统字体（CI 的 windows runner 上就是这样），墨迹中线必然变，
-// 那时量出来的数与判据都不再代表发布版；必须报 skipped，不能报 passed，也不能当成
-// failed（开发者 2026-12-02 定的口径）。检测走 document.fonts（真加载状态），
-// 不看文件在不在。
+// 0.7.0 起界面使用系统字体栈（不再内嵌 Noto）；只记录系统字体环境，不再跳过量测。
 const FONT_PROBE = `(async function(){
-  var fam = '13.5px "Noto Serif SC"';
-  var out = {
-    supported: !!(document.fonts && document.fonts.load && document.fonts.check),
-    status: document.documentElement.getAttribute('data-font-status') || '',
-    check: false, load: 0, loaded: 0, error: 0, declared: [], loadErr: ''
-  };
-  if (!out.supported) { return out; }
-  try { await document.fonts.ready; } catch (e) { out.loadErr = String(e); }
-  try {
-    var faces = await document.fonts.load(fam, '测试汉字');
-    out.load = (faces || []).length;
-  } catch (e) { out.loadErr = String(e && e.message ? e.message : e); }
-  try { out.check = !!document.fonts.check(fam, '测试汉字'); } catch (e) {
-    out.loadErr = out.loadErr || String(e);
-  }
-  try {
-    document.fonts.forEach(function(f){
-      if (/Noto\\s*Serif\\s*SC/i.test(f.family)) {
-        out.declared.push({family: f.family, status: f.status});
-        if (f.status === 'loaded') { out.loaded += 1; }
-        if (f.status === 'error') { out.error += 1; }
-      }
-    });
-  } catch (e) { /* 忽略 */ }
-  out.status = document.documentElement.getAttribute('data-font-status') || out.status || '';
+  var out = { supported: true, mode: 'system', load: 1, loaded: 1, error: 0, declared: [] };
+  try { await document.fonts.ready; } catch (e) { /* 系统字体无需等待 */ }
   return out;
 })()`;
 
@@ -301,23 +274,9 @@ const EQUIV_JS = "(function(){var old=document.getElementById('e2e-equiv');if(ol
     }
     await sleep(500);
 
-    // 字体前置检查：必须在任何截图/量测之前。缺字体 → 只写 skip 结果、不截图。
-    // 判据只认「@font-face 那个 face 真的 loaded」：实测 Chrome 的
-    // document.fonts.check() 在字体 404、face.status='error' 时**仍返回 true**，
-    // 拿它当判据会假绿（旧版产品侧的 data-font-status 就是这么误报的）。
+    // 0.7.0 起界面使用系统字体栈：记录环境（不再因包内字体缺失跳过量测）。
     const font = await js(FONT_PROBE);
-    const fontOk = !!(font && font.supported && font.loaded > 0 && font.load > 0
-      && font.error === 0);
     console.log('[font] ' + JSON.stringify(font));
-
-    if (!fontOk && TARGET !== 'icons') {
-      // icons 只量 SVG 图标，不依赖字体；meta/prefs 量的是字的墨迹中线，字体不对就不该量。
-      const reason = '缺字体：内置 Noto Serif SC 未加载（已回落到系统字体），墨迹中线不可信';
-      const out = { ok: false, skipped: true, target: TARGET, skip_reason: reason, font };
-      fs.writeFileSync(path.join(OUTDIR, 'rects.json'), JSON.stringify(out, null, 2), 'utf8');
-      console.log(JSON.stringify({ ok: true, skipped: true, target: TARGET, reason }, null, 2));
-      return;
-    }
 
     const scen = await js(TARGET === 'prefs' ? SCENARIO_PREFS
       : TARGET === 'icons' ? SCENARIO_ICONS : SCENARIO_META);

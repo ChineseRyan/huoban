@@ -154,20 +154,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/", "/ui.html"):
             self._send(200, self.bridge.page().encode("utf-8"), "text/html; charset=utf-8")
             return
-        # 内嵌 `@font-face` 字体（ui.html 相对 `../fonts/...`）：同源发字体文件，
-        # 让测试浏览器也加载包内字体，不依赖本机系统字体。不改盘上任何文件。
-        if self.path.startswith("/fonts/"):
-            if os.environ.get("HUOBAN_E2E_NO_FONTS"):
-                # 反证用：模拟 CI（`fonts/` 被 .gitignore 掉、fetch 不到）时
-                # `@font-face` 404 的情形。只影响这次测试进程，盘上文件一个不动。
-                self._json(404, {"__error__": "fonts disabled (HUOBAN_E2E_NO_FONTS)"})
-                return
-            name = self.path[len("/fonts/"):].split("?", 1)[0].lstrip("/").replace("\\", "/")
-            fonts_root = (ROOT / "fonts").resolve()
-            target = (fonts_root / name).resolve()
-            if target.is_file() and (target == fonts_root or fonts_root in target.parents):
-                self._send(200, target.read_bytes(), "font/otf")
-                return
+        # 0.7.0 起不再分发 /fonts/ 字体母版；界面走系统字体栈。
         self._json(404, {"__error__": "not found"})
 
     def do_POST(self):  # noqa: N802
@@ -1763,20 +1750,11 @@ def judge_chev(res: dict) -> list[dict]:
 
 
 def print_report(name: str, res: dict, checks: list[dict]) -> str:
-    """打印一个场景的结果，返回 "ok" / "fail" / "skip"。
-
-    skip 只给「环境前置条件不满足」（这里是缺字体）用：既不算通过、也不算失败。
-    AGENTS.md 的测试约定：不许把 skip 当通过。
-    """
+    """打印一个场景的结果，返回 "ok" / "fail" / "skip"。"""
     print(f"\n=== 场景 {name} ===")
     if res.get("__skip"):
-        font = res.get("_font") or {}
-        print("  SKIP 缺字体，无法精确量测")
+        print("  SKIP 场景跳过")
         print(f"        {res['__skip']}")
-        print("        document.fonts："
-              f"load={font.get('load')} loaded={font.get('loaded')} "
-              f"error={font.get('error')} declared={font.get('declared')}")
-        print("        跳过不计通过、不计失败；判据（0.5px / 1px）没放宽")
         return "skip"
     if not res.get("__ok"):
         print("  ✗ 场景本身失败：" + str(res.get("error") or "")[:1200])

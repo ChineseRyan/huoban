@@ -1003,61 +1003,46 @@ def case_background_ignores_template_and_theme():
 # 字体（2026-11-07 补：用户没装中文字体也要能出封面）
 # --------------------------------------------------------------------------
 def case_font_dirs_put_bundled_first():
-    """自带字库目录排在系统目录前面 —— 那是"用户没装字体也能出封面"的根本。
-
-    发行包里 fonts/ 跟着 _internal 走，探测时它必须先被看到，否则没装思源的人
-    封面会直接报错（旧实现只认 C:/WINDOWS/Fonts 下几个写死的文件名）。
-
-    公开仓库不带那 57 MB 字库（fonts/ 是 gitignore 项），克隆下来跑测试时
-    这个目录不存在、会被 _font_dirs() 的真实存在过滤掉。所以这里借一个临时
-    目录把它「造出来」再量顺序，量完就撤，不往仓库里写东西。
-    """
+    """0.7.0：字体目录只含系统/用户目录，不再有项目自带 fonts/。"""
+    import tempfile
     expect = Path(cover.__file__).resolve().parents[1] / "fonts"
     created = not expect.is_dir()
     if created:
         expect.mkdir(parents=True, exist_ok=True)
     try:
         dirs = cover._font_dirs()
-        assert dirs, "一个字体目录都没探测到，肯定不对"
-        assert dirs[0] == expect, f"第一项应是项目自带 fonts/，实际 {dirs[0]}"
+        assert expect not in dirs, f"不应再把项目 fonts/ 排进候选：{dirs}"
         for d in dirs:
             assert d.is_dir(), f"只该返回真实存在的目录：{d}"
     finally:
         if created:
             expect.rmdir()
+        _ = tempfile
 
 
 def case_font_path_searches_all_dirs():
-    """_font_path 是按名字在**所有**目录里找，不是只认写死的绝对路径。
-
-    复现最典型的情形：用户机器上没装思源，包里那份就是唯一能用的。
-    """
+    """_font_path 按名字在注入的字体目录里找得到，且不用项目 fonts/。"""
+    import tempfile
     saved_paths = dict(cover._FONT_PATHS)
     saved_fb = dict(cover._FONT_FALLBACKS)
     saved_dirs = cover._font_dirs
-    try:
-        bundled = Path(cover.__file__).resolve().parents[1] / "fonts"
-        probe = None
-        if bundled.is_dir():
-            for p in sorted(bundled.iterdir()):
-                if p.is_file() and p.suffix.lower() in (".otf", ".ttf", ".ttc"):
-                    probe = p.name
-                    break
-        if probe is None:
-            print("     （自带 fonts/ 不在，跳过实际探测那半条）")
-        else:
+    with tempfile.TemporaryDirectory(prefix="t2e-cover-font-") as td:
+        d = Path(td)
+        probe = "ProbeSerif.ttf"
+        (d / probe).write_bytes(b"not-a-real-font")
+        try:
             cover._FONT_PATHS.clear()
             cover._FONT_FALLBACKS["serif"] = (probe,)
-            cover._font_dirs = lambda: [bundled]  # type: ignore[assignment]
+            cover._font_dirs = lambda: [d]  # type: ignore[assignment]
             got = cover._font_path("serif")
-            assert got is not None, f"只在自带目录里的 {probe} 没被找到"
-            assert Path(got).name == probe and Path(got).parent == bundled, got
-    finally:
-        cover._FONT_FALLBACKS.clear()
-        cover._FONT_FALLBACKS.update(saved_fb)
-        cover._FONT_PATHS.clear()
-        cover._FONT_PATHS.update(saved_paths)
-        cover._font_dirs = saved_dirs  # type: ignore[method-assign]
+            assert got is not None, f"只在临时目录里的 {probe} 没被找到"
+            assert Path(got).name == probe and Path(got).parent == d, got
+        finally:
+            cover._FONT_FALLBACKS.clear()
+            cover._FONT_FALLBACKS.update(saved_fb)
+            cover._FONT_PATHS.clear()
+            cover._FONT_PATHS.update(saved_paths)
+            cover._font_dirs = saved_dirs  # type: ignore[method-assign]
 
 
 def case_font_missing_raises_cover_error():
@@ -1124,6 +1109,66 @@ def case_font_candidates_prefer_variable_weights():
             assert min(vf_at) < min(static_at), f"{kind} 可变字体应排在静态字体前：{names}"
 
 
+def _measure_stub(text, size, weight, family):
+    return float(len(str(text)) * max(1, int(size)))
+
+
+def case_plan_backend_all_templates_and_backgrounds():
+    """PlanBackend：九款版式×六套配色 + 9 背景都产出合法 textOps，逐字不丢。"""
+    if not _HAVE_PIL:
+        return
+    spec = _spec(title="测试书名", author="作者名", subtitle="副标题", source="来源")
+    ops_checked = 0
+    for tpl in cover.TEMPLATES:
+        for th in cover.ALLOWED[tpl]:
+            look = {"kind": "tpl", "template": tpl, "theme": th}
+            plan = cover.make_look_plan(look, spec["title"], spec["author"],
+                                        width=600, height=800, measure=_measure_stub)
+            assert plan and plan["base_png"][:8] == b"\x89PNG\r\n\x1a\n", (tpl, th)
+            assert plan["base_png"], (tpl, th)
+            ops = plan["text_ops"]
+            assert ops, f"{tpl}/{th} 没有 textOps"
+            joined = "".join(op["text"] for op in ops)
+            assert set(spec["title"]) <= set(joined), (tpl, th, joined)
+            if tpl != "印":
+                assert set(spec["author"]) <= set(joined), (tpl, th, joined)
+            for op in ops:
+                assert set(op) == {
+                    "kind", "text", "x", "y", "size", "weight",
+                    "family", "fill", "tracking", "stepRatio", "align", "deco",
+                }, (tpl, th, op)
+                assert op["kind"] in ("h", "v") and op["family"] in ("serif", "sans")
+                ops_checked += 1
+    for name in cover.background_names():
+        look = {"kind": "bg", "background": name}
+        plan = cover.make_look_plan(look, spec["title"], spec["author"],
+                                    width=600, height=800, measure=_measure_stub)
+        assert plan and plan["text_ops"], name
+        joined = "".join(op["text"] for op in plan["text_ops"])
+        assert set(spec["title"]) <= set(joined), (name, joined)
+        ops_checked += 1
+    assert ops_checked > 0
+
+
+def case_plan_backend_measure_fallback_and_batch():
+    """无度量时回退 CJK 全宽估算并留 pending/degraded，不抛异常。"""
+    if not _HAVE_PIL:
+        return
+    backend = cover.PlanBackend()
+    plan = cover.make_look_plan({"kind": "tpl", "template": "章", "theme": "xuanzhi"},
+                                "测试书", "作者", width=400, height=600,
+                                audit=True, backend=backend)
+    assert plan and plan["degraded"] is True
+    assert plan["pending_metrics"], "缺失度量应记下待批量量测的 key"
+    # 注入完整度量后 pending 清空（按相同 key 提供宽度）
+    table = {tuple(k): float(len(k[0]) * k[1]) for k in plan["pending_metrics"]}
+    plan2 = cover.make_look_plan({"kind": "tpl", "template": "章", "theme": "xuanzhi"},
+                                 "测试书", "作者", width=400, height=600,
+                                 audit=True, measure=table)
+    assert plan2 and plan2["degraded"] is False
+    assert not plan2["pending_metrics"]
+
+
 def main() -> int:
     cases = [
         case_templates_and_themes_contract,
@@ -1166,6 +1211,8 @@ def main() -> int:
         case_next_look_skips_seen_then_wraps,
         case_look_key_is_stable_and_distinct,
         case_no_decorative_ghost_and_seal,
+        case_plan_backend_all_templates_and_backgrounds,
+        case_plan_backend_measure_fallback_and_batch,
     ]
     if _HAVE_PIL:
         cases += [

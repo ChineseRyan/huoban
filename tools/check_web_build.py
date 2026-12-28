@@ -28,13 +28,49 @@ REQUIRED_OUTPUTS = (
     "platform_layer.py",
     "web/boot.js",
     "web/worker.js",
+    "web/cover_canvas.js",
     "web/manifest.json",
     "web/py/web_boot.py",
     "web/py/web_api.py",
     "huoban/__init__.py",
+    "huoban/plugins/__init__.py",
+    "huoban/plugins/fonts.py",
     "gui/api.py",
     "pyodide/pyodide.mjs",
 )
+
+
+REQUIRED_IN_MANIFEST = (
+    "platform_layer.py",
+    "web/worker.js",
+    "web/cover_canvas.js",
+    "web/py/web_api.py",
+    "huoban/__init__.py",
+    "huoban/plugins/fonts.py",
+    "gui/api.py",
+)
+
+
+def _verify_manifest(out_dir: Path, manifest: dict, summary: dict) -> list[str]:
+    problems = []
+    paths = {item["path"] for item in manifest.get("files", [])}
+    for required in REQUIRED_IN_MANIFEST:
+        if required not in paths:
+            problems.append(f"manifest.files 缺少：{required}")
+    if manifest.get("rootModules") != ["platform_layer.py"]:
+        problems.append(f"manifest.rootModules 不对：{manifest.get('rootModules')}")
+    if not manifest.get("guiModules"):
+        problems.append("manifest.guiModules 为空")
+    for forbidden in ("fonts", "fontBase", "coverFonts"):
+        if forbidden in manifest:
+            problems.append(f"manifest 不应再含字体字段：{forbidden}")
+    if (out_dir / "fonts").exists():
+        problems.append("产物不应再包含 fonts/ 目录")
+    if not manifest.get("buildId"):
+        problems.append("manifest 缺少 buildId（缓存击穿版本）")
+    if summary.get("files") != len(manifest.get("files", [])) + 1:
+        problems.append("构建摘要的 files 数与 manifest 不一致")
+    return problems
 
 
 def verify(out_dir: Path, summary: dict) -> list[str]:
@@ -42,26 +78,11 @@ def verify(out_dir: Path, summary: dict) -> list[str]:
         f"缺少产物：{name}" for name in REQUIRED_OUTPUTS if not (out_dir / name).is_file()
     ]
     manifest = json.loads((out_dir / "web" / "manifest.json").read_bytes().decode("utf-8"))
-    paths = {item["path"] for item in manifest.get("files", [])}
-    for required in (
-        "platform_layer.py",
-        "web/worker.js",
-        "web/py/web_api.py",
-        "huoban/__init__.py",
-        "gui/api.py",
-    ):
-        if required not in paths:
-            problems.append(f"manifest.files 缺少：{required}")
-    if manifest.get("rootModules") != ["platform_layer.py"]:
-        problems.append(f"manifest.rootModules 不对：{manifest.get('rootModules')}")
-    if not manifest.get("guiModules"):
-        problems.append("manifest.guiModules 为空")
+    problems.extend(_verify_manifest(out_dir, manifest, summary))
     index_bytes = (out_dir / "index.html").read_bytes()
     for marker in (b'<link rel="icon"', b"__HUOBAN_WEB_ENTRY__"):
         if marker not in index_bytes:
             problems.append(f"index.html 缺少标记：{marker.decode()}")
-    if summary.get("files") != len(manifest.get("files", [])) + 1:
-        problems.append("构建摘要的 files 数与 manifest 不一致")
     return problems
 
 

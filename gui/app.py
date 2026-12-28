@@ -39,9 +39,8 @@ def main() -> int:
     api = Api()
     icon = _resource("assets/huoban.ico")
     # 先 `_read_ui()` 触发读取/报错检测（启动失败留痕，见 test_launcher），
-    # 再改用 `url=` 加载文件：页面 base 落到 `gui/` 目录，`@font-face` 的相对
-    # `../fonts/NotoSerifCJKsc-Regular.otf` 才能解析；`html=` 页面 base 是
-    # about:blank，且 Chromium 拦截从非 file 页面加载 `file://` 字体。
+    # 再用 `url=` 加载文件（0.7.0 起界面不再依赖包内字体相对路径，页面用
+    # 系统字体栈；保留 file URL 加载方式与既有窗口行为一致）。
     _read_ui()  # 先验证 ui.html 读得出来、编码正确、抛错可留痕；url= 模式不直接用它的返回。
     ui_url = _read_ui_url()
     window = webview.create_window(
@@ -78,9 +77,8 @@ def _read_ui() -> str:
 def _read_ui_url() -> str:
     """`url=` 模式加载的 `ui.html` 绝对 `file:///` URL。
 
-    页面 base 落到 `gui/` 目录，`@font-face` 的相对 `../fonts/...` 字体才能解析；
-    `<meta charset="utf-8">` 保证 Windows 下不乱码。`_MEIPASS` 与源码树两种
-    运行方式都指到 `ui.html` 真实位置。
+    `<meta charset="utf-8">` 保证 Windows 下不乱码；`_MEIPASS` 与源码树两种
+    运行方式都指到 `ui.html` 真实位置（界面已改用系统字体栈）。
     """
     return _resource("ui.html").resolve().as_uri()
 

@@ -9,17 +9,6 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from huoban.fonts import RELEASE_FONTS  # noqa: E402
-
-REQUIRED_FONTS = RELEASE_FONTS
-
-FONT_LICENSES = (
-    "OFL-NotoSerifCJK.txt",
-    "OFL-HanaMinB.txt",
-    "Hanazono-Font-License.txt",
-    "OFL-LXGWWenKai.txt",
-)
-
 THIRD_PARTY_LICENSES = (
     "Pillow-LICENSE.txt",
     "fontTools-LICENSE.txt",
@@ -40,28 +29,28 @@ DIST_ASSETS = (
     "licenses/Pillow-LICENSE.txt",
     "licenses/fontTools-LICENSE.txt",
     "licenses/webview-LICENSE.txt",
-) + tuple(GUI_RESOURCES) + tuple(f"fonts/{name}" for name in REQUIRED_FONTS) + tuple(
-    f"fonts/{name}" for name in FONT_LICENSES
-)
+) + tuple(GUI_RESOURCES)
 
 CORE_RUNTIME_MODULES = ("platform_layer.py",)
 
-WHEEL_ASSETS = CORE_RUNTIME_MODULES + GUI_RESOURCES
+WHEEL_ASSETS = (
+    CORE_RUNTIME_MODULES
+    + ("huoban/plugins/__init__.py", "huoban/plugins/fonts.py")
+    + GUI_RESOURCES
+)
 
 
 def missing_assets(root: Path) -> list[str]:
-    """返回源码树缺少的发行输入；字体本体不入 git，但发行构建必须齐。"""
+    """返回源码树缺少的发行输入；0.7.0 起不再要求字体本体与字体许可进包。"""
     root = Path(root)
     required = [Path("LICENSE")]
     required += [Path("build") / "licenses" / name for name in THIRD_PARTY_LICENSES]
-    required += [Path("fonts") / name for name in REQUIRED_FONTS]
-    required += [Path("docs") / "licenses" / name for name in FONT_LICENSES]
     required += [Path(name) for name in GUI_RESOURCES]
     return sorted(path.as_posix() for path in required if not (root / path).is_file())
 
 
 def require_release_assets(root: Path) -> None:
-    """发行构建缺资产就立即失败，不能让“构建成功”掩盖缺字体/缺许可。"""
+    """发行构建缺资产就立即失败，不能让“构建成功”掩盖缺资源/缺许可。"""
     missing = missing_assets(root)
     if missing:
         lines = ["发行资产不齐，拒绝构建："]

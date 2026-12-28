@@ -177,15 +177,46 @@ def _group(payload: dict, key: str) -> dict:
     return next(g for g in payload["groups"] if g["key"] == key)
 
 
-def case_review_groups_cover_five_kinds():
-    """复核页就五类：删除 / 合并 / 切章 / 章节树 / 缺字（决定36）。
+def _review_plugin_font_fixture(tmp: Path, chars: str):
+    """用 fontTools 造一份小 TTF 并导入内部字体插件（测试隔离在 tmp）。"""
+    from huoban.plugins import fonts as plugin_fonts
+    path = tmp / "review-font.ttf"
+    try:
+        from fontTools.fontBuilder import FontBuilder
+        from fontTools.pens.ttGlyphPen import TTGlyphPen
 
-    顺序即界面上的顺序。能勾的只有删除与合并 —— 其余三类是"只能看"的事实，
-    给个假开关是骗人。
-    """
+        all_chars = sorted(set(chars) | {chr(c) for c in range(0x20, 0x7F)} | {"\u3000"})
+        names = [f"u{ord(c):04x}" for c in all_chars]
+        fb = FontBuilder(1000, isTTF=True)
+        fb.setupGlyphOrder([".notdef"] + names)
+        fb.setupCharacterMap({ord(c): name for c, name in zip(all_chars, names, strict=True)})
+        glyphs = {}
+        for name in [".notdef"] + names:
+            pen = TTGlyphPen(None)
+            pen.moveTo((50, 0)); pen.lineTo((50, 700))
+            pen.lineTo((450, 700)); pen.lineTo((450, 0)); pen.closePath()
+            glyphs[name] = pen.glyph()
+        fb.setupGlyf(glyphs)
+        fb.setupHorizontalMetrics({n: (500, 0) for n in [".notdef"] + names})
+        fb.setupHorizontalHeader(ascent=800, descent=-200)
+        fb.setupNameTable({"familyName": "GuiReview", "styleName": "Regular",
+                           "uniqueFontIdentifier": "GuiReview-Regular",
+                           "fullName": "GuiReview Regular", "psName": "GuiReview-Regular",
+                           "version": "Version 1.0"})
+        fb.setupOS2(sTypoAscender=800, sTypoDescender=-200,
+                    usWinAscent=800, usWinDescent=200, fsType=0)
+        fb.setupPost()
+        fb.save(path)
+        plugin_fonts.import_font("body", path, base_dir=tmp / "plugin")
+    except Exception as exc:  # noqa: BLE001 - 没 fontTools 就用不了 5 组分支
+        raise AssertionError(f"生成复核字体失败：{exc}") from exc
+
+
+def case_review_groups_cover_five_kinds():
+    """0.7.0：没选字体时复核只有 4 组；有可读 body 选择时才追加缺字组。"""
     payload = _review_payload(_session_for())
     keys = [g["key"] for g in payload["groups"]]
-    assert keys == ["del", "merge", "chap", "tree", "font"], keys
+    assert keys == ["del", "merge", "chap", "tree"], keys
     for g in payload["groups"]:
         for name in ("name", "unit", "act", "hint", "num", "rows", "note", "more"):
             assert name in g, (name, g["key"])
@@ -193,6 +224,28 @@ def case_review_groups_cover_five_kinds():
         assert isinstance(g["rows"], list), g
     assert [g["key"] for g in payload["groups"] if g["act"]] == ["del", "merge"]
     assert payload["name"], "复核页顶部要显示书名"
+
+    saved_env = os.environ.get("HUOBAN_FONT_PLUGIN_DIR")
+    td = tempfile.TemporaryDirectory(prefix="t2e-review-font-")
+    try:
+        tmp = Path(td.name)
+        _review_plugin_font_fixture(tmp, SAMPLE + "第一章 开始只有一段正文清清楚楚")
+        os.environ["HUOBAN_FONT_PLUGIN_DIR"] = str(tmp / "plugin")
+        payload5 = _review_payload(_session_for())
+        keys5 = [g["key"] for g in payload5["groups"]]
+        assert keys5 == ["del", "merge", "chap", "tree", "font"], keys5
+        assert isinstance(_group(payload5, "font")["note"], str)
+        # 受管副本损坏 → 退回 4 组且不挡复核
+        for copy in (tmp / "plugin" / "files").iterdir():
+            copy.write_bytes(b"broken" * 10)
+        payload4 = _review_payload(_session_for())
+        assert [g["key"] for g in payload4["groups"]] == ["del", "merge", "chap", "tree"]
+    finally:
+        if saved_env is None:
+            os.environ.pop("HUOBAN_FONT_PLUGIN_DIR", None)
+        else:
+            os.environ["HUOBAN_FONT_PLUGIN_DIR"] = saved_env
+        td.cleanup()
 
 
 def case_review_rows_carry_line_and_tag():
@@ -326,12 +379,12 @@ def case_review_detail_out_of_range_is_error():
 
 
 def case_review_empty_book_has_no_rows():
-    """干净的书：五类都在，列表给空数组而不是缺字段。"""
+    """干净的书：四类都在（无字体选择），列表给空数组而不是缺字段。"""
     payload = _review_payload(_session_for("第一章　起\n\n只有一段正文，干干净净。\n"))
     assert _group(payload, "del")["rows"] == []
     assert _group(payload, "merge")["rows"] == []
     assert _group(payload, "del")["num"] == 0
-    assert isinstance(_group(payload, "font")["note"], str)
+    assert "font" not in [g["key"] for g in payload["groups"]]
 
 
 def case_chapter_rows_groups_volumes_no_false_alerts():
@@ -2514,9 +2567,7 @@ def _rendered_dom(
 ) -> dict:
     """Run render_call in real Chrome against rendered DOM, return evaluate() data.
 
-    `needs_fonts=True`（默认）：包内 Noto Serif SC 没真加载时抛 `_SkippedCase`，
-    因为整页布局与文字墨迹都不可信（开发者 2026-12-02 定的口径：跳过，不算通过）。
-    只有断言与文字排版无关的用例（纯 DOM 结构 / SVG 几何）才传 False。
+    0.7.0 起界面走系统字体栈，不再检查包内 Noto 字体；`needs_fonts` 仅为旧调用兼容保留。
 
     `color_scheme="light"|"dark"`：用 CDP 的 `Emulation.setEmulatedMedia` 固定
     `prefers-color-scheme`。断言具体色值的用例必须指定 —— 否则结果取决于本机
@@ -2537,11 +2588,6 @@ const check = process.argv[3];
 const chrome = process.argv[4];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let html = fs.readFileSync(sourcePath, 'utf8');
-// 反证/模拟 CI：`fonts/` 被 .gitignore 掉时，@font-face 的 src 是 404。
-// 只把测试页里的字体 URL 指向不存在的文件，页面其余部分一字不动。
-if (process.env.HUOBAN_E2E_NO_FONTS) {
-  html = html.replace('../fonts/NotoSerifCJKsc-Regular.otf', '../fonts/__no_fonts_for_test__.otf');
-}
 html = html.replace('<head>', '<head><base href="file:///G:/wish_project/txt2epub/gui/">');
 html = html.replace('function stopPolling() {', `
   window.__setView=setView;
@@ -2655,28 +2701,7 @@ fs.writeFileSync(tmp, html);
       await sleep(50);
     }
     await js('document.fonts.ready');
-    // 字体前置检查：读 @font-face 的真实加载状态。不用 document.fonts.check()：
-    // 实测它在字体 404、face.status='error' 时仍返回 true，拿它当判据会假绿。
-    const font = await js(`(async function () {
-      var out = {supported: !!(document.fonts && document.fonts.load), load: 0, loaded: 0, error: 0, declared: []};
-      if (!out.supported) { return out; }
-      try { var faces = await document.fonts.load('13.5px "Noto Serif SC"', '测试汉字'); out.load = faces.length; }
-      catch (e) { out.loadErr = String(e); }
-      document.fonts.forEach(function (f) {
-        if (f.family.indexOf('Noto Serif SC') >= 0) {
-          out.declared.push({family: f.family, status: f.status});
-          if (f.status === 'loaded') { out.loaded += 1; }
-          if (f.status === 'error') { out.error += 1; }
-        }
-      });
-      return out;
-    })()`);
-    const fontOk = !!(font && font.supported && font.load > 0 && font.loaded > 0 && font.error === 0);
-    if (!fontOk && process.argv[8] !== '0') {
-      // 缺字体：交回 Python 记 skipped（不算通过、不算失败；判据没放宽）。
-      process.stdout.write('SKIP_FONT:' + JSON.stringify(font) + '\n');
-      return;
-    }
+    const fontOk = true;  // 0.7.0 起界面走系统字体栈，不再要求包内 Noto @font-face
     await js(renderCall);
     for (let i=0;i<60;i++) {
       const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running" && (!a.effect || a.effect.getTiming().iterations !== Infinity);}).length : 0');
@@ -2705,12 +2730,6 @@ fs.writeFileSync(tmp, html);
       }
     }
     const value=await js('(function(){' + check + '})()');
-    if (!fontOk) {
-      // 与文字排版无关的用例照常判：只忽略「缺字体」这一条控制台报错，其它错误照旧红。
-      for (let i = errors.length - 1; i >= 0; i--) {
-        if (JSON.stringify(errors[i]).indexOf('内置 Noto Serif SC 未加载') >= 0) { errors.splice(i, 1); }
-      }
-    }
     if (errors.length) { console.error(JSON.stringify(errors)); process.exitCode=1; return; }
     process.stdout.write(JSON.stringify(value || {}));
     ws.close();
@@ -2837,9 +2856,8 @@ class _SkippedCase(Exception):
     """
 
 
-# 界面字体由包内提供（`@font-face` 指向 `fonts/NotoSerifCJKsc-Regular.otf`，
-# `gui/app.py` `_read_ui()` 换成绝对 file:/// URL），字体不再是系统变量，
-# 墨迹量测永远可跑、不再 skip。判据（0.5px/1px）不动。
+# 0.7.0 起界面字体走系统回退栈（不再内嵌 Noto @font-face），
+# 墨迹量测在系统字体下重定量测判据仍按原阈值（0.5px/1px）执行。
 
 def case_ui_drop_listener_blocks_the_default_action():
     """`drop` 监听器里必须有 `ev.preventDefault()` —— 默认行为要在 JS 侧兜住。
@@ -6495,8 +6513,7 @@ def case_ui_meta_outdir_text_is_optically_centered():
     （`--only inkmeta`），量的是**墨迹**中线 —— DOM 盒子的 top+height/2 不等于
     字形中心，薄盒子上会得出假绿。
 
-    界面字体由包内 `@font-face` 提供，字体不是系统变量；量测永远可跑，
-    判据（0.5px）本身不动。
+    0.7.0 起界面走系统字体栈；量测在系统字体下执行，判据（0.5px）本身不动。
     """
     label = "④ 页输出到三段文字墨迹居中对齐"
     _assert_scenario_ok("inkmeta", label)
@@ -6514,8 +6531,7 @@ def case_ui_prefs_outdir_text_and_arrow_are_optically_centered():
     `›`，于是加了 `top:-2px` 反而把箭头推歪。用户看到的是「文字和箭头齐不齐」。
     这里走 `--only inkchev` 的 4 倍截图量墨迹中线，浅色、深色两版都断。
 
-    界面字体由包内 `@font-face` 提供，字体不是系统变量；量测永远可跑，
-    判据（1px）本身不动。
+    0.7.0 起界面走系统字体栈；量测在系统字体下执行，判据（1px）本身不动。
     """
     label = "输出目录文字与箭头墨迹居中对齐"
     _assert_scenario_ok("inkchev", label)

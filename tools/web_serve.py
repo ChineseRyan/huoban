@@ -86,11 +86,9 @@ class Handler(BaseHTTPRequestHandler):
             if target.name == "index.html"
             else MIME.get(target.suffix.lower(), "application/octet-stream")
         )
-        # web/protocol.md：/fonts/ 走一年 immutable，其余 no-store。
-        is_font = target.relative_to(DIST).parts[0] == "fonts"
-        cache = (
-            "public, max-age=31536000, immutable" if is_font else "no-store"
-        )
+        # 0.7.0 起不再分发字体母版；所有静态文件统一 no-store，
+        # 版本更新靠构建注入的 buildId 查询参数击穿 GitHub Pages 缓存。
+        cache = "no-store"
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
