@@ -5,7 +5,7 @@
 
 **`dist/` 整个目录被 `.gitignore` 忽略**，所以这份流程文档放 `docs/`。
 
-> **纯网页版版本**（例如 0.6.0）：没有桌面 zip 资产。仍然打 tag、建 GitHub Release 并写 Release 说明，但**不构建/上传 zip 与 `.sha256`**；下面以桌面 zip 为中心的打包步骤与包内自查不适用于这种版本，网页版自查走 `web/README.md` 的构建自检。
+> **纯网页版版本**（例如 0.6.0）：没有桌面 zip 资产。仍然打 tag、建 GitHub Release 并写 Release 说明，但**不构建/上传 zip 与 `.sha256`**；下面以桌面 zip 为中心的打包步骤与包内自查不适用于这种版本，网页版自查走 `web/README.md` 的构建自检，GitHub Pages 主站与 WorkBuddy 备用入口按本文「网页版双平台发布」执行。
 
 ## 包里不带任何说明文件（2026-11-17 起）
 
@@ -73,6 +73,7 @@ CI 红了先修，不许带着红打 tag，也不许带着红手动发 Release�
 2. 用 GitHub CLI 建 release：`gh release create`，说明取自 `CHANGELOG.md` 对应版本段落；
 3. 桌面版版本上传两个文件：**本地已经验过的那一份** zip 与 `.sha256`——字节数与 SHA256 要与本地一致；
    **纯网页版版本没有 zip 资产，跳过上传文件这一步**，只保留 tag 与 Release 说明。
+4. 本版包含网页版（纯网页版或同时有网页版）时，按本文「网页版双平台发布」一节同步 GitHub Pages 主站；WorkBuddy 备用入口按需手动发布并记入发版记录。
 
 **硬约束**：上传到 GitHub 的 zip **不许包含 `使用说明.txt`**，与本地包同一口径——
 包内只有 `huoban/` 一层目录。
@@ -101,6 +102,43 @@ CI 红了先修，不许带着红打 tag，也不许带着红手动发 Release�
 
 **工具现状**（少踩坑）：本机 `gh` 已登录 `ChineseRyan`、有 `repo` 权限，可直接
 `gh release create`；项目 remote 是 SSH，推送与 release 走两套通道，互不影响。
+
+## 网页版双平台发布
+
+网页版采用双平台，但**主次固定**：
+
+- **GitHub Pages 是唯一主站与权威版本源**。每次发版都必须同步 `gh-pages`，线上入口为 <https://chineseryan.github.io/huoban/>；验收、文档与对外固定入口都以它为准。
+- **WorkBuddy Sites 只是可选的国内备用 / 临时分享入口**。它依赖 WorkBuddy 账号、应用与分享码，链接与会话 Cookie 有时效，平台调整或账号状态变化都可能让它失效；不得把主站迁到 WorkBuddy，不得只发 WorkBuddy 而不发 GitHub Pages，也不得把 WorkBuddy 链接写成固定主入口。
+- **WorkBuddy 不进自动门禁**：发布与核验是发版后的手工可选步骤，不进入 `tools/cut_tag.py` / `tools/check_release_links.py` / CI；失败或链接失效不阻塞发版，也不影响主站。失败时在发版记录写「未发布 / 发布失败 / 已失效」，不要保留失效链接冒充可用入口。
+
+### 两个目标，分别构建
+
+两个平台的站点前缀不同，必须从同一份源码分别构建到不同目录。不要共用同一个输出目录，也不要把一份产物直接上传到两个平台：
+
+| 目标 | 构建命令 | base | 用途 |
+|---|---|---|---|
+| GitHub Pages（主站） | `python -B tools/build_web.py --out <干净目录> --base /huoban/` | `/huoban/` | 推送到 `gh-pages` 分支根，<https://chineseryan.github.io/huoban/> |
+| WorkBuddy Sites（备用） | `python -B tools/build_web.py --out dist/web-workbuddy` | 默认相对 base | 在 WorkBuddy 中对 `dist/web-workbuddy/` 目录手动发布 |
+
+- 命令默认从 `backups/pyodide-314.0.8` 读取 Pyodide 运行时；放在别处时加 `--pyodide <目录>`。构建前先跑 `python -B tools/check_web_build.py` 确认可复现。
+- `tools/build_web.py` 只覆盖写入、不清理输出目录旧文件，构建前必须使用空目录（或先清空目标目录）；换掉 `gh-pages` 站点时也要把旧站点条目整体替换，不能残留旧 `fonts/` 或废弃模块。
+- 两份产物都不得含 `fonts/` 目录或 `fonts` / `fontBase` / `coverFonts` 字段。
+- 默认相对 base 虽然也能在子路径工作，但现行发版约定 GitHub Pages 固定用 `--base /huoban/` 构建，WorkBuddy 用默认相对 base。
+- 两份产物的 `web/manifest.json` 因 base 注入不同而哈希不同；`buildId` 同源应一致，manifest SHA256 必须按目标各自核对，不要把一份的哈希拿去对另一份。
+
+### GitHub Pages 主站（每次必做）
+
+1. 用上表命令构建到干净目录，记录 `web/manifest.json` 的 SHA256、`buildId`、清单文件数/磁盘文件数与总字节数。
+2. 在独立的 `gh-pages` checkout / worktree 里，把站点根整体替换为本次构建的全部内容（含 `.nojekyll`，不含旧文件）；不要在 `gh-pages` 的 `dist/web` 子目录里构建，那不会更新站点根。
+3. 提交并推送 `gh-pages`，等 GitHub Pages 部署完成（`gh api repos/ChineseRyan/huoban/pages/builds/latest` 最新构建为 `built` 且无失败）。
+4. 线上核验：`huoban/__init__.py` 的 `__version__` 与本次版本一致；线上 `web/manifest.json` 的内容 SHA256 与本地 GitHub Pages 构建一致；浏览器普通刷新能正常加载新版本并完成一次拖书导出。
+
+### WorkBuddy 备用入口（可选手工）
+
+1. 用上表命令构建 `dist/web-workbuddy`；如需本地预览，设 `DIST_DIR=dist/web-workbuddy`、`MOUNT=root` 后运行 `python -B tools/web_serve.py`。
+2. 在 WorkBuddy 中对 `dist/web-workbuddy` 目录手动发布为静态应用，记录平台实际返回的分享链接（必须带 `?sharecode=...`，不要手写或猜测）与 `appId`。分享时只能发完整链接；当前平台对不带 `sharecode` 的直达访问会拒绝（403），打开分享链接后还会下发有时效的会话 Cookie，过期后要重新用分享链接进入。
+3. 线上核验：在普通/无痕浏览器打开完整分享链接，确认页面能启动引擎、拖入 txt 能完成复核与生成并下载 EPUB（含封面预览）；同时核对线上 `web/manifest.json` 的 SHA256 与 `buildId` 对应本地 WorkBuddy 构建，确认 `.js` / `.mjs` / `.wasm` 等资源返回 200 且 MIME 正常（`application/wasm`）。如任一失败，将备用入口记为不可用，主站照常发布。
+4. 在发版记录里单独记一行 WorkBuddy 备用入口：状态（已发布 / 未发布 / 发布失败 / 已失效）、链接、`appId`、核验结果与「可能失效，以 GitHub Pages 为准」的备注。
 
 ## 发给别人时还要注意
 

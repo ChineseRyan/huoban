@@ -1,6 +1,6 @@
 # 0.7.2 发布记录
 
-本文记录 0.7.2 的发布结果、发布前门禁与发版后 GitHub Pages 核验。发布日期：2026-12-29。本版为纯网页版修复版本。
+本文记录 0.7.2 的发布结果、发布前门禁与发版后 GitHub Pages、WorkBuddy 备用入口核验。发布日期：2026-12-29。本版为纯网页版修复版本。
 
 ## 发布结果
 
@@ -16,6 +16,7 @@
 | GitHub Pages | `gh-pages` 提交 `ecbad16`（`网页版同步 0.7.2：由 main a2a8173 构建（版本号与 manifest）`），已推送并构建完成 |
 | 线上入口 | https://chineseryan.github.io/huoban/ |
 | 线上 manifest | sha256 `b7c7c0690ed63b21ecba61473514689845bd12830a92e41df45366f55bbd439d`，`buildId=72ef77c6a42be0ef`，`phase=1f` |
+| WorkBuddy 备用入口（可选） | 2026-12-29 手动发布应用「活板」（`appId=wbapp_d1E2J7K5PaO5G8oVw6YM2o`）：https://huoban.app.workbuddy.host/?sharecode=5XQQY44XKQ ；带 sharecode 可访问，线上 manifest sha256 `a45a1430fda76eba245cd9ee6f60e9e704c7ddee734b24fc3b3ae25f5249fc02`（与本地根路径构建一致），`buildId=72ef77c6a42be0ef`；不带 sharecode 直访返回 403，链接依赖平台与有时效的 Cookie，可能失效，以 GitHub Pages 为准 |
 | 远端 CI | main 运行 `52406071044` 五个 job 全绿；tag `v0.7.2` 及 Pages 构建由 GitHub 触发 |
 
 ## 发布前门禁与产物复核
@@ -27,13 +28,14 @@
 - 发版门禁：`tools/cut_tag.py --dry-run` 与 `tools/cut_tag.py` 通过；`check_release_links.py` 自动项全绿，人工项（冷启动拖放人拖半段、同名冲突人看弹窗、Kindle 真机）与纯网页版不适用的打包完整性第 7 条按既有口径保留。首次本地门禁曾遇到既有浏览器场景启动竞态（`window.__onDropPath is not a function`），随后原样重跑通过；远端 CI 五个 job 全绿。
 - 回归用例先红后绿：`case_ui_mobile_meta_header_stays_pinned_and_centered` 在修复前因顶栏被压到 16.8px、滚动后 top=-120 失败，修复后通过（静止与滚动后顶栏均 52px、中心 y=26、滚动后 top=0）。
 
-## 发版后 Pages 与线上核验
+## 发版后 Pages、WorkBuddy 与线上核验
 
 - `gh-pages` 以本次干净构建目录整体替换站点内容，提交 `ecbad16` 并推送。
 - `gh api repos/ChineseRyan/huoban/pages/builds/latest`：`status=built`，`commit=ecbad163a3c6ae0a707c7ea10f67ab0963815d8d`，无错误。
 - 线上直接抓取核验：
   - `https://chineseryan.github.io/huoban/huoban/__init__.py` 为 `__version__ = "0.7.2"`；
   - `https://chineseryan.github.io/huoban/web/manifest.json` 实际内容 sha256 为 `b7c7c0690ed63b21ecba61473514689845bd12830a92e41df45366f55bbd439d`，与本地发布构建一致。
+- WorkBuddy 备用入口（可选，非主站）：将本地根路径构建 `dist/web-workbuddy`（68 个清单文件 / 18,995,159 B、manifest sha256 `a45a1430fda76eba245cd9ee6f60e9e704c7ddee734b24fc3b3ae25f5249fc02`、`buildId=72ef77c6a42be0ef`）手动发布为静态应用「活板」。线上抓取核验：带 `sharecode` 时页面、`web/manifest.json`（内容 sha256 与本地根路径构建一致）和 `pyodide/pyodide.asm.wasm`（`application/wasm`）均返回 200；不带 `sharecode` 直访返回 403，资源加载依赖分享链接换取的有时效 Cookie。本次只做了平台发布成功与 HTTP 资源核验，未另做浏览器内拖书 / 导出实测；该入口可能失效，以 GitHub Pages 主站为准。
 
 ## 固定口径与收尾提醒
 

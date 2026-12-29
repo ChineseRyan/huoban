@@ -30,6 +30,23 @@ python -B tools/build_web.py
 - 选项：`--out DIR` 换输出目录；`--base /huoban/` 指定站点前缀（生成绝对前缀 URL）；`--pyodide DIR` 指定 Pyodide 运行时目录（默认 `backups/pyodide-314.0.8`）。缺文件时构建直接失败并列出缺失清单。
 - 产物全部同源加载，不引外网 CDN。发布时只走 HTTPS 静态托管（iOS 需要 HTTPS 才有 JIT 满速）。
 
+## 双平台发布目标
+
+发布采用双平台，主次固定：GitHub Pages 是唯一主站（每次必做）；WorkBuddy Sites 只是可选的国内备用 / 分享入口，可能失效，不进发版门禁。两个目标必须分别构建到不同目录，不能把同一份产物同时用于两边：
+
+```bash
+# GitHub Pages 主站（站点前缀 /huoban/）
+python -B tools/build_web.py --out <干净目录> --base /huoban/ --pyodide backups/pyodide-314.0.8
+
+# WorkBuddy Sites 备用入口（根域名，默认相对 base）
+python -B tools/build_web.py --out dist/web-workbuddy --pyodide backups/pyodide-314.0.8
+```
+
+- `--out` 目录必须为空或先清空：`tools/build_web.py` 只覆盖写入、不清理旧文件。
+- 默认相对 base 虽然也能在子路径工作，但现行发版约定 GitHub Pages 固定用 `--base /huoban/` 构建，WorkBuddy 用默认相对 base。
+- 两份产物的 `web/manifest.json` 因 base 注入不同而 SHA256 不同；按目标各自核对，`buildId` 同源应一致。
+- WorkBuddy 发布步骤、分享链接注意事项与双端线上核验见 `docs/release-package.md` 的「网页版双平台发布」。
+
 ## 启动守卫（离线 / 非安全上下文）
 
 构建出的 `index.html` 在 `boot.js` 之前注入一段小脚本：只允许 HTTPS、`localhost` / `127.0.0.1` / `[::1]` 且 `navigator.onLine` 为真时加载 `boot.js`。否则**不加载引擎、不请求 worker/pyodide/manifest**，只显示中文提示（离线 / 需要 HTTPS 或 localhost）。
@@ -37,5 +54,5 @@ python -B tools/build_web.py
 ## 本地自检
 
 - 构建可复现自检（CI 同款）：取得运行时后跑 `python -B tools/check_web_build.py`。它用同一份源码构建两次，比对 `web/manifest.json` 的 SHA256 与文件总数/字节数，并核对必要产物；任何缺件或不一致都非零退出。
-- 本地预览静态服务：`python -B tools/web_serve.py`（只读 `dist/web/`，非产品；`HOST` / `PORT` / `MOUNT=root|sub` / `DIST_DIR` 可调）。
+- 本地预览静态服务：`python -B tools/web_serve.py`（只读默认 `dist/web/`，非产品；`HOST` / `PORT` / `MOUNT=root|sub` / `DIST_DIR` 可调；预览 WorkBuddy 根路径产物时设 `DIST_DIR=dist/web-workbuddy`、`MOUNT=root`）。
 - 入库的自动化用例见 `tests/test_web.py`（不联网、不依赖私有运行时）。

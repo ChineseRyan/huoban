@@ -1,6 +1,6 @@
 # 文档地图（docs/）
 
-> 2026-12-26 更新。下表是本目录的现役文档（含本文件）；要改代码/界面时读对应的那几份。
+> 2026-12-29 更新。下表是本目录的现役文档（含本文件）；要改代码/界面时读对应的那几份。
 
 ## 现役（有效）
 
@@ -9,7 +9,7 @@
 | [README.md](README.md) | 本文件：docs/ 文档地图 | 找文档入口时 |
 | [gui-design.md](gui-design.md) | 桌面界面的设计权威 | 要改 `gui/` 下任何东西之前读它 |
 | [project-framework.md](project-framework.md) | 架构树、入口、运行方式、测试怎么跑、环境 | 改代码或跑测试之前读它 |
-| [release-package.md](release-package.md) | 发版流程：打包步骤、发出前自查、GitHub Release 同步（含纯网页版无 zip 资产口径） | 准备发版/打包给别人的时候 |
+| [release-package.md](release-package.md) | 发版流程：打包步骤、发出前自查、GitHub Release 同步、网页版双平台发布（GitHub Pages 主站 + WorkBuddy 备用；含纯网页版无 zip 资产口径） | 准备发版/打包给别人的时候 |
 | [release-link-checklist.md](release-link-checklist.md) | 发版前七条链路清单与打勾规矩（`tools/cut_tag.py` 会先跑自动半段） | 准备打 tag / 发版之前 |
 | [bugfix-workflow.md](bugfix-workflow.md) | 修 bug 的流程：怎么定位、怎么定版本、修完怎么算完、决策笔记什么时候写 | 接到一个 bug、或修完一个 bug 的时候 |
 | [design-workflow.md](design-workflow.md) | 设计需求的流程：需求边界、三稿对比、开发者评判、定稿留痕、落地验收、设计资产同步 | 接到一个设计需求、或出稿/落地的时候 |
