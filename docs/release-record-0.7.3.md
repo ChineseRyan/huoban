@@ -16,7 +16,7 @@
 | GitHub Pages | `gh-pages` 提交 `a87cd4a`（全哈希 `a87cd4a9f5cc4596856f1075cdc3fe20709a2309`，`网页版同步 0.7.3：由 main 129e91c 构建（版本号与 manifest）`），已推送并构建完成 |
 | 线上入口 | https://chineseryan.github.io/huoban/ |
 | 线上 manifest | sha256 `7b2da66c8595744884028a5d321951880d35923946e01620b681a364d64dca1c`，`buildId=e2901bd967bd3b44`，`phase=1f`，manifest 12,170 B |
-| WorkBuddy 备用入口（可选） | 状态：**未发布**（本次未手动在 WorkBuddy 平台重新发布）。0.7.2 记录的旧备用链接不作为 0.7.3 可用入口对外承诺；唯一权威入口为 GitHub Pages 主站 |
+| WorkBuddy 备用入口（可选） | 状态：**已发布**（2026-12-31 15:18 +08 通过 `workbuddy_sites_deploy` 对原应用做更新部署）。`appId=wbapp_d1E2J7K5PaO5G8oVw6YM2o`，链接与 sharecode 与 0.7.2 完全相同：https://huoban.app.workbuddy.host/?sharecode=5XQQY44XKQ ；服务端返回 `linkChanged=false`、`firstPublish=false`、`status=published`；线上 `web/manifest.json` sha256 `d89da80980bbc12063840aeaea116ecafaf27c5d736f43ad3ef1dc2bd101d6bd`、`buildId=e2901bd967bd3b44`，真浏览器拖书导出核验通过。依赖平台与有时效的会话 Cookie，可能失效，以 GitHub Pages 主站为准 |
 | 远端 CI | `main` 运行 `52899225952`（`129e91c`）五个 job 全部成功；tag `v0.7.3` 运行 `52900976897` 成功（含 `--require-tag` 与桌面 onedir 自检）；Pages 构建运行 `52901046852` 成功 |
 
 ## 修复来源与范围
@@ -50,9 +50,16 @@
   - 全程 `pageerror=0`、`unhandledrejection=0`、`console.error=0`、`console.warning=0`、`requestfailed=0`、HTTP ≥400 为 0。
   - 环境观察：本机直连 GitHub Pages 带宽仅约 16–90 KB/s，完全冷下载 Pyodide（wasm 约 9.6MB）会超过本次新加的 `rpc` 120s 默认超时，boot 按预期返回 `rpc_timeout` 而非永久悬挂（此时无报错）。用浏览器主线程把同一线上 URL 资源先写入浏览器 HTTP 缓存（约 205s）后，引擎冷启动实测约 28s 正常完成。国内慢网首次访问体验依赖浏览器缓存命中，属网络带宽现状，非代码回归。
 
+### WorkBuddy 备用入口更新部署与线上核验
+
+- 构建：将 `0.7.2` 旧 `dist/web-workbuddy` 先移入 `backups/trash-20261231/` 备份，再用 `MSYS_NO_PATHCONV=1 python -B tools/build_web.py --out dist/web-workbuddy` 在原绑定路径重建默认相对 base 的干净产物：`__version__ = "0.7.3"`，68 个构建条目（磁盘含 `.nojekyll` 共 69 个文件）、19,024,350 B、`buildId=e2901bd967bd3b44`（与 Pages 同源同构建指纹）、manifest sha256 `d89da80980bbc12063840aeaea116ecafaf27c5d736f43ad3ef1dc2bd101d6bd`，无 `fonts/` 目录与字体字段。
+- 发布方式：在 WorkBuddy 桌面端会话中调用官方 `workbuddy_sites_deploy` 工具，参数 `action="deploy"`、`directory="G:/wish_project/txt2epub/dist/web-workbuddy"`、`language="static"`、`appId="wbapp_d1E2J7K5PaO5G8oVw6YM2o"`、`appName="活板"`、`domainPrefix="huoban"`、`userAskedToPublish=true`。日志确认 `kind=existing-application`，复用原云端沙箱 `fsmacmfjhwvuc4vhyvlxyelvepd5c5wa575w5w26` 与部署会话 `2137713071945445376`；上传约 10.7 MB 压缩包后在沙箱内重启 `python3 -m http.server 3000` 并发布成功（全程约 10.2s）。`applications/publish` 返回 `linkChanged=false`、`firstPublish=false`、`name="活板"`，链接与 sharecode 与 0.7.2 完全相同。相关日志追加在 `~/.workbuddy/logs/sites/sites-deploy-20261229.log`（该日志文件按客户端进程启动日命名）。
+- 线上 HTTP 核验：带完整分享链接访问返回 200 并下发 `__wb_rsc` 会话 Cookie；随后请求 `/web/manifest.json` 内容 sha256 为 `d89da80980bbc12063840aeaea116ecafaf27c5d736f43ad3ef1dc2bd101d6bd`（与本地构建一致）、`/huoban/__init__.py` 为 `__version__ = "0.7.3"`、`/pyodide/pyodide.asm.wasm` 返回 200 且 `Content-Type: application/wasm`；不带 sharecode 直访首页返回 403（符合平台预期策略）。
+- 线上真浏览器核验（Playwright + 无头 CentBrowser 打开完整分享链接）：首页 HTTP 200，首屏 DOMContentLoaded 0.69s，引擎启动 6.36s（Pyodide `314.0.8` / Python `3.14.2`，Pillow 与 fontTools 均加载成功）；关于页 `.ab-ver`、`app_info().version`、`info().huobanVersion` 均为 `0.7.3`，`buildId=e2901bd967bd3b44`。真实拖入 4 章含网址广告行的 UTF-8 TXT → 复核 → 校定 → 付梓 → 下载拿到 `备用站核验样本.epub`（10,278 B，ZIP CRC 全过，含 `mimetype`/`META-INF/container.xml`/`OEBPS` 与 4 个章节文件，4 句样本正文 4/4 命中）。全程 `pageerror=0`、`unhandledrejection=0`、`console.error=0`、`requestfailed=0`、HTTP ≥400 为 0。
+
 ## 固定口径与收尾提醒
 
 - 桌面 CLI/引擎层修复（清洗、EPUB/KF8、写盘预检等）已进入源码与网页版；本版按纯网页版口径未发布新的本地桌面 zip（`dist/` 旧版本 zip 原样保留）。需要桌面发行包时另行从 `v0.7.3` 构建验证。
 - 审查中未纳入本版的工程改进建议（非线上 bug）：源码文本断言门禁的正则改 AST 判定、`requirements-ci.lock` 补齐传递依赖（如 `clr_loader`）与构建后端锁定、wheel 资产门禁改全量素材核对、`smoke_test.py` 临时目录清理与基线测试 `backups/` 残留治理、Web 胶水层私有函数提炼为公开服务模块。已口头汇报开发者，未擅自改动 `todo/`。
-- WorkBuddy 备用入口本次未手动更新；如需同步需在 WorkBuddy 中以全新干净相对 base 目录发布并核验后补记链接与 `appId`。
+- WorkBuddy 备用入口本次已更新至 0.7.3 并复用原链接；若后续平台会话 Cookie 过期或链接失效，按双平台规范重新打开完整分享链接或重新发布即可，权威版本始终以 GitHub Pages 主站为准。
 - 决策笔记：写——收紧了广告判定规则（⑤/⑥ 与行内广告窄切口径），已写私有库 `docs/notes/ad-judgment-and-inline-cut-tightening.md`；其余修复不改产品判定规则。
