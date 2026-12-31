@@ -17,6 +17,7 @@ jobs:
   test:
     name: test-${{ matrix.os }}-py${{ matrix.python }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +71,7 @@ jobs:
   cross-platform:
     name: cross-platform-linux
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
@@ -87,6 +89,7 @@ jobs:
   browser-e2e:
     name: browser-e2e
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
@@ -135,6 +138,7 @@ jobs:
     name: build-windows
     needs: [test, browser-e2e]
     runs-on: windows-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:

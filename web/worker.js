@@ -107,13 +107,31 @@ function pyCall(method, params) {
 }
 
 /* ---------------- 内部桥：worker <-> 主线程（不进 capabilities.methods） ---------------- */
+const INTERNAL_CALL_TIMEOUT_MS = 60000;
 var internalSeq = 0;
 var internalPending = new Map();
+function internalCallTimeoutMs() {
+  var override = Number(self.HUOBAN_INTERNAL_TIMEOUT_MS);
+  return (isFinite(override) && override > 0) ? override : INTERNAL_CALL_TIMEOUT_MS;
+}
 function internalCall(method, params, transfer) {
   return new Promise(function (resolve, reject) {
     var callId = ++internalSeq;
-    internalPending.set(callId, { resolve: resolve, reject: reject, method: method });
-    post({ v: 1, event: 'internal', callId: callId, method: method, params: params || {} }, transfer || []);
+    var entry = { resolve: resolve, reject: reject, method: method, timer: null };
+    entry.timer = setTimeout(function () {
+      if (!internalPending.has(callId)) return;
+      internalPending.delete(callId);
+      reject({ code: 'internal_timeout', message: '内部桥调用超时：' + method, detail: '' });
+    }, internalCallTimeoutMs());
+    if (entry.timer && typeof entry.timer.unref === 'function') entry.timer.unref();
+    internalPending.set(callId, entry);
+    try {
+      post({ v: 1, event: 'internal', callId: callId, method: method, params: params || {} }, transfer || []);
+    } catch (e) {
+      if (entry.timer) clearTimeout(entry.timer);
+      internalPending.delete(callId);
+      reject(e);
+    }
   });
 }
 var metricCache = new Map();
@@ -723,6 +741,31 @@ async function handleRequest(msg) {
   }
 }
 
+/* ---------------- 主线程 RPC 串行队列 ----------------
+   同一时间只处理一个主线程 RPC（含 preview_cover / pick_cover / discard_session），
+   前一个完成后再跑下一个；内部桥 internal_result 响应在 onmessage 里直接路由给
+   internalPending，绝不进入本队列，避免 build/preview_cover 等 Canvas 回包时自死锁。 */
+var rpcQueue = [];
+var rpcRunning = false;
+function pumpRpcQueue() {
+  if (rpcRunning) return;
+  var next = rpcQueue.shift();
+  if (!next) return;
+  rpcRunning = true;
+  Promise.resolve().then(function () {
+    return handleRequest(next);
+  }).catch(function (e) {
+    try { respondError(next.id, errorFromException(e, 'engine_error')); } catch (e2) { /* 已退出 */ }
+  }).then(function () {
+    rpcRunning = false;
+    pumpRpcQueue();
+  });
+}
+function enqueueRpc(msg) {
+  rpcQueue.push(msg);
+  pumpRpcQueue();
+}
+
 self.onmessage = function (ev) {
   var msg = ev.data;
   if (!msg || msg.v !== 1) return;
@@ -730,12 +773,11 @@ self.onmessage = function (ev) {
     var entry = internalPending.get(msg.callId);
     if (!entry) return;
     internalPending.delete(msg.callId);
+    if (entry.timer) clearTimeout(entry.timer);
     if (msg.ok) entry.resolve(msg.result);
     else entry.reject(msg.error || { code: 'internal_error', message: '内部调用失败', detail: '' });
     return;
   }
   if (msg.id === undefined || msg.id === null) return;
-  handleRequest(msg).catch(function (e) {
-    respondError(msg.id, errorFromException(e, 'engine_error'));
-  });
+  enqueueRpc(msg);
 };

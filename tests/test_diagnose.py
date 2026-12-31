@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -369,8 +370,83 @@ def case_site_prefixed_heading_lines_still_count() -> None:
     ]
     assert find_chapters(prose)["count"] == 0, find_chapters(prose)["count"]
 
+def case_strip_frame_long_border_is_linear() -> None:
+    """长装饰串无右收尾时 strip_frame 与 clean_text 必须线性完成，不卡回溯。"""
+    from huoban.clean import clean_text
+
+    # 先用 800 字装饰串钉耗时（旧正则在此处即超时失败，不必等 2000 字跑完）
+    t0 = time.perf_counter()
+    got = strip_frame("=" * 800 + "中")
+    dt = time.perf_counter() - t0
+    assert got == "=" * 800 + "中" and dt < 0.2, f"800 装饰符耗时 {dt:.3f}s，结果长度 {len(got)}"
+
+    t0 = time.perf_counter()
+    got2000 = strip_frame("=" * 2000 + "中")
+    dt = time.perf_counter() - t0
+    assert got2000 == "=" * 2000 + "中" and dt < 0.2, f"2000 单边装饰耗时 {dt:.3f}s"
+
+    # 长对称边框、两侧字符不同、纯装饰线、正常有框标题与普通短行语义不变
+    assert strip_frame("=" * 1000 + " 第2章 夜行 " + "=" * 1000) == "第2章 夜行"
+    assert strip_frame("=" * 1000 + "第1章" + "-" * 1000) == "=" * 1000 + "第1章" + "-" * 1000
+    assert strip_frame("========== 第001章 ==========") == "第001章"
+    assert strip_frame("第一章 山雨欲来") == "第一章 山雨欲来"
+    assert strip_frame("==========") == "=========="
+
+    # clean_text 遇到 600 个 = 开头的非对称长行也不能卡住；on_step 检查点照常触发
+    steps: list[str] = []
+    t0 = time.perf_counter()
+    res = clean_text(
+        "=" * 600 + "中\n正文一段。\n",
+        source="x",
+        on_step=lambda done, total, stage: steps.append(stage),
+    )
+    dt = time.perf_counter() - t0
+    assert res.report is not None and dt < 2.0, f"clean_text 长装饰行耗时 {dt:.3f}s"
+    assert "scan" in steps and "merge" in steps, steps
+
+
+def case_whole_line_ad_rules_keep_daily_words() -> None:
+    """含「手打/校对」的正常叙述句与菜品不许整行删；固定广告搭配仍整行删。"""
+    from huoban.clean import clean_text
+
+    normal_cases = [
+        ("她手打了 www.x.com 就关上电脑。", "关上电脑"),
+        ("他手打了 www.x.com 就下班了。", "下班"),
+        ("一杯手打柠檬茶。", "柠檬茶"),
+        ("手打牛肉丸", "牛肉丸"),
+        ("仔细校对一遍。", "校对一遍"),
+        ("这份校对稿", "校对稿"),
+    ]
+    for line, marker in normal_cases:
+        ev = judge_ad_line(line, 1)
+        assert ev is not None and ev["whole_line"] is False, (line, ev)
+        res = clean_text("第一章 开始\n\n" + line + "\n", source="x")
+        body = [p.text for ch in res.book.chapters for p in ch.paragraphs]
+        assert res.report["dropped"]["ad"] == 0, (line, res.report["dropped"])
+        assert any(marker in t for t in body), (line, body)
+        assert any(("手打" in t or "校对" in t) for t in body), (line, body)
+
+    real_ads = [
+        "手打更新 www.x.com",
+        "手打首发",
+        "校对版",
+        "校对完成",
+        "人工校对",
+        "精心校对",
+        "更多精彩小说，尽在某某小说网 www.example-novel.com",
+    ]
+    for line in real_ads:
+        ev = judge_ad_line(line, 1)
+        assert ev is not None and ev["whole_line"] is True, (line, ev)
+        res = clean_text("第一章 开始\n\n" + line + "\n\n正文继续。\n", source="x")
+        body = [p.text for ch in res.book.chapters for p in ch.paragraphs]
+        assert res.report["dropped"]["ad"] == 1 and "正文继续。" in body, (line, body, res.report["dropped"])
+
+
 def main() -> int:
     cases = [
+        case_whole_line_ad_rules_keep_daily_words,
+        case_strip_frame_long_border_is_linear,
         case_ones_and_tens,
         case_hundreds_and_thousands,
         case_wan_splits_sections,

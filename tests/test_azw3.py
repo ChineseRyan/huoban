@@ -217,6 +217,45 @@ def case_module_no_longer_shells_out_to_calibre():
 
 # ---------------------------------------------------------------------------
 
+def case_convert_wraps_lookup_and_zip_runtime_errors():
+    """OPF 未知编码 / 底层结构错误：convert 一律抛 Azw3Error，不漏 LookupError/struct.error。"""
+    import struct
+    import zipfile
+
+    tmp = _tmpdir()
+    src = _make_epub(tmp)
+    with zipfile.ZipFile(src) as zf:
+        items = [(info.filename, zf.read(info.filename)) for info in zf.infolist()]
+    with zipfile.ZipFile(src, "w") as zf:
+        for name, data in items:
+            if name == "OEBPS/content.opf":
+                data = data.replace(b'encoding="UTF-8"', b'encoding="x-nonexistent"', 1)
+            zf.writestr(name, data)
+    try:
+        azw3.convert(src, tmp / "out1.azw3")
+    except azw3.Azw3Error:
+        pass
+    else:
+        raise AssertionError("未知编码 OPF 未转成 Azw3Error")
+
+    real_build = kf8.build
+    for err in (struct.error("bad struct"), LookupError("unknown encoding x")):
+        def raise_err(*_a, _e=err, **_k):
+            raise _e
+        kf8.build = raise_err
+        try:
+            try:
+                azw3.convert(_make_epub(tmp), tmp / "out2.azw3")
+            except azw3.Azw3Error:
+                pass
+            except Exception as exc:
+                raise AssertionError(f"漏出 {type(exc).__name__}: {exc}") from exc
+            else:
+                raise AssertionError(f"{type(err).__name__} 未转成 Azw3Error")
+        finally:
+            kf8.build = real_build
+
+
 _CASES = [
     case_available_is_always_available,
     case_convert_produces_a_readable_kf8,
@@ -226,6 +265,7 @@ _CASES = [
     case_convert_wraps_kf8_errors,
     case_convert_wraps_corrupt_member_data,
     case_module_no_longer_shells_out_to_calibre,
+    case_convert_wraps_lookup_and_zip_runtime_errors,
 ]
 
 

@@ -7745,6 +7745,670 @@ def case_js_bridge_allows_native_selected_input_and_session_product() -> None:
         assert opened == [str(product)], opened
 
 
+# ---------- 审查确认的桌面 GUI 回归（0.7.2 修复批） ----------
+
+
+def _wait_job(api: Api, job_id: str, timeout: float = 60.0) -> dict:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        poll = api.job_poll(job_id)
+        if poll.get("done"):
+            return poll
+        time.sleep(0.02)
+    raise AssertionError(f"任务 {job_id} 超时未完成")
+
+
+def case_export_kf8_never_overwrites_source_or_user_files():
+    """导出 AZW3 只认 .azw3，绝不覆盖原稿（含硬链接别名）或用户已有非本程序产物。"""
+    from gui.api import JsApi
+    from huoban.epub import write_epub
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        outdir = root / "out"
+        outdir.mkdir()
+        orig = root / "原稿.txt"
+        orig_bytes = SAMPLE.encode("utf-8")
+        orig.write_bytes(orig_bytes)
+        other_orig = root / "另一本原稿.txt"
+        other_bytes = "别书正文，不许动".encode("utf-8")
+        other_orig.write_bytes(other_bytes)
+
+        book = clean_text(SAMPLE, source=str(orig)).book
+        epub = outdir / "书.epub"
+        write_epub(book, epub)
+
+        api = Api()
+        api._authorize_product(epub, outdir)
+        api._authorize_input(orig)
+        api._authorize_input(other_orig)
+        api._sessions["s-kf8"] = Session(
+            source=orig, result=clean_text(SAMPLE, source=str(orig)),
+            outdir=outdir, work=root / "work", state="idle",
+        )
+        bridge = JsApi(api)
+
+        bad_ext = bridge.export_kf8(str(epub), str(outdir / "伪装.epub"))
+        assert bad_ext.get("error"), f"非 .azw3 后缀没被拒：{bad_ext}"
+        direct_bad = api.export_kf8(str(epub), str(outdir / "直接调用.txt"))
+        assert direct_bad.get("error"), f"Api 层没拦非 .azw3：{direct_bad}"
+
+        alias = outdir / "alias.azw3"
+        os.link(orig, alias)
+        r_alias = bridge.export_kf8(str(epub), str(alias))
+        assert r_alias.get("error"), f"指向原稿的 .azw3 硬链接没被拒：{r_alias}"
+        assert orig.read_bytes() == orig_bytes, "原稿被 export_kf8 覆盖了！"
+
+        alias2 = outdir / "alias2.azw3"
+        os.link(other_orig, alias2)
+        r_alias2 = api.export_kf8(str(epub), str(alias2))
+        assert r_alias2.get("error"), f"已授权输入的硬链接没被底层拒：{r_alias2}"
+        assert other_orig.read_bytes() == other_bytes
+
+        user_file = outdir / "用户原有.azw3"
+        user_file.write_bytes(b"USER-OWN-AZW3")
+        r_exist = bridge.export_kf8(str(epub), str(user_file))
+        assert r_exist.get("error"), f"覆盖了非本程序产出的已存在 .azw3：{r_exist}"
+        assert user_file.read_bytes() == b"USER-OWN-AZW3"
+
+        good = outdir / "书.AZW3"
+        r_ok = bridge.export_kf8(str(epub), str(good))
+        assert r_ok.get("ok") is True and good.is_file(), f"正常导出被误伤：{r_ok}"
+        r_again = bridge.export_kf8(str(epub), str(good))
+        assert r_again.get("ok") is True, f"本程序产出的同名 .azw3 重复导出被误伤：{r_again}"
+
+
+def case_review_payload_picked_covers_all_checked_rows():
+    """复核 payload 每组新增全量 picked：del 给 kept 行号，merge 给 brk cut，非勾选组给空。"""
+    from types import SimpleNamespace
+
+    from huoban.model import Book
+
+    report = {
+        "dropped_lines": [
+            {"line": i, "text": "广告 %d" % i, "kind": "ad"} for i in range(1, 106)
+        ],
+    }
+    merges = [
+        {"lines": [i * 10, i * 10 + 1], "result": "合并 %d" % i, "pieces": []}
+        for i in range(1, 61)
+    ]
+    result = SimpleNamespace(report=report, book=Book(title="测试书"), merges=merges, text="")
+    session = SimpleNamespace(
+        result=result,
+        adjust={"protect_lines": [3, 41, 88, 105], "merge_breaks": [21, 551, 777]},
+        extra={}, source=Path("不存在的原稿_xyz.txt"),
+    )
+    payload = _review_payload(session)
+    by_key = {g["key"]: g for g in payload["groups"]}
+    del_g = by_key["del"]
+    assert len(del_g["rows"]) == REVIEW_PAGE
+    assert len(del_g["keys"]) == 105, len(del_g["keys"])
+    assert sorted(del_g["picked"]) == [3, 41, 88, 105], del_g["picked"]
+    assert len(del_g["picked"]) == 4
+
+    merge_g = by_key["merge"]
+    assert merge_g["keys"][:2] == [11, 21]
+    assert sorted(merge_g["picked"]) == [21, 551, 777], merge_g["picked"]
+    assert len(merge_g["picked"]) == 3, "合成断开行的 cut 也要进 picked"
+
+    for key, g in by_key.items():
+        if not g["act"]:
+            assert g["picked"] == [], (key, g["picked"])
+
+
+def _rv_page_groups_payload() -> dict:
+    rows = [
+        {"ln": i, "tx": "广告 %d" % i, "tag": "广告", "kept": True}
+        for i in range(1, 41)
+    ]
+    return {
+        "name": "分页书",
+        "groups": [{
+            "key": "del", "name": "删除", "unit": "行", "act": True,
+            "hint": "", "num": 100, "rows": rows, "keys": list(range(1, 101)),
+            "picked": list(range(1, 101)), "note": "", "more": True,
+        }],
+        "page": REVIEW_PAGE,
+    }
+
+
+def case_ui_review_submit_keeps_unloaded_picks():
+    """只取消第 1 页 1 个勾、翻过页后提交，protect_lines 必须含其余全部 99 行。"""
+    all_rows = [
+        {"ln": i, "tx": "广告 %d" % i, "tag": "广告", "kept": True}
+        for i in range(1, 101)
+    ]
+    got = _rendered_dom(
+        (
+            "window.__allRows = " + json.dumps(all_rows, ensure_ascii=False) + ";"
+            "window.__render({name: '分页书', file: '分页书.txt', meta: {}});"
+            "window.__setCurrentJob('rv-job-1');"
+            "window.pywebview.api.review_more = function (job, key, offset, count) {"
+            "  var chunk = window.__allRows.slice(offset, offset + count);"
+            "  return Promise.resolve({rows: chunk, total: 100, more: offset + chunk.length < 100});"
+            "};"
+            "window.__sentAdjust = null;"
+            "window.pywebview.api.apply_adjust = function (job, adjust) {"
+            "  window.__sentAdjust = adjust;"
+            "  return new Promise(function () {});"
+            "};"
+            "window.__renderReview(" + json.dumps(_rv_page_groups_payload(), ensure_ascii=False) + ");"
+        ),
+        """
+        return (async function () {
+          var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+          document.querySelector("#b-list input[type=checkbox]").click();
+          var w = document.querySelector("#view-review .b-listwrap");
+          for (var i = 0; i < 100 && window.__getRv().groups[0].rows.length < 100; i++) {
+            w.scrollTop = w.scrollHeight + 1000;
+            w.dispatchEvent(new Event("scroll"));
+            await sleep(30);
+          }
+          var loaded = window.__getRv().groups[0].rows.length;
+          document.getElementById("btn-accept").click();
+          for (var j = 0; j < 100 && !window.__sentAdjust; j++) { await sleep(20); }
+          return {
+            loaded: loaded,
+            adjust: window.__sentAdjust || null,
+            view: document.body.getAttribute("data-view")
+          };
+        })();
+        """,
+        needs_fonts=False,
+    )
+    assert got["loaded"] == 100, f"分页没有真的加载到 100 行：{got}"
+    assert got["adjust"] is not None, f"校定没有提交 apply_adjust：{got}"
+    protect = got["adjust"].get("protect_lines") or []
+    assert set(protect) == set(range(2, 101)) and len(protect) == 99, (
+        f"跨页勾选丢失或全不选状态被污染：count={len(protect)} "
+        f"missing={sorted(set(range(1, 101)) - set(protect))[:10]}"
+    )
+
+
+def case_ui_review_none_survives_more_and_marks_dirty():
+    """点「全不选」后加载下一页不能重新勾上；与 base 有差异应触发 apply_adjust 重洗。"""
+    got = _rendered_dom(
+        (
+            "window.__allRows = " + json.dumps([
+                {"ln": i, "tx": "广告 %d" % i, "tag": "广告", "kept": True}
+                for i in range(1, 101)
+            ], ensure_ascii=False) + ";"
+            "window.__render({name: '分页书', file: '分页书.txt', meta: {}});"
+            "window.__setCurrentJob('rv-job-2');"
+            "window.pywebview.api.review_more = function (job, key, offset, count) {"
+            "  var chunk = window.__allRows.slice(offset, offset + count);"
+            "  return Promise.resolve({rows: chunk, total: 100, more: offset + chunk.length < 100});"
+            "};"
+            "window.__sentAdjust = null;"
+            "window.pywebview.api.apply_adjust = function (job, adjust) {"
+            "  window.__sentAdjust = adjust;"
+            "  return new Promise(function () {});"
+            "};"
+            "window.__renderReview(" + json.dumps(_rv_page_groups_payload(), ensure_ascii=False) + ");"
+        ),
+        """
+        return (async function () {
+          var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+          var noneBtn = Array.prototype.slice.call(document.querySelectorAll("#b-bar .sk-act"))
+            .filter(function (b) { return b.textContent === "全不选"; })[0];
+          noneBtn.click();
+          var checkedNow = document.querySelectorAll("#b-list input[type=checkbox]:checked").length;
+          var w = document.querySelector("#view-review .b-listwrap");
+          for (var i = 0; i < 100 && window.__getRv().groups[0].rows.length < 80; i++) {
+            w.scrollTop = w.scrollHeight + 1000;
+            w.dispatchEvent(new Event("scroll"));
+            await sleep(30);
+          }
+          await sleep(50);
+          var loaded = window.__getRv().groups[0].rows.length;
+          var checkedAfterMore = document.querySelectorAll("#b-list input[type=checkbox]:checked").length;
+          var pickedKeys = Object.keys(window.__getRv().picked).length;
+          document.getElementById("btn-accept").click();
+          for (var j = 0; j < 100 && window.__sentAdjust === null; j++) { await sleep(20); }
+          return {
+            checkedNow: checkedNow, loaded: loaded,
+            checkedAfterMore: checkedAfterMore, pickedKeys: pickedKeys,
+            sent: window.__sentAdjust, view: document.body.getAttribute("data-view")
+          };
+        })();
+        """,
+        needs_fonts=False,
+    )
+    assert got["checkedNow"] == 0, f"全不选没生效：{got}"
+    assert got["loaded"] >= 80, f"翻页没触发 review_more：{got}"
+    assert got["checkedAfterMore"] == 0 and got["pickedKeys"] == 0, (
+        f"rvMore 把服务端 kept 重新种回勾选了：{got}"
+    )
+    assert got["sent"] is not None and got["sent"] == {}, (
+        f"全不选后 dirty 检测没识别出改动、未提交空 adjust：{got}"
+    )
+
+
+def case_apply_adjust_failure_keeps_session_state_and_old_files():
+    """重洗失败/重入时 session.adjust 与 session.result 保持旧一致状态，旧中间文件不动。"""
+    import gui.api as api_mod
+
+    root = _tmp_root("adjfail")
+    src_file = root / "原稿.txt"
+    src_file.write_text(SAMPLE, encoding="utf-8")
+    api = Api()
+    with _prefs_for(single_file=True, outdir=""):
+        jid = api.import_file(str(src_file))["job_id"]
+        first = _wait_job(api, jid)
+        assert first.get("done") and not first.get("error"), first
+
+        init_res = api.apply_adjust(jid, {"protect_lines": [8]})
+        jid_base = init_res["job_id"]
+        _wait_job(api, jid_base)
+        session = api._sessions[jid]
+        old_adjust_ref = session.adjust
+        old_result = session.result
+        assert old_adjust_ref == {"protect_lines": [8]}, old_adjust_ref
+
+        work = session.work
+        names = ("book.json", "report.json", "adjust.json")
+        before_bytes = {name: (work / name).read_bytes() for name in names}
+
+        new_adjust = {"protect_lines": [8, 9]}
+        observed = {}
+        real_clean_file = api_mod.clean_file
+
+        def failing_clean(path, *, adjust=None, on_step=None):
+            observed["worker_adjust"] = adjust
+            observed["session_adjust_same"] = session.adjust is old_adjust_ref
+            observed["result_same"] = session.result is old_result
+            reenter = api.apply_adjust(jid, {"protect_lines": [8, 10]})
+            observed["reenter_error"] = reenter.get("error")
+            raise RuntimeError("boom-in-rerun")
+
+        api_mod.clean_file = failing_clean
+        try:
+            res = api.apply_adjust(jid, new_adjust)
+            assert res.get("job_id"), f"正常重洗没起 job：{res}"
+            poll = _wait_job(api, res["job_id"])
+        finally:
+            api_mod.clean_file = real_clean_file
+
+        assert poll.get("error") and api._jobs[res["job_id"]].error_detail, poll
+        assert session.adjust is old_adjust_ref, f"失败后 adjust 被改了：{session.adjust}"
+        assert session.result is old_result, "失败后 result 被改了"
+        assert observed.get("worker_adjust") == new_adjust, (
+            f"worker 没用本次待生效 adjust 清洗：{observed}"
+        )
+        assert observed.get("session_adjust_same") is True and observed.get("result_same") is True
+        assert observed.get("reenter_error"), f"并发重入没被拒：{observed}"
+        for name in names:
+            assert (work / name).is_file(), f"失败后旧中间文件没了：{name}"
+            assert (work / name).read_bytes() == before_bytes[name], f"旧 {name} 内容变了"
+
+
+def case_apply_adjust_cancel_keeps_session_state_and_old_files():
+    """重洗写盘后才发现取消：不回收旧中间文件，不提交新 adjust/result。"""
+    import gui.api as api_mod
+
+    root = _tmp_root("adjcancel")
+    src_file = root / "原稿.txt"
+    src_file.write_text(SAMPLE, encoding="utf-8")
+    api = Api()
+    with _prefs_for(single_file=True, outdir=""):
+        jid = api.import_file(str(src_file))["job_id"]
+        first = _wait_job(api, jid)
+        assert first.get("done") and not first.get("error"), first
+
+        init_res = api.apply_adjust(jid, {"protect_lines": [8]})
+        _wait_job(api, init_res["job_id"])
+        session = api._sessions[jid]
+        old_adjust_ref = session.adjust
+        old_result = session.result
+        work = session.work
+        names = ("book.json", "report.json", "adjust.json")
+        before_bytes = {name: (work / name).read_bytes() for name in names}
+
+        real_clean_file = api_mod.clean_file
+
+        def cancel_during_later_write(path, *, adjust=None, on_step=None):
+            out = real_clean_file(path, adjust=adjust, on_step=on_step)
+            with api._lock:
+                active = api._jobs.get(session.active_job)
+            if active is not None:
+                active.cancel_requested = True
+            return out
+
+        api_mod.clean_file = cancel_during_later_write
+        try:
+            res = api.apply_adjust(jid, {"protect_lines": [9]})
+            jid_cancel = res.get("job_id")
+            assert jid_cancel, res
+            _wait_job(api, jid_cancel)
+        finally:
+            api_mod.clean_file = real_clean_file
+
+        job = api._jobs[jid_cancel]
+        assert job.cancelled is True and job.error == "", (job.cancelled, job.error)
+        assert session.adjust is old_adjust_ref, f"取消后 adjust 变了：{session.adjust}"
+        assert session.result is old_result, "取消后 result 变了"
+        for name in names:
+            assert (work / name).is_file(), f"取消回收了运行前就存在的中间文件：{name}"
+            assert (work / name).read_bytes() == before_bytes[name], f"取消后旧 {name} 内容被换"
+
+
+def case_apply_adjust_parse_bound_uses_source_total_lines():
+    """_parse_adjust 的行号上界必须取原文总行数，不能取清洗后文本行数。"""
+    from types import SimpleNamespace
+
+    import huoban.clean as clean_mod
+
+    api = Api()
+    session = Session(
+        source=Path("不存在-bound.txt"),
+        result=SimpleNamespace(text="只有两行\n第二行", report={"lines": {"total": 57}}),
+    )
+    session.state = "idle"
+    api._sessions["bound-job"] = session
+    seen = []
+    real_parse = clean_mod._parse_adjust
+
+    def spy_parse(payload, total_lines):
+        seen.append(total_lines)
+        return real_parse(payload, total_lines)
+
+    clean_mod._parse_adjust = spy_parse
+    try:
+        api.apply_adjust("bound-job", {"protect_lines": [50]})
+        deadline = time.time() + 10
+        while time.time() < deadline and session.state != "idle":
+            time.sleep(0.02)
+    finally:
+        clean_mod._parse_adjust = real_parse
+    assert seen and seen[0] == 57, f"_parse_adjust 拿到的行数上界不对：{seen}"
+
+
+def case_discard_rejects_running_session():
+    """building/importing 会话禁止 discard：不摘会话、不清 result、不回收文件。"""
+    root = _tmp_root("discard-busy")
+    api = Api()
+    for state in ("importing", "building"):
+        prod = root / f"{state}.epub"
+        prod.write_bytes(b"KEEP-PRODUCT")
+        result_obj = object()
+        session = Session(
+            source=root / "src.txt", result=result_obj, outdir=root,
+            work=root / "work", state=state, active_job=f"w-{state}",
+        )
+        session.aliases.add(f"alias-{state}")
+        job = Job(job_id=f"busy-{state}", done=False, payload={"product": str(prod), "outdir": str(root)})
+        api._jobs[job.job_id] = job
+        api._sessions[job.job_id] = session
+        api._sessions[f"alias-{state}"] = session
+
+        res = api.discard(job.job_id)
+        assert res.get("ok") is False and res.get("error"), f"{state} 状态 discard 没拒：{res}"
+        assert session.result is result_obj, f"{state} 状态 result 被清空"
+        assert session.state == state and session.active_job == f"w-{state}"
+        assert api._sessions.get(job.job_id) is session
+        assert api._sessions.get(f"alias-{state}") is session
+        assert api._jobs.get(job.job_id) is job
+        assert prod.is_file(), f"{state} 状态产物被回收"
+
+        session.state = "idle"
+        session.active_job = ""
+        job.done = True
+        job.payload = {}
+        done_res = api.discard(job.job_id)
+        assert done_res.get("ok") is True, f"完成后正常 discard 被误伤：{done_res}"
+        assert job.job_id not in api._sessions and session.result is None
+
+
+def case_spawn_exception_records_detail_without_printing_traceback():
+    """worker 异常只落 error/error_detail，不往 stderr 打栈，stderr 为 None 也不炸。"""
+    import io
+
+    api = Api()
+
+    def boom():
+        raise RuntimeError("worker-boom-detail")
+
+    buf = io.StringIO()
+    job1 = api._new_job()
+    with contextlib.redirect_stderr(buf):
+        api._spawn(job1, boom)
+        job1.thread.join(timeout=10)
+    assert job1.done is True and "RuntimeError: worker-boom-detail" in job1.error_detail, job1
+    assert job1.error, "异常必须给用户一句人话"
+    assert buf.getvalue() == "", f"worker 往 stderr 打印了内容：{buf.getvalue()[:300]}"
+
+    job2 = api._new_job()
+    saved_stderr = sys.stderr
+    try:
+        sys.stderr = None
+        api._spawn(job2, boom)
+        job2.thread.join(timeout=10)
+    finally:
+        sys.stderr = saved_stderr
+    assert job2.done is True and "RuntimeError: worker-boom-detail" in job2.error_detail
+
+
+def case_authorized_inputs_evicts_oldest_in_order():
+    """授权输入超 32 条按序淘汰最早加入的，最新加入的保留且去重。"""
+    api = Api()
+    base = _tmp_root("fifo-inputs")
+    paths = [base / f"p{i:02d}.txt" for i in range(33)]
+    for p in paths[:32]:
+        api._authorize_input(p)
+    assert api._input_authorized(paths[0]) and api._input_authorized(paths[31])
+    api._authorize_input(paths[32])
+    assert not api._input_authorized(paths[0]), "最早加入的输入没有被淘汰"
+    assert api._input_authorized(paths[32]), "最新加入的输入被误踢"
+    for p in paths[1:]:
+        assert api._input_authorized(p), f"顺序错乱误踢了非最旧项：{p}"
+
+    api._authorize_input(paths[20])
+    api._authorize_input(paths[20])
+    api._authorize_input(base / "p33.txt")
+    assert len(api._authorized_inputs) <= 32, f"去重后长度超限：{len(api._authorized_inputs)}"
+    assert api._input_authorized(base / "p33.txt") and api._input_authorized(paths[32])
+
+
+def case_ui_cover_preview_late_responses_never_override_newer_choice():
+    """封面预览序号门：不要封面作废在途与防抖；换一个乱序返回只认最后一次。"""
+    got = _rendered_dom(
+        """
+        window.__pending = [];
+        window.__previewCalls = 0;
+        window.pywebview.api.preview_cover = function (job, opts) {
+          window.__previewCalls += 1;
+          return new Promise(function (resolve, reject) {
+            window.__pending.push({opts: opts, resolve: resolve, reject: reject});
+          });
+        };
+        window.__setCurrentJob("job-cover");
+        window.__renderMeta({meta: {title: "封面测试"}});
+        """,
+        """
+        return (async function () {
+          var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+          var cs = window.__getCoverState();
+          cs.mode = "auto";
+          cs.lookKey = "init-key";
+          var t = document.getElementById("m-title");
+          t.value = "改过书名";
+          t.dispatchEvent(new Event("input", {bubbles: true}));
+
+          document.getElementById("btn-cover-none").click();
+          var pendingBeforeResolve = window.__pending.length;
+          if (window.__pending[0]) {
+            window.__pending[0].resolve({
+              data_url: "data:image/png;base64,SLOW",
+              look: {kind: "program", template: "paper"},
+              look_key: "slow-look", look_name: "迟到的自动封面"
+            });
+          }
+          await sleep(480);
+          var imgAfterNone = document.querySelector("#cover-frame img");
+          var nonePart = {
+            mode: cs.mode,
+            btnAutoOn: document.getElementById("btn-cover-auto").classList.contains("on"),
+            btnAutoText: document.getElementById("btn-cover-auto").textContent,
+            hasImg: !!imgAfterNone,
+            pendingCount: window.__pending.length,
+            pendingBeforeResolve: pendingBeforeResolve
+          };
+
+          cs.mode = "auto";
+          cs.lookKey = "look-0";
+          cs.look = {kind: "program", template: "paper"};
+          window.__pending = [];
+          document.getElementById("btn-cover-auto").click();
+          document.getElementById("btn-cover-auto").click();
+          var twoCount = window.__pending.length;
+          if (twoCount >= 2) {
+            window.__pending[1].resolve({
+              data_url: "data:image/png;base64,SECOND",
+              look: {kind: "program", template: "paper"},
+              look_key: "key-2", look_name: "第二款"
+            });
+            await sleep(30);
+            window.__pending[0].resolve({
+              data_url: "data:image/png;base64,FIRST",
+              look: {kind: "program", template: "paper"},
+              look_key: "key-1", look_name: "第一款"
+            });
+          }
+          await sleep(60);
+          var imgEl = document.querySelector("#cover-frame img");
+          var stepPart = {
+            twoCount: twoCount,
+            lookKey: cs.lookKey,
+            cap: document.getElementById("cover-cap-name").textContent,
+            src: imgEl ? imgEl.getAttribute("src") : ""
+          };
+          return {nonePart: nonePart, stepPart: stepPart};
+        })();
+        """,
+        needs_fonts=False,
+    )
+    none = got["nonePart"]
+    assert none["mode"] == "none", f"在途预览晚到把「不要封面」推翻了：{none}"
+    assert none["btnAutoOn"] is False and none["btnAutoText"] == "自动生成", none
+    assert none["hasImg"] is False, f"不要封面后旧封面图复活：{none}"
+    assert none["pendingCount"] == none["pendingBeforeResolve"] == 1, (
+        f"点不要封面没清掉书名防抖定时器，又多发了预览：{none}"
+    )
+    step = got["stepPart"]
+    assert step["twoCount"] == 2, f"连点两次没发出两次预览：{step}"
+    assert step["lookKey"] == "key-2" and step["cap"] == "第二款", (
+        f"第一个慢响应覆盖了第二个结果：{step}"
+    )
+    assert step["src"] == "data:image/png;base64,SECOND", step
+
+
+def case_ui_review_go_recovers_and_timer_never_steals_view():
+    """校定 reject 回 review 后按钮可再点；校定 330ms 内离开 review 不被定时器抢走。"""
+    got = _rendered_dom(
+        """
+        window.__mkRv = function () {
+          return {
+            name: "校定书",
+            groups: [{
+              key: "del", name: "删除", unit: "行", act: true, hint: "",
+              num: 1, rows: [{ln: 10, tx: "广告行", tag: "广告", kept: false}],
+              keys: [10], picked: [], note: "", more: false
+            }]
+          };
+        };
+        window.__adjustCalls = 0;
+        window.__failAdjust = true;
+        window.pywebview.api.apply_adjust = function (job, adjust) {
+          window.__adjustCalls += 1;
+          if (window.__failAdjust) { return Promise.reject(new Error("simulated adjust failure")); }
+          return new Promise(function () {});
+        };
+        window.__setCurrentJob("rv-go-job");
+        window.__render({name: "校定书", file: "校定书.txt", meta: {}});
+        window.__renderReview(window.__mkRv());
+        """,
+        """
+        return (async function () {
+          var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+          var view = function () { return document.body.getAttribute("data-view"); };
+          document.querySelector("#b-list input[type=checkbox]").click();
+          document.getElementById("btn-accept").click();
+          var i;
+          for (i = 0; i < 150 && view() !== "error"; i++) { await sleep(20); }
+          var viewOnError = view();
+          var callsFirst = window.__adjustCalls;
+          document.getElementById("btn-back").click();
+          await sleep(20);
+          var viewAfterBack = view();
+          var stillPicked = !!window.__getRv().picked["del:10"];
+
+          window.__failAdjust = false;
+          document.getElementById("btn-accept").click();
+          for (i = 0; i < 100 && window.__adjustCalls < 2; i++) { await sleep(20); }
+          await sleep(50);
+          var callsRetry = window.__adjustCalls;
+
+          // dirty=false 分支：点校定立刻点返回，不能把 review 抢走切进 meta
+          window.__renderReview(window.__mkRv());
+          document.getElementById("btn-accept").click();
+          document.getElementById("btn-review-back").click();
+          await sleep(600);
+          var viewTimerClean = view();
+          var callsTimerClean = window.__adjustCalls;
+
+          // dirty=true 分支：点校定立刻回 result，不能把校定或 meta 切过去
+          window.__renderReview(window.__mkRv());
+          document.querySelector("#b-list input[type=checkbox]").click();
+          document.getElementById("btn-accept").click();
+          document.getElementById("btn-review-back").click();
+          await sleep(600);
+          var viewTimerDirty = view();
+
+          return {
+            viewOnError: viewOnError, callsFirst: callsFirst,
+            viewAfterBack: viewAfterBack, stillPicked: stillPicked,
+            callsRetry: callsRetry,
+            viewTimerClean: viewTimerClean, callsTimerClean: callsTimerClean,
+            viewTimerDirty: viewTimerDirty, callsFinal: window.__adjustCalls
+          };
+        })();
+        """,
+        needs_fonts=False,
+    )
+    assert got["viewOnError"] == "error" and got["callsFirst"] == 1, got
+    assert got["viewAfterBack"] == "review" and got["stillPicked"] is True, got
+    assert got["callsRetry"] == 2, f"校定失败后回上一步再点校定失灵：{got}"
+    assert got["viewTimerClean"] == "result" and got["callsTimerClean"] == 2, (
+        f"干净校定 330ms 定时器离开后抢屏：{got}"
+    )
+    assert got["viewTimerDirty"] == "result" and got["callsFinal"] == 2, (
+        f"脏校定 330ms 定时器离开后强切 busy/meta：{got}"
+    )
+
+
+def case_ui_result_title_attr_handles_web_file_object():
+    """r-title 悬停提示兼容网页版 file 对象，不出现 [object Object]，桌面字符串不变。"""
+    got = _rendered_dom(
+        """
+        window.__render({
+          name: "网页书", file: {name: "网页书.txt", source: "/work/网页书.txt", bytes: 12},
+          sourcePath: "/work/网页书.txt", meta: {title: "网页书"}
+        });
+        window.__webTip = document.getElementById("r-title").title;
+        window.__render({
+          name: "桌面书", file: "C:/docs/桌面书.txt", meta: {title: "桌面书"}
+        });
+        """,
+        """
+        return {webTip: window.__webTip, deskTip: document.getElementById("r-title").title};
+        """,
+        needs_fonts=False,
+    )
+    assert "[object Object]" not in got["webTip"] and got["webTip"], got
+    assert got["deskTip"] == "C:/docs/桌面书.txt", got
+
+
 _CASES = [
     # 0.4.1：只留成书不建 _gui（成品直接落源文件目录）
     case_single_file_on_puts_product_beside_the_source,
@@ -7982,6 +8646,20 @@ _CASES = [
     case_commit_failure_leaves_no_unexplained_new_file,
     case_discard_reports_failure_without_recycle_bin,
     case_cancel_reports_failure_without_recycle_bin,
+    # 审查确认的桌面 GUI 缺陷回归
+    case_export_kf8_never_overwrites_source_or_user_files,
+    case_review_payload_picked_covers_all_checked_rows,
+    case_ui_review_submit_keeps_unloaded_picks,
+    case_ui_review_none_survives_more_and_marks_dirty,
+    case_apply_adjust_failure_keeps_session_state_and_old_files,
+    case_apply_adjust_cancel_keeps_session_state_and_old_files,
+    case_apply_adjust_parse_bound_uses_source_total_lines,
+    case_discard_rejects_running_session,
+    case_spawn_exception_records_detail_without_printing_traceback,
+    case_authorized_inputs_evicts_oldest_in_order,
+    case_ui_cover_preview_late_responses_never_override_newer_choice,
+    case_ui_review_go_recovers_and_timer_never_steals_view,
+    case_ui_result_title_attr_handles_web_file_object,
 ]
 
 

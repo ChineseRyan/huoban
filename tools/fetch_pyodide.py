@@ -48,13 +48,15 @@ def fetch_one(name: str, expected: str, destination: Path, base_url: str) -> Non
     partial = target.with_name(target.name + ".part")
     request = urllib.request.Request(url, headers={"User-Agent": "huoban-web-build"})
     target.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(request, timeout=300) as response, partial.open("wb") as handle:
-        shutil.copyfileobj(response, handle)
-    actual = sha256_file(partial)
-    if actual != expected:
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response, partial.open("wb") as handle:
+            shutil.copyfileobj(response, handle)
+        actual = sha256_file(partial)
+        if actual != expected:
+            raise SystemExit(f"{name} SHA256 不符：期望 {expected}，实际 {actual}")
+        partial.replace(target)
+    finally:
         partial.unlink(missing_ok=True)
-        raise SystemExit(f"{name} SHA256 不符：期望 {expected}，实际 {actual}")
-    partial.replace(target)
     print(f"已取得并校验：{name}（{target.stat().st_size} 字节）")
 
 

@@ -16,12 +16,13 @@
    - 成功响应：`{v:1, id, ok:true, result:<object>}`（对象里可含二进制字段，通过 postMessage transfer list 转移，见各方法）
    - 失败响应：`{v:1, id, ok:false, error:{code, message, detail, error_title?, can_continue?}}`
    - 事件：`{v:1, event:'ready', info}`、`{v:1, event:'progress', id?, stage, ...}`、`{v:1, event:'fatal', error}`。进度事件只做提示，不承载业务结果。
-   - 单 worker 内一次只执行一个长任务；boot 同刻只允许一个运行中的作业（import_file / apply_adjust / force_import / build），第二条启动请求返回错误对象。review* 与 validate_adjust 是短请求，经同一 worker 串行执行（worker 空闲时立即返回；长任务期间会被排到任务之后）。
+   - 单 worker 内一次只执行一个长任务；boot 同刻只允许一个运行中的作业（import_file / apply_adjust / force_import / build），第二条启动请求返回错误对象。**所有主线程 RPC 请求（含短请求 review* / validate_adjust / preview_cover / pick_cover / discard_session 等）在 worker 内走同一串行队列**：同一时间只处理一个主线程 RPC，前一个完成后再处理下一个（worker 空闲时立即开始）。worker 主动发给主线程的内部桥调用 `event:'internal'` 的回包（`internal_result:true`）**不进入该队列**，收到后直接 resolve/reject 对应的 `internalPending`，避免任务等待 Canvas/量测回包时自死锁。
+   - 超时：boot `rpc` 默认超时 120000 ms（可用 `HUOBAN_WEB_CONFIG.rpcTimeoutMs` 改默认值、`HUOBAN_WEB_CONFIG.rpcTimeouts[method]` 按方法覆盖，或 `rpc(method, params, transfer, timeoutMs)` 单次指定），超时删除 pending 项、`clearTimeout` 并 reject `{code:'rpc_timeout', message, detail}`；所有 RPC 落定（resolve/reject/terminate/rejectAllPending）都会 `clearTimeout` 清理定时器。worker 内部桥 `internalCall` 默认超时 60000 ms，超时 reject `{code:'internal_timeout'}` 并清出 `internalPending`（收到 `internal_result` 回包时 `clearTimeout`）。旧 worker 实例（`w !== state.worker`）的 `onmessage` / `onerror` / `onmessageerror` 事件一律忽略，不影响当前 worker 的在飞请求与状态。
 
 ## 错误契约
 
 - 错误对象：`{code, message, detail}`，可选 `error_title`（给界面标题，如「这个文件不能处理」）与 `can_continue`（true 表示错误页可亮「仍然继续」，由 `force_import` 重跑）。`message` 是短中文/诊断短句，`detail` 放 traceback 或底层原文。不向用户抛 JS 异常，不把原始堆栈当主文案。
-- 错误码：`bad_request`（参数缺失/形状不对）、`bad_adjust`（人工调整形状/内容不合法）、`unknown_method`、`unknown_file`（令牌不存在/失效）、`import_failed`、`epub_read_failed`、`clean_failed`、`build_failed`、`review_failed`、`no_session`（会话不存在/已结束）、`sha_mismatch`（expectedSha256 不符）、`one_line_book`（整本糊行默认拒收，带 `error_title='这个文件不能处理'`、`can_continue=true`）、`unsupported`（本阶段不支持的选项，如 fonts=true / format≠epub）、`engine_not_ready`、`worker_error`、`worker_terminated`（取消或重建导致）、`cancelled`、`internal`。
+- 错误码：`bad_request`（参数缺失/形状不对；也用于网页导入后缀不允许、0 字节空文件、超过 `MAX_INPUT_BYTES` 的输入校验拒收，带 `error_title='这个文件不能处理'`）、`bad_adjust`（人工调整形状/内容不合法）、`unknown_method`、`unknown_file`（令牌不存在/失效）、`import_failed`、`epub_read_failed`、`clean_failed`、`build_failed`、`review_failed`、`no_session`（会话不存在/已结束）、`sha_mismatch`（expectedSha256 不符）、`one_line_book`（整本糊行默认拒收，带 `error_title='这个文件不能处理'`、`can_continue=true`）、`unsupported`（本阶段不支持的选项，如 format 非法）、`engine_not_ready`、`worker_error`、`worker_terminated`（取消或重建导致）、`rpc_timeout`（boot RPC 超时未回包）、`cancelled`、`internal`；内部桥超时另有 `internal_timeout`（仅 worker 内部 `internalCall` 使用）。
 - Python 侧业务失败返回 `{"ok": false, "error": {...}}`，worker 映射到 RPC 的 `error`（保留可选 `error_title` / `can_continue`）；worker 内部异常映射为 `engine_error` / `engine_not_ready`。
 - 退出/取消不是错误：主线程作业被 cancel 后 `job_poll` 返回 `state:'cancelled'`、`cancelled:true`、`error:'已取消'`。
 
@@ -48,7 +49,8 @@
 ### import_file
 
 - 请求参数：`{bytes:<ArrayBuffer>, name:<string>, source:<string, 可缺省>, expectedSha256:<string, 可缺省>, sessionId:<string, 可缺省>}`；`bytes` 经 transfer list 转移。`sessionId` 由 boot 分配（`s<seq>`）以便导入失败后仍能用 `force_import` 找回会话；缺省时 Python 自己分配。
-- 语义：worker 把字节写入 `/work/incoming/<reqId>.bin`，Python 再存到 `/work/<sessionId>/input/<安全文件名>`（原始字节只读副本），按扩展名分支：
+- 输入校验（在写会话目录/读全文前执行，与桌面 `gui/jobs.py` 同口径、常量取自 `gui.api`）：后缀（小写后）必须在 `gui.api.INPUT_SUFFIXES`（`.txt`/`.text`/`.epub`）内，否则拒绝（命中 `DOC_SUFFIXES` 用「活板无能为力…先另存为 TXT」文案，其余用「只接受 TXT 或 EPUB 文件，这个是 <ext>」）；文件大小超过 `gui.api.MAX_INPUT_BYTES`（50 MB）拒绝（「文件 X.X MB，超过 50 MB 上限」）；0 字节空文件拒绝（「这个文件是空的（0 字节），里面没有正文」）。三者均返回错误 `bad_request`、`error_title='这个文件不能处理'`，不创建会话或目录。
+- 语义：worker 把字节写入 `/work/incoming/<reqId>.bin`（RPC 结束即 unlink），Python 校验通过后存到 `/work/<sessionId>/input/<安全文件名>`（原始字节只读副本），按扩展名分支：
   - **TXT**（非 `.epub`）：`clean.clean_bytes(raw, source=source, adjust=None)` → `model.to_dict(book)` → 摘要；若命中 `DesktopApi._is_one_line_book(book, report)` 则默认拒收（返回 `one_line_book`，会话保留供 `force_import`）；成功会更新会话结果并返回 payload。
   - **EPUB**（后缀 `.epub`，不区分大小写）：写图片到 `/work/<sessionId>/images`，调 `huoban.epubread.read_epub_with_report(raw_path, image_dir=images_dir)`（与桌面 `gui.jobs.Api._run_import_epub` 同入口）；`book.title` 为空时取文件名主干；`book.source` 设为逻辑 source；`EpubReadError` 返回 `epub_read_failed`（`error_title='这个文件不能处理'`）。
 - `source` 缺省规则（boot 负责填）：`options.source` → 文件令牌自带 source → `'/books/' + name`。`source` 影响 TXT 的 EPUB identifier 与 `book.source`；自检固定传 `'/books/<fixture>'`。产品接入后由令牌携带 `/user/<name>`。
@@ -160,7 +162,7 @@
 | `info()` / `app_info()` | 无 | 成功：`{apiVersion:1, phase:'1b', web:true, huobanVersion, pyodideVersion, pythonVersion, modulesCount, guiModules, guiLoaded, guiErrors, optionalPackages, packageLoad, loadMs, workerEpoch, workerRestarts, modifiedDefault, capabilities}`；失败：`{error, error_title?, error_detail?, error_code?}` |
 | `import_file(input, options?)` | `input` = 文件令牌字符串，或 `Blob/File/ArrayBuffer/TypedArray`，或 `{bytes\|buffer, name?, source?}`；`options` = `{name?, source?, expectedSha256?}`；名字后缀 `.epub` 走 EPUB 导入，其余走 TXT | 成功立即：`{job_id}`（job.sessionId 已绑定）；参数/令牌无效立即：`{error, error_code}`；完成结果走 `job_poll` |
 | `job_poll(job_id)` | 作业 id | 运行中：`{state:'running', job_id, done:false}`；完成：`{state:'done', job_id, done:true, payload}`；失败：`{state:'error'\|'cancelled', job_id, done:false, error, error_title, error_detail, error_code, can_continue, cancelled}`；未知 id：`{error, error_title:'任务不存在', error_detail:'', can_continue:false, unknown_job:true}` |
-| `build(job_id, options?)` | 第一参 = 已完成（done）且绑定会话的作业 job_id（import / adjust / force 均可）；`options` = `{modified?, format?, fonts?}`，`modified` 缺省 `'2026-12-19T00:00:00Z'`（测试口径，产品接入按实时时间传入） | 成功立即：`{job_id}`；不可打包/参数不支持：`{error, error_title, error_detail?, error_code?, can_continue:false}`；结果走 `job_poll` |
+| `build(job_id, options?)` | 第一参 = 已完成（done）且绑定会话的作业 job_id（import / adjust / force 均可）；`options` = `{modified?, format?, azw3?, fonts?}`，`modified` 优先级：`options.modified` → 导入文件令牌的 `File.lastModified` 换算 ISO（`YYYY-MM-DDTHH:MM:SSZ`，不带毫秒，对齐桌面 `gui.api._modified_from`；adjust/force 作业继承来源 job）→ 回退 `'2026-12-19T00:00:00Z'` | 成功立即：`{job_id}`；不可打包/参数不支持：`{error, error_title, error_detail?, error_code?, can_continue:false}`；结果走 `job_poll` |
 | `cancel(job_id)` | 运行中作业 id | 成功：`{ok:true, cancelled:true, job_id, worker_terminated:true}`；无此任务/已结束：`{ok:false, error}` |
 | `review(job_id)` | 绑定会话的 job_id（任意状态，只要 worker 里还有该会话结果） | `review 结果` 或 `{error}` |
 | `review_more(job_id, key, offset, count)` | 同上；`count` 缺省 40 | `{rows,total,more}` 或 `{error}` |
@@ -170,7 +172,7 @@
 
 - **import_file 完成 payload** = worker import_file 结果；**build 完成 payload** = worker build 结果（含 `product.data`）；**apply_adjust / force_import 完成 payload** = 重跑后的 TXT payload（同 import_file TXT）。
 - `job_poll` 结果与桌面 `poll()` 判断兼容：`res.error` 优先，其次 `res.done`，否则继续轮询。错误对象的 `error_title` / `can_continue` 原样透传（`one_line_book` 可继续）。
-- `window.HuobanWeb` 额外暴露（非 ui.html 契约）：`registerFile(data, opts?)`（返回令牌 `web:<seq>/<文件名>`——文件名已按 `normalizeName` 清洗，阶段 2A 起带在令牌里供 `ui.html` 的 `bookNameOf(path)` 直接显示书名；data = Blob/File/ArrayBuffer/TypedArray；`opts` 可为文件名字符串或 `{name, source}`；令牌可重复使用，传输前 boot 会复制）、`getStatus()`（调试/自检：`workerEpoch、workerRestarts、hasWorker、activeJobId、readyInfo、lastProgress、pendingCount、files、jobs` 概要）、`capabilities`、`config`。
+- `window.HuobanWeb` 额外暴露（非 ui.html 契约）：`registerFile(data, opts?)`（返回令牌 `web:<seq>/<文件名>`——文件名已按 `normalizeName` 清洗，阶段 2A 起带在令牌里供 `ui.html` 的 `bookNameOf(path)` 直接显示书名；data = Blob/File/ArrayBuffer/TypedArray；`opts` 可为文件名字符串或 `{name, source, lastModified}`；令牌可重复使用，传输前 boot 会复制；`lastModified` 取 `opts.lastModified` 否则 `data.lastModified`，存为会话默认 `modified`；注册新令牌时若未被会话/运行中 job 引用的空闲令牌超过 8 个则淘汰最旧空闲项，避免连续选新文件时 `state.files` 无界增长）、`getStatus()`（调试/自检：`workerEpoch、workerRestarts、hasWorker、activeJobId、readyInfo、lastProgress、pendingCount、fileCount、jobs` 概要）、`capabilities`、`config`。
 - **作业生命周期与取消**：
   - 每个作业状态在主线程 boot（作业表）；长计算在 worker 内同步执行期间，`job_poll` 由主线程立即回答。boot 为每次导入分配 `sessionId`（`s<seq>`）随请求传给 worker；adjust / force / build 作业共享同一 `sessionId`。导入失败（如 `one_line_book`）也保留 `job.sessionId`。
   - `cancel(job_id)`：立即把该作业标为 `cancelled`（错误文案「已取消」），清空 `activeJobId`，调用 `worker.terminate()` 并丢弃未完成 RPC；下一次任何需要 worker 的调用（如 `info()`）**惰性重建**新 worker（`workerEpoch+1`、`workerRestarts+1`），引擎重新加载后正常服务。旧作业 id 不会复活；旧会话在 worker 重建后失效（`review/apply/build` 返回会话不存在/无法打包错误）。
@@ -208,7 +210,7 @@
 ### Worker RPC：pick_cover
 
 - 请求：`{method:'pick_cover', params:{sessionId, bytes:<ArrayBuffer>, name:<string>}}`；`bytes` 经 transfer list 转移。
-- 语义：worker 写 `/work/incoming/<id>_cover.bin`，Python 调 `gui.api._normalize_cover_image(src, /work/<sessionId>/cover_custom.jpg, protect=(raw_path,))`（与桌面同一归一化链：EXIF 摆正 / 透明铺白底 / 等比缩到 1650×2200 内 / JPEG quality=88 optimize=True），把源图路径与归一化文件记入 `session.extra['cover_source'] / ['cover_custom_path']`。
+- 语义：worker 写 `/work/incoming/<id>_cover.bin`（RPC 返回后 unlink），Python 调 `gui.api._normalize_cover_image(src, /work/<sessionId>/cover_custom.jpg, protect=(raw_path,))`（与桌面同一归一化链：EXIF 摆正 / 透明铺白底 / 等比缩到 1650×2200 内 / JPEG quality=88 optimize=True）。归一化成功后把**原始上传图片字节复制到会话工作目录** `/work/<sessionId>/cover_input<ext>`（`ext` 取安全图片扩展名，非法则 `.img`），并把该会话内路径记入 `session.extra['cover_source']`、归一化路径记入 `session.extra['cover_custom_path']`；因此上传临时文件被 worker 删除后，`cover_source` 仍指向真实存在、字节一致的源图，供 `coverMode='image'` 回退重归一化使用，并随 `discard_session` 删除会话目录一起清理。
 - 结果：`{data_url:<归一化 JPEG 的 data:image/jpeg;base64,...>, name:<安全文件名>}`；失败错误 `cover_failed`，`message` 形如「这张图读不了：UnidentifiedImageError: ...」，`error_title='这张图用不了'`。
 
 ### Worker RPC：preview_cover
@@ -225,14 +227,14 @@
 ### 主线程桥：pick_cover（真实文件输入）与 discard
 
 - `api.pick_cover(job_id, input?)`：省略 `input` 时在 DOM 里创建真实 `<input type=file accept="image/*" id="huoban-web-cover-input" data-huoban-web="pick-cover">`（`appendChild` 后 `click()`，监听 `change`/`cancel`），用户取消 resolve `{cancelled:true}`；读取图像字节后 POST 给 worker `pick_cover`；成功 resolve `{data_url, name}`；失败 resolve `{error, error_detail?}`。`input` 可选传文件令牌 / `Blob/File/ArrayBuffer/TypedArray` / `{bytes,name}`（拖放与自检自动化用，走同一 RPC/归一化路径）。
-- `api.discard(job_id)`：取该作业的 `sessionId`，调 worker RPC `discard_session({sessionId})` → 结果 `{ok:true, sessionId, discarded:true|false}`；boot resolve 该对象，worker 丢失/失败时 `{ok:false, error}`。会话被移除后旧 job_id 的 build/review 等会返回会话不存在；桌面 ② 页「取消」调用 `a.discard(jid)`（不等返回）。
+- `api.discard(job_id)`：取该作业的 `sessionId`，调 worker RPC `discard_session({sessionId})` → 结果 `{ok:true, sessionId, discarded:true|false}`；boot resolve 该对象，worker 丢失/失败时 `{ok:false, error}`。`discard_session` 清理内容：从 `_SESSIONS` 移除会话并清空 `session.extra`（含复核/原文行缓存）与 `session.result` 引用；同时安全删除 MEMFS `/work/<sessionId>` 整个目录（严格校验 `sid` 匹配 `^[A-Za-z0-9_-]{1,64}$` 且 `resolve` 后真实路径必须是 `/work` 直下的同名子目录且不等于 `/work` 本身，否则返回 `bad_request` 不动文件系统；目录或会话不存在时静默忽略，`discarded` 反映会话表原先是否存在）。worker `discard_session` 成功后 boot 同步释放本地缓存：删除该会话各 job 关联的 `state.files` 文件令牌（若无其他运行中 job 引用）并置空该会话已完成 build 作业 `payload` 里的产物 `data` 大字节引用（保留 job 元信息与 `job_poll` 的 `state:'done'` 结构，不返回 `unknown_job`）。会话被移除后旧 job_id 的 build/review 等会返回会话不存在；桌面 ② 页「取消」调用 `a.discard(jid)`（不等返回）。
 
 ### Worker RPC：build（1C 扩展）
 
 - 请求参数：
   `{sessionId, modified, fonts:false, format?:'epub'|'epub+azw3'|'azw3', azw3?:boolean, title?, author?, language?, coverMode?:'auto'|'image'|'source', coverLook?:<队列项>, cover_mode?, cover_look?}`。
 - 格式解析（与桌面 `gui.prefs.outputs_for` 同口径，阶段 2A 起按「偏好档 + ④ 页 AZW3 勾」）：
-  - `format` 合法时视为**偏好页那一档**，`azw3` 视为**④ 页那个勾**：`format='azw3'` → `('azw3',)`（仅 AZW3，勾锁死）；其它档 `azw3` 勾上（或省略时该档默认：`epub+azw3` 默认勾，`epub` 默认不勾）→ `('epub','azw3')`；不勾 → `('epub',)`。
+  - `format` 合法时视为**偏好页那一档**，`azw3` 视为**④ 页那个勾**：Python 直接调 `gui.prefs.outputs_for(fmt, meta.get('azw3'))`（第二参数透传 `azw3` 键值，缺省/未传为 `None` 走偏好档默认；`format='azw3'` → `('azw3',)` 仅 AZW3，勾锁死；其它档 `azw3` 勾上或按偏好档默认勾 → `('epub','azw3')`；不勾 → `('epub',)`）。
   - 未给 `format`：`azw3:true` → `epub+azw3`；否则 `epub`（网页默认偏好 format=epub）。主线程桥 `api.build(job_id, options)` 按此归一化再下传；`api.build_epub` 是别名。阶段 2A 起 `ui.html` 的 `startBuild` 在网页端传 `{title,author,language,azw3,format:<偏好 format>,fonts:<偏好 fonts>,cover_mode?,cover_look?}`（不传 `outdir`）；桌面端仍传 `outdir`、fonts 由桌面后端读偏好。
 - 元数据：`title = meta.title.strip()`；非空时写回 `book.title`；`author = meta.author（若键存在，可为空串）否则 book.author`；`language = meta.language or 'zh-CN'`；与桌面 `_meta_author` 一致；`book.encoding` 空时取会话报告编码。
 - 封面准备（桌面 `_cover_for_build/_back_for_build` 口径）：
@@ -350,7 +352,7 @@
   - 选中：`{paths:[令牌], token:令牌, name:'原文件名', bytes:字节数, sha256:'<hex>'}`。`paths` 与桌面 `pick_file` 同形（单元素），界面现有 `res.paths[0]` → `startImport(path)` 可直接用；令牌可原样交给 `api.import_file(令牌)`（缺省 source 为 `/books/<name>`，name 来自 File.name）。
   - 取消：`{paths:[]}`（不是失败，无 `error`）。
   - 失败：`{paths:[], error:'<人话>'}`（无 window/document 等异常也 resolve，不抛）。
-- 实现：在 `document.body` 插入真实 `<input type="file" accept=".txt,.epub" id="huoban-web-file-input" data-huoban-web="pick-file">`（移出可视区），监听 `change` 读 `input.files[0].arrayBuffer()` → `HuobanWeb.registerFile(bytes, {name})` 得令牌（`web:<seq>/<文件名>`）；监听 `cancel`（Chromium 113+）与 window `focus` 兜底（只有真的离开过窗口（blur）再回焦、400ms 后 files 仍空才视为取消，页面自身回焦不会误取消）；结束后移除 input 与监听。`input.click()` 在调用栈内同步发出（保住用户手势，iOS 也按真实 input 走）。
+- 实现：在 `document.body` 插入真实 `<input type="file" accept=".txt,.text,.epub" id="huoban-web-file-input" data-huoban-web="pick-file">`（移出可视区；后缀集合与桌面 `TXT_SUFFIXES | EPUB_SUFFIXES` 一致），监听 `change` 读 `input.files[0].arrayBuffer()` → `HuobanWeb.registerFile(bytes, {name, lastModified: file.lastModified})` 得令牌（`web:<seq>/<文件名>`）；监听 `cancel`（Chromium 113+）与 window `focus` 兜底（只有真的离开过窗口（blur）再回焦、400ms 后 files 仍空才视为取消，页面自身回焦不会误取消）；结束后移除 input 与监听。`input.click()` 在调用栈内同步发出（保住用户手势，iOS 也按真实 input 走）。
 
 ### 拖放桥（drop → 令牌 → window.__onDropPath）
 
@@ -411,7 +413,7 @@
 ## 阶段手机档一期（选书页 / 处理中页真阶段）
 
 - **手机档判定（gui/ui.html + CSS）**：`html[data-mobile="1"]` 当且仅当 `matchMedia("(hover: none), (pointer: coarse)").matches` **且** `matchMedia("(max-width: 700px)").matches`（触屏/粗指针 + 活板单栏断点 700px，不只看宽度）；桌面宽屏（1280 等）不满足，原桌面选书/处理中分支与样式一字不动。媒体查询变化/`resize`/`orientationchange` 时重算。
-- **① 选书页（定稿 `designs/web-phone-select-甲四稿.html`）**：手机档隐藏桌面 `#view-drop main`（无四角框/无底/无「把书拖到这里/请松手」），显示全屏透明 `.m-pick-surface`（`role=button`，除右上偏好/主题与右下关于外整页可点）+ 内联手写「择书」SVG（`viewBox="35.165 42.5 1408 900"`，`d` 取自定稿 9,397 字符，不变字形，显示宽 150px）+ `TXT · EPUB`（12px / .24em / 20px 上距）。点按或键盘 Enter/Space → `api.pick_file()` 真实 `<input type=file accept=".txt,.epub">`。
+- **① 选书页（定稿 `designs/web-phone-select-甲四稿.html`）**：手机档隐藏桌面 `#view-drop main`（无四角框/无底/无「把书拖到这里/请松手」），显示全屏透明 `.m-pick-surface`（`role=button`，除右上偏好/主题与右下关于外整页可点）+ 内联手写「择书」SVG（`viewBox="35.165 42.5 1408 900"`，`d` 取自定稿 9,397 字符，不变字形，显示宽 150px）+ `TXT · EPUB`（12px / .24em / 20px 上距）。点按或键盘 Enter/Space → `api.pick_file()` 真实 `<input type=file accept=".txt,.text,.epub">`。
 - **点击迎宾涟漪**：`.m-welcome-layer` 在落点生成 `.m-ink-event[data-color]`（五色朱/青/黛/赭/墨按深浅取 `l`/`d`，整次一支色不跳；`--tone` 写内联）：`.m-ink-wash` 320×320（径向渐变 `.20/.15@34%/.065@62%/0`，1400ms cubic-bezier(.2,.7,.2,1) scale .26→1）、`.m-ink-ring` 320×320 1px 细环 rgba(tone,.34)（1320ms scale .18→1），两者 `margin:-160px 0 0 -160px` 同心；1.6s 后移除。手机处理中页无 blur；`prefers-reduced-motion: reduce` 下手机 busy 全部动画关闭、涟漪动画缩为 1ms。
 - **手机校验态**：选书页 `.m-error-pane`（标题「这个文件不能处理」）——类型不对（扩展名不是 `.txt/.text/.epub`）：`只接受 TXT 或 EPUB 文件，这个是 <ext>`；0 字节：`这个文件是空的（0 字节），里面没有正文`；整本糊行（后端 `one_line_book` / `can_continue`）：设计定稿四段文案末句「…再选进来。」（**手机端「再选进来」，桌面端错误页仍用 gui.jobs 的「再拖进来」**）。前两者在 `pick_file` 返回后本地判定，不进 worker；整本糊行由 `poll` 在 `state.mobile` 下直接显示该 pane。按钮「换一个文件」（重置并再开真实文件框；oneline 时丢弃旧 job）与「仍然继续」（`force_import(jobId)`，沿用同会话）。
 - **② 处理中页（定稿 `designs/web-phone-busy-乙二稿.html`）**：手机档隐藏桌面 `#busy-stage`/`#busy-fore`，显示 `.m-busy`：左侧 `处理中 / 书名(30px) / 正在 / 当前阶段大字(44px) / 等待语(15px)`（`.m-busy-main` padding 50 96 96 28），右侧 `.m-spine`（`right:24px; top:154px; bottom:116px; width:44px`）四阶段「读入原稿/清洗原文/切分章节/整理成书」，当前/已过/未到三种态的圆点/竖排字（`writing-mode: vertical-rl; text-orientation: upright`）；底部取消复用 `#btn-cancel`（fixed，left/right 28，bottom 18，高 48 → 390 宽下 334×48）。动画仅 `m-dot-breathe`(opacity) 与 `m-text-breathe`(opacity)；无 transform/blur/filter/backdrop-filter 动画（桌面的 blur 背景层在手机隐藏）。
@@ -431,7 +433,7 @@
 - **字体结果字段**：`fonts` 仍表示本次是否请求内嵌；`font_files*` / `font_file_details` 表示实际嵌入；`font_details` 改为本地插件明细 `{role,name,bytes,sha256,file,source:'indexeddb',transfer_size:0}`；`fonts_transfer_size` 恒为 0；`fonts_plan_ms` 口径保留；新增 `font_warnings`。`fonts=true` 无选择或 0 条目**成功返回**无字体 EPUB，不再返回 `fonts_embed_failed`；`prefs_sync` 不再返回 `fonts_fetch_failed`。
 - **复核缺字组**：仅当 `prefs.fonts=true` 且插件存在可读 `body` 选择时 `review` 返回 5 组（含 `font`）；否则返回 4 组且不报错。`_review_font_problem` 不再因 `/fonts/` 缺失挡复核；`_review_font_payload_error` 只在有可读 body 选择时要求 `font` 组。
 - **封面 Canvas 文字层（甲方案）**：`gui/cover.py` 的 `PlanBackend` 只产 `textOps`（字段固定 `{kind,text,x,y,size,weight,family,fill,tracking,stepRatio,align,deco}`）；`preview_cover` 对自动封面返回计划 `{base_png(dataURL), text_ops, pending_metrics, degraded, look, look_key, look_name, template, theme, background, width, height}`，boot 在 `pending_metrics` 非空时经内部 `measure_text` 批量向主线程 `measureText` 取度量并重算一次，再由 `web/cover_canvas.js` 的 `composeCoverText` 合成，对外仍返回原契约 `{data_url, look, look_key, ...}`。原书封面分支仍返回 `{data_url, look:null,...}`。
-- **打包链路**：worker 在 `coverMode='auto'` 时先取计划、经内部 `measure_text`/`compose_cover` 桥合成 PNG 写到 `/work/<sid>/cover.png`，再调内部 `commit_cover` 让 Python `build` 采用该封面；`cover_artifacts.cover_png_*` 按实际合成 PNG 计算；Canvas 失败回退「无封面」照常出书。封底仍由 Pillow 生成。内部桥方法（`measure_text` / `compose_cover` / `commit_cover`）不进入 `capabilities.methods`，不暴露给 `ui.html`。
+- **打包链路**：worker 在 `coverMode='auto'` 时先取计划、经内部 `measure_text`/`compose_cover` 桥合成 PNG 写到 `/work/<sid>/cover.png`，再调内部 `commit_cover` 让 Python `build` 采用该封面；`cover_artifacts.cover_png_*` 按实际合成 PNG 计算；Canvas 失败回退「无封面」照常出书。`web/cover_canvas.js` 的 `composeCoverText` 每次只编码一次 PNG（有 `canvas.toBlob` 时只走 `toBlob` 并从所得字节生成 `dataUrl`，不再额外调 `toDataURL`；无 `toBlob` 时只调一次 `toDataURL` 再解出 `bytes`），返回的 `dataUrl` 与 `bytes` 始终同源同字节。封底仍由 Pillow 生成。内部桥方法（`measure_text` / `compose_cover` / `commit_cover`）不进入 `capabilities.methods`，不暴露给 `ui.html`。
 - **跨端确定性**：网页封面不再与桌面比 `cover_png_sha256` / `cover_pixel_sha256` 字节，改核 `look`、`text_ops`、文字内容与对比度审计；桌面 Pillow 后端同参连画字节一致。`fonts=false` 无封面小书 EPUB 哈希基线保持不变。
 - **关于页静态数据前置（不依赖引擎）**：构建时从 `huoban/__init__.py` 的 `__version__`、`gui/api.py` 的 `_ABOUT_LINKS` / `MAX_INPUT_BYTES` 提取 `{version, maxInputMb, azw3, azw3Ticks, links}`，作为 `window.HUOBAN_WEB_CONFIG.about` 注入 `index.html`（`azw3Ticks` 与 `gui/prefs.py` 的 `azw3_checkbox` 三档一致，由测试逐档对照）。`boot.js` 检测到合法 `about` 时，`api.app_info()` / `api.about_links()` 在主线程立即 resolve（`app_info` 仍返回 `version / max_input_mb / theme / azw3 / azw3_tick / prefs / web / phase / capabilities`），并启动即缓存三条外链给 `open_url` 白名单及「关于」页页脚；**不为此创建 worker 或加载 Pyodide**。没有该配置的旧产物仍退回原 worker RPC 路径。
 - **进入网页后台预热引擎**：`boot.js` 在派发 `pywebviewready` 之后用 `setTimeout(..., 0)` 排一次后台 `info` RPC，提前创建 worker 并让 Pyodide/模块在后台装载，缩短用户首次选书后的等待；预热不阻塞关于页与首屏数据（它们仍立即由主线程静态配置返回），失败静默忽略，用户真正导入时会按原逻辑重建/重试 worker；若导入已经先启动 worker，预热不重复调用。

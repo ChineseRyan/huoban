@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-import traceback
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -183,8 +182,8 @@ def spawn(api, job: Job, fn) -> None:
             else:
                 job.error_title = "清洗失败"
             job.payload = None
-            # 控制台留一条完整栈给开发者。界面只显示人话那一行。
-            traceback.print_exc()
+            # 栈不打到 stderr（库代码不 print；打包无控制台时 stderr 可能是 None）。
+            # 开发者要的信息在 error_detail（类名 + 原文）里，界面收进「技术细节」。
         finally:
             job.done = True
             lock = job.write_lock
@@ -208,7 +207,8 @@ class Api:
         self._jobs: dict[str, Job] = {}
         self._sessions: dict[str, Session] = {}
         self._lock = threading.Lock()
-        self._authorized_inputs: set[str] = set()
+        # 插入序 dict 当有序集合用：超上限按序淘汰最旧项，不再用 set.pop() 随机踢。
+        self._authorized_inputs: dict[str, None] = {}
         self._authorized_products: set[str] = set()
         self._authorized_product_dirs: set[str] = set()
         self._window = None
@@ -221,9 +221,10 @@ class Api:
         except (OSError, ValueError):
             return
         with self._lock:
-            self._authorized_inputs.add(key)
-            if len(self._authorized_inputs) > 32:
-                self._authorized_inputs.pop()
+            self._authorized_inputs.pop(key, None)
+            self._authorized_inputs[key] = None
+            while len(self._authorized_inputs) > 32:
+                self._authorized_inputs.pop(next(iter(self._authorized_inputs)))
 
     def _input_authorized(self, path: Path | str) -> bool:
         api_mod = __import__('gui.api', fromlist=['*'])
@@ -307,7 +308,12 @@ class Api:
         return '处理这本书的时候出了个意料之外的问题。换个文件再试一次；如果每次都这样，把「技术细节」里的内容发给我。'
 
     def _run_import(self, job: Job, session: Session) -> None:
-        """G1 的唯一一条流水线：解析路径 → 清洗 → 落产物 → 出摘要。"""
+        """G1 的唯一一条流水线：解析路径 → 清洗 → 落产物 → 出摘要。
+
+        apply_adjust 的待生效 adjust 由 `session.extra['_adjust_jobs'][job_id]` 传入，
+        这里取出即删；只有全部成功才在锁内与 `result` 一起提交 `session.adjust`，
+        失败/取消都保持旧状态。
+        """
         api_mod = __import__('gui.api', fromlist=['*'])
         src = session.source
         if not src.exists():
@@ -340,7 +346,10 @@ class Api:
             job.last_step = f'{stage} {done}/{total}'
             if job.cancel_requested:
                 raise Cancelled
-        result = api_mod.clean_file(src, adjust=session.adjust, on_step=_step)
+        pending_adjust = session.extra.get('_adjust_jobs') or {}
+        has_override = job.job_id in pending_adjust
+        run_adjust = pending_adjust.pop(job.job_id, None) if has_override else session.adjust
+        result = api_mod.clean_file(src, adjust=run_adjust, on_step=_step)
         if job.cancel_requested:
             raise Cancelled
         book, report = (result.book, result.report)
@@ -350,31 +359,38 @@ class Api:
         outdir_was_new = not outdir.exists()
         api_mod.ensure_safe_directory(outdir)
         work = api_mod.workdir_mod.ensure(src)
+        names = ('book.json', 'report.json', 'adjust.json')
+        preexisting = {name: (work / name).exists() for name in names}
+        images_existed = (work / api_mod.IMAGES_DIR).exists()
         hit = api_mod.conflicts((work / 'book.json', work / 'report.json', work / 'adjust.json'), src)
         if hit:
             raise SystemExit(f'输出路径与输入文件相同，拒绝写入：{hit[0]}')
         api_mod.save_book(book, work / 'book.json', protect=(src,))
         api_mod.atomic_write_text(work / 'report.json', api_mod._dumps(report), inputs=(src,))
-        if session.adjust:
-            api_mod.atomic_write_text(work / 'adjust.json', api_mod._dumps(session.adjust), inputs=(src,))
+        if run_adjust:
+            api_mod.atomic_write_text(work / 'adjust.json', api_mod._dumps(run_adjust), inputs=(src,))
         api_mod.workdir_mod.write_claim(src, outdir)
-        session.result = result
-        session.outdir = outdir
-        session.work = work
         payload = api_mod._summary(report, outdir=outdir, report_dir=work)
         payload['meta'] = api_mod._book_meta(book)
         payload['glyphs'] = api_mod._book_glyphs(book)
         if job.cancel_requested:
-            for name in ('book.json', 'report.json', 'adjust.json'):
+            # 只回收本次新建的中间文件，重洗前就在的旧文件不能跟着被收走。
+            for name in names:
                 target = work / name
-                if target.is_file():
+                if not preexisting[name] and target.is_file():
                     api_mod._recycle(target)
-            if (work / api_mod.IMAGES_DIR).is_dir():
+            if not images_existed and (work / api_mod.IMAGES_DIR).is_dir():
                 api_mod._recycle(work / api_mod.IMAGES_DIR)
             if outdir_was_new and outdir.is_dir() and (not any(outdir.iterdir())):
                 api_mod._recycle(outdir)
             raise Cancelled
-        job.payload = payload
+        with self._lock:
+            session.result = result
+            session.outdir = outdir
+            session.work = work
+            if has_override:
+                session.adjust = run_adjust
+            job.payload = payload
 
     def _build_plan(self, session: Session, meta: dict) -> dict:
         """算出「这次付梓落在哪、撞没撞车」—— 不写任何产物，最多把输出目录建出来。
@@ -646,6 +662,20 @@ class Api:
         api_mod = __import__('gui.api', fromlist=['*'])
         return api_mod._samefile(a, b)
 
+    def _export_protected_inputs(self) -> list[Path]:
+        """所有会话原稿 + 原生授权输入：export_kf8 一个都不许覆盖（含硬链接别名）。"""
+        with self._lock:
+            inputs = [s.source for s in self._sessions.values() if s is not None and s.source]
+            inputs.extend(Path(key) for key in self._authorized_inputs)
+        seen: set[str] = set()
+        unique: list[Path] = []
+        for p in inputs:
+            key = self._path_key(p)
+            if key not in seen:
+                seen.add(key)
+                unique.append(Path(p))
+        return unique
+
     def export_kf8(self, epub_path: str, out_path: str='', *, file_version: int=8) -> dict:
         """用**自研实现**（`huoban/kf8.py`）把 EPUB 转成 AZW3，不依赖 Calibre。
 
@@ -654,7 +684,7 @@ class Api:
 
         参数：
           epub_path    要转换的 EPUB（只读打开，绝不修改）
-          out_path     输出路径；不给就在 EPUB 旁边同名 `.azw3`
+          out_path     输出路径（必须 `.azw3` 结尾）；不给就在 EPUB 旁边同名 `.azw3`
           file_version 8 = KF8（默认）；6 = MOBI7。
                        **实测差异**（本机 Calibre 当校验器）：
                        MOBI7 与 KF8 都能被完整读回（正文、目录；KF8 连内嵌字体
@@ -665,14 +695,23 @@ class Api:
         `{"error": 一句人话}`。**绝不抛异常给界面**（js_api 契约）。
         """
         from huoban import kf8 as kf8_mod
+        api_mod = __import__('gui.api', fromlist=['*'])
         src = Path(epub_path).expanduser()
         dst = Path(out_path).expanduser() if out_path else src.with_suffix('.azw3')
+        if dst.suffix.lower() != '.azw3':
+            return {'error': 'AZW3 输出文件名必须以 .azw3 结尾'}
+        protected = self._export_protected_inputs()
+        if api_mod.conflicts((dst,), src, *protected):
+            return {'error': f'输出目标与原稿或输入文件是同一个文件，拒绝覆盖：{dst}'}
+        if dst.exists() and not self._product_allowed(dst):
+            return {'error': f'目标位置已有一个不是本次产物的文件，为避免覆盖你的文件已停止：{dst}'}
         try:
             got = kf8_mod.build(src, dst, file_version=file_version)
         except kf8_mod.Kf8Error as exc:
             return {'error': str(exc)}
         except OSError as exc:
             return {'error': f'写不出文件：{exc.strerror or exc}'}
+        self._authorize_product(got.path, got.path.parent)
         return {'ok': True, 'path': str(got.path), 'name': got.path.name, 'size_bytes': got.size_bytes, 'seconds': round(got.seconds, 1), 'record_count': got.record_count, 'text_records': got.text_records, 'chapters': got.chapters, 'file_version': file_version}
 
     def _export_azw3(self, epub_path: Path, azw3_path: Path) -> dict:
@@ -1101,6 +1140,22 @@ class Api:
         job.cancel_requested = True
         return {'ok': True}
 
+    def _pop_for_discard(self, job_id: str):
+        """锁内检查状态并摘除整个 Session；运行中的会话拒绝拆解，返回错误 dict。"""
+        with self._lock:
+            session = self._sessions.get(job_id)
+            if session is not None and session.state != 'idle':
+                return None, {'ok': False, 'error': '这本书还在处理中，请先取消或等它完成再放弃'}
+            job = self._jobs.pop(job_id, None)
+            if session is not None:
+                for key in set(session.aliases) | {k for k, s in self._sessions.items() if s is session}:
+                    self._jobs.pop(key, None)
+                    self._sessions.pop(key, None)
+                session.aliases.clear()
+                session.extra.clear()
+                session.result = None
+            return job, None
+
     def discard(self, job_id: str) -> dict:
         """结果页上的「取消」：这本书不要了，退回首页，把刚落盘的产物收进回收站。
 
@@ -1111,18 +1166,10 @@ class Api:
         释放的是**整个 Session**，不是传进来的那一个 job id：重跑清洗会在新 id
         下登记同一个 Session，旧 id 为撤销保留着；只 pop 一个键就会留一个永远
         抓着 `CleanResult`（整本正文）与复核缓存的别名（R4-03）。
+        仍在 `importing` / `building` 的会话直接拒绝，由先取消或等完成后再清。
         """
         api_mod = __import__('gui.api', fromlist=['*'])
-        with self._lock:
-            job = self._jobs.pop(job_id, None)
-            session = self._sessions.get(job_id)
-            if session is not None:
-                for key in set(session.aliases) | {k for k, s in self._sessions.items() if s is session}:
-                    self._jobs.pop(key, None)
-                    self._sessions.pop(key, None)
-                session.aliases.clear()
-                session.extra.clear()
-                session.result = None
+        job, refusal = self._pop_for_discard(job_id)
         payload = (job.payload if job else None) or {}
         targets: list[Path] = []
         if payload.get('product'):
@@ -1151,7 +1198,7 @@ class Api:
                     leftover.append(folder.name)
         if leftover:
             return {'ok': False, 'error': '这些文件没能送进回收站，还在原处：' + '、'.join(leftover) + '（这台系统可能没有可用的回收站，或文件正被占用）'}
-        return {'ok': True}
+        return refusal or {'ok': True}
 
     def job_poll(self, job_id: str) -> dict:
         """轮询。只读、无副作用、不算任何东西。"""
@@ -1183,12 +1230,23 @@ class Api:
         api_mod = __import__('gui.api', fromlist=['*'])
         return api_mod.review_detail_page(self, job_id, key, index)
 
+    @staticmethod
+    def _adjust_line_bound(session) -> int:
+        """_parse_adjust 的原文行数上界：优先 report.lines.total（原文行数口径）。"""
+        report = getattr(session.result, 'report', None) or {}
+        total = (report.get('lines') or {}).get('total')
+        if isinstance(total, int) and not isinstance(total, bool) and total > 0:
+            return total
+        text = str(getattr(session.result, 'text', '') or '')
+        return len(text.splitlines())
+
     def apply_adjust(self, job_id: str, adjust: dict | None=None) -> dict:
         """③ → ②：带着人工调整重跑一遍清洗。登记 + 起 worker，立刻返回 job_id。
 
         「调整不丢」（docs/gui-design.md 的「视图」一节要点 3）：新的 adjust 会替换掉会话里那一份，重跑成功后
         ② 页看到的数字就是调整后的。撤销一条 = 前端把那一行从 adjust 里去掉
         再调一次本方法 —— 所以这里收的是**完整的**新 adjust，不是增量。
+        待生效 adjust 只交给本次 worker，重洗成功才在锁内提交进 session。
         """
         with self._lock:
             session = self._sessions.get(job_id)
@@ -1198,15 +1256,16 @@ class Api:
                 return {'job_id': '', 'error': '这本书正在处理，请等这一次完成'}
             if session.result is None:
                 return {'job_id': '', 'error': '清洗还没完成，稍等一下'}
+            total_lines = self._adjust_line_bound(session)
         payload = adjust or {}
         if not isinstance(payload, dict):
             return {'job_id': '', 'error': '调整必须是 JSON 对象'}
         try:
             from huoban.clean import _parse_adjust
-            _parse_adjust(payload, len(session.result.text.splitlines()))
+            _parse_adjust(payload, total_lines)
         except ValueError as exc:
             return {'job_id': '', 'error': f'人工调整有问题：{exc}'}
-        session.adjust = payload or None
+        next_adjust = payload or None
         with self._lock:
             if session.state != 'idle':
                 return {'job_id': '', 'error': '这本书正在处理，请等这一次完成'}
@@ -1215,6 +1274,7 @@ class Api:
         with self._lock:
             session.active_job = job.job_id
             session.aliases.add(job.job_id)
+            session.extra.setdefault('_adjust_jobs', {})[job.job_id] = next_adjust
             self._sessions[job.job_id] = session
         self._spawn(job, self._session_worker(session, lambda: self._run_import(job, session), job.job_id))
         return {'job_id': job.job_id}

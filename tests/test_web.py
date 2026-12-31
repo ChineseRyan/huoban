@@ -227,6 +227,73 @@ def case_web_boot_about_is_answered_without_worker() -> None:
     assert "ok web boot about no worker" in proc.stdout, proc.stdout
 
 
+class _CtxResponse:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _copy_fail(src, dst):
+    dst.write(b"partial-bytes")
+    dst.flush()
+    raise OSError("模拟网络中断")
+
+
+def _copy_wrong(src, dst):
+    dst.write(b"wrong-bytes")
+
+
+def case_fetch_pyodide_cleans_partial_on_network_error() -> None:
+    import hashlib
+    from unittest import mock
+
+    expected = hashlib.sha256(b"partial-pyodide-bytes").hexdigest()
+    with tempfile.TemporaryDirectory(prefix="t2e-part-") as td:
+        dest = Path(td)
+        partial = dest / "pyodide.mjs.part"
+        target = dest / "pyodide.mjs"
+        with (
+            mock.patch.object(fetch_pyodide.urllib.request, "urlopen", return_value=_CtxResponse()),
+            mock.patch.object(fetch_pyodide.shutil, "copyfileobj", side_effect=_copy_fail),
+        ):
+            try:
+                fetch_pyodide.fetch_one("pyodide.mjs", expected, dest, "https://example.invalid")
+            except OSError:
+                pass
+            else:
+                raise AssertionError("网络中断应抛 OSError")
+        assert not partial.exists(), f"网络异常后 .part 残留：{partial}"
+        assert not target.exists(), "未校验通过前不应落正式文件"
+
+        with (
+            mock.patch.object(fetch_pyodide.urllib.request, "urlopen", return_value=_CtxResponse()),
+            mock.patch.object(fetch_pyodide.shutil, "copyfileobj", side_effect=_copy_wrong),
+        ):
+            try:
+                fetch_pyodide.fetch_one("pyodide.mjs", expected, dest, "https://example.invalid")
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError("SHA256 不符应退出")
+        assert not partial.exists() and not target.exists()
+
+
+def case_build_web_ignores_part_files_in_runtime() -> None:
+    with tempfile.TemporaryDirectory(prefix="t2e-rt-part-") as td:
+        runtime = Path(td)
+        _write(runtime / "pyodide.mjs", b"good-mjs")
+        first_files = [p.name for p in build_web.runtime_payload_files(runtime)]
+        first_hash = build_web.compute_build_id(ROOT, runtime)
+        _write(runtime / "pyodide.asm.wasm.part", b"unfinished-download")
+        _write(runtime / "pyodide-lock.json.part", b"unfinished-lock")
+        names = [p.name for p in build_web.runtime_payload_files(runtime)]
+        assert names == first_files, f"runtime_payload_files 混入 .part：{names}"
+        assert ".part" not in " ".join(names)
+        assert build_web.compute_build_id(ROOT, runtime) == first_hash, ".part 残留改变了 buildId"
+
+
 _CASES = [
     case_build_web_is_reproducible_and_complete,
     case_build_web_reports_missing_runtime_file,
@@ -235,6 +302,8 @@ _CASES = [
     case_build_web_injects_static_about_payload,
     case_static_about_payload_matches_python_sources,
     case_web_boot_about_is_answered_without_worker,
+    case_fetch_pyodide_cleans_partial_on_network_error,
+    case_build_web_ignores_part_files_in_runtime,
 ]
 
 

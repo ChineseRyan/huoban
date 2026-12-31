@@ -2024,6 +2024,106 @@ def case_active_content_is_removed_from_both_outputs() -> None:
             assert "正文".encode() in data, version
 
 
+def _rewrite_zip_member(path: Path, member: str, data: bytes) -> None:
+    with zipfile.ZipFile(path) as zf:
+        items = [(info, zf.read(info.filename)) for info in zf.infolist()]
+    with zipfile.ZipFile(path, "w") as zf:
+        for info, raw in items:
+            zf.writestr(info.filename, data if info.filename == member else raw)
+
+
+def _mark_member_encrypted(path: Path, member: str) -> None:
+    raw = bytearray(path.read_bytes())
+    with zipfile.ZipFile(path) as zf:
+        local_offset = zf.getinfo(member).header_offset
+    pos = 0
+    found = False
+    while True:
+        pos = raw.find(b"PK\x01\x02", pos)
+        assert pos >= 0, f"找不到 {member} 的中央目录项"
+        fn_len = struct.unpack_from("<H", raw, pos + 28)[0]
+        name = bytes(raw[pos + 46:pos + 46 + fn_len]).decode("utf-8")
+        if name == member:
+            struct.pack_into("<H", raw, pos + 8, 0x1)
+            found = True
+            break
+        pos += 4
+    assert found
+    struct.pack_into("<H", raw, local_offset + 6, 0x1)
+    path.write_bytes(bytes(raw))
+
+
+def case_encrypted_member_raises_kf8_error() -> None:
+    """包里有加密 zip 成员：kf8.build 必须抛 Kf8Error，而不是原生 RuntimeError。"""
+    tmp = Path(tempfile.mkdtemp(prefix="kf8-enc-"))
+    src = _make_epub(tmp / "enc.epub")
+    member = "OEBPS/Text/chapter-001.xhtml"
+    _mark_member_encrypted(src, member)
+    try:
+        kf8.build(src, tmp / "out.azw3")
+    except kf8.Kf8Error:
+        return
+    except Exception as exc:
+        raise AssertionError(f"漏出非 Kf8Error：{type(exc).__name__}: {exc}") from exc
+    raise AssertionError("加密 zip 成员没有导致失败")
+
+
+def case_unknown_opf_encoding_raises_kf8_error() -> None:
+    """OPF 声明未知编码：kf8.build 抛 Kf8Error，不能漏 LookupError。"""
+    tmp = Path(tempfile.mkdtemp(prefix="kf8-opfenc-"))
+    src = _make_epub(tmp / "enc-opf.epub")
+    with zipfile.ZipFile(src) as zf:
+        opf = zf.read("OEBPS/content.opf")
+    bad_opf = opf.replace(b'encoding="UTF-8"', b'encoding="x-nonexistent"', 1)
+    _rewrite_zip_member(src, "OEBPS/content.opf", bad_opf)
+    try:
+        kf8.build(src, tmp / "out.azw3")
+    except kf8.Kf8Error:
+        return
+    except Exception as exc:
+        raise AssertionError(f"漏出非 Kf8Error：{type(exc).__name__}: {exc}") from exc
+    raise AssertionError("未知编码 OPF 没有导致失败")
+
+
+def case_record_count_over_palm_limit_is_kf8_error() -> None:
+    """PalmDB 16 位 UID（index*2）与记录数上限：超限抛人话 Kf8Error，不抛 struct.error。"""
+    ok = kf8._record_table([0] * 32768)
+    assert len(ok) == 32768 * 8 + 2, len(ok)
+
+    def expect_kf8(fn, label: str) -> None:
+        try:
+            fn()
+        except kf8.Kf8Error as exc:
+            assert str(exc), label
+        except Exception as exc:
+            raise AssertionError(f"{label} 漏出 {type(exc).__name__}: {exc}") from exc
+        else:
+            raise AssertionError(f"{label} 超上限却没报错")
+
+    expect_kf8(lambda: kf8._record_table([0] * 32769), "_record_table 32769 条")
+    expect_kf8(
+        lambda: kf8._palmdb_header(b"huoban-book".ljust(32, b"\0"), 32769, 0),
+        "_palmdb_header 32769 条",
+    )
+    expect_kf8(
+        lambda: kf8._record0(
+            text_bytes=0, text_record_count=65536, title="t", author="a",
+            language="zh-CN", unique_id=1, ncx_record=1, first_non_book=1,
+            fdst_record=1, fdst_count=1, fcis_record=1, flis_record=1,
+        ),
+        "_record0 text_record_count=65536",
+    )
+
+    tmp = Path(tempfile.mkdtemp(prefix="kf8-reclimit-"))
+    src = _make_epub(tmp / "normal.epub")
+    real_split = kf8._split_text_kf8
+    kf8._split_text_kf8 = lambda _b: [(b"abcd", b"")] * 32768
+    try:
+        expect_kf8(lambda: kf8.build(src, tmp / "too-many.azw3"), "build 总记录数超上限")
+    finally:
+        kf8._split_text_kf8 = real_split
+
+
 _CASES = [
     case_vwi_roundtrips,
     case_vwi_is_shortest_form,
@@ -2095,6 +2195,9 @@ _CASES = [
     case_kf8_zip_bomb_is_refused_by_shared_budget,
     case_active_content_is_removed_from_both_outputs,
     case_truncated_record_table_is_a_readable_error,
+    case_encrypted_member_raises_kf8_error,
+    case_unknown_opf_encoding_raises_kf8_error,
+    case_record_count_over_palm_limit_is_kf8_error,
 ]
 
 

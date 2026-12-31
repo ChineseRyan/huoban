@@ -1,8 +1,8 @@
 {
   "version": 1,
   "policy": "Only shrink; never add exemptions. C901/PLR0912 apply to new code. Remove entries as functions are simplified.",
-  "baseline_total": 117,
-  "max_exemptions": 117,
+  "baseline_total": 116,
+  "max_exemptions": 116,
   "entries": [
     {
       "file": "gui/review.py",

@@ -26,6 +26,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -2383,6 +2384,169 @@ def case_reflow_cover_alias_is_rejected_before_write() -> None:
         assert src.read_bytes() == before, "输入 EPUB 被封面覆盖了"
 
 
+def case_many_paragraphs_parse_fast_and_keep_semantics() -> None:
+    """2 万段纯 <p> 解析须在 5s 内完成；跨 chunk 图说/正文归属语义与增量状态一致。"""
+    from huoban.epubread import _parse_doc
+
+    html = XHTML.format(body="".join(f"<p>第{i}段正文内容。</p>" for i in range(20000)))
+    t0 = time.perf_counter()
+    items = _parse_doc(html.encode("utf-8"))
+    elapsed = time.perf_counter() - t0
+    texts = [it for it in items if it[0] == "text"]
+    assert len(texts) == 20000, len(texts)
+    assert elapsed < 5.0, f"2 万段解析耗时 {elapsed:.2f}s，超过 5s 上限（疑似 O(N²) 回扫）"
+
+    mixed = (
+        '<div><p><img src="a.png"/></p>'
+        '<div class="duokan-image-maintitle">图说甲</div></div>'
+        '<p>中间正文</p>'
+        '<figure><img src="b.png"/></figure>'
+        '<figcaption>图说乙</figcaption>'
+        '<p>尾段</p>'
+    )
+    parser = _DocParser("OEBPS/Text/x.xhtml")
+    mid = len(mixed) // 2
+    parser.feed(mixed[:mid])
+    parser.feed(mixed[mid:])
+    parser.close()
+    imgs = [it for it in parser.items if it[0] == "image"]
+    txts = [it[1] for it in parser.items if it[0] == "text"]
+    assert len(imgs) == 2, parser.items
+    assert imgs[0][2] == "图说甲", imgs[0]
+    assert imgs[1][2] == "图说乙", imgs[1]
+    assert "中间正文" in txts and "图说甲" not in txts and "图说乙" not in txts, txts
+
+    # 锚点里的 C0 控制字符不进章节树，否则重打包会产出非法 XML。
+    anchored = _parse_doc(
+        XHTML.format(body='<p id="note\x01tag">带锚段落</p><p><a href="#note\x01tag">[1]</a></p>').encode("utf-8"),
+    )
+    for it in anchored:
+        if it[0] == "anchor":
+            assert "\x01" not in it[1], it
+
+
+def case_body_images_avoid_existing_and_keep_shared_dir() -> None:
+    """正文插图避让已有 img001.png；两本书共用图片目录不串图，book.json 指向新名。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        shared = tmp / "shared-images"
+        shared.mkdir()
+        (shared / "img001.png").write_bytes(b"USER-EXISTING-FILE")
+
+        def make_book_epub(name: str, w1: int, w2: int) -> Path:
+            opf = _opf(
+                spine=["c1"],
+                manifest=[
+                    ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                    ("p1", "Images/p1.png", "image/png", ""),
+                    ("p2", "Images/p2.png", "image/png", ""),
+                ],
+            )
+            return _epub(tmp, {
+                "OEBPS/content.opf": opf,
+                "OEBPS/Text/c1.xhtml": XHTML.format(
+                    body=(
+                        '<p><img src="../Images/p1.png"/></p>'
+                        '<p><img src="../Images/p1.png"/></p>'
+                        '<p><img src="../Images/p2.png"/></p>'
+                    ),
+                ),
+                "OEBPS/Images/p1.png": _png(w1, 600),
+                "OEBPS/Images/p2.png": _png(w2, 600),
+            }, name=name)
+
+        book_a = make_book_epub("bookA.epub", 101, 102)
+        book_b = make_book_epub("bookB.epub", 201, 202)
+        out_a, out_b = tmp / "outA", tmp / "outB"
+        code_a, so_a, se_a = _run_cli(
+            ["reflow", str(book_a), "-o", str(out_a), "--images", str(shared)],
+        )
+        assert code_a == 0, (code_a, so_a, se_a)
+        assert (shared / "img001.png").read_bytes() == b"USER-EXISTING-FILE", "覆盖了已有 img001.png"
+        a_json = json.loads((out_a / "book.json").read_bytes().decode("utf-8"))
+        a_imgs = [p for p in a_json["chapters"][0]["paragraphs"] if p["kind"] == "image"]
+        assert len(a_imgs) == 3, a_imgs
+        assert a_imgs[0]["text"] != "img001.png", a_imgs
+        assert a_imgs[0]["text"] == a_imgs[1]["text"], "同一源图未复用 name_map"
+        assert a_imgs[2]["text"] != a_imgs[0]["text"], "不同源图却映射到同一文件"
+        for p in a_imgs:
+            assert (shared / p["text"]).is_file(), p["text"]
+        a_bytes = (shared / a_imgs[0]["text"]).read_bytes()
+
+        code_b, so_b, se_b = _run_cli(
+            ["reflow", str(book_b), "-o", str(out_b), "--images", str(shared)],
+        )
+        assert code_b == 0, (code_b, so_b, se_b)
+        b_json = json.loads((out_b / "book.json").read_bytes().decode("utf-8"))
+        b_imgs = [p for p in b_json["chapters"][0]["paragraphs"] if p["kind"] == "image"]
+        assert len(b_imgs) == 3, b_imgs
+        b_names = {p["text"] for p in b_imgs}
+        assert a_imgs[0]["text"] not in b_names, f"两本书正文图串了同一个落盘名：{b_names}"
+        assert (shared / a_imgs[0]["text"]).read_bytes() == a_bytes, "后一本书覆盖了前一本书的正文图"
+        assert (shared / "img001.png").read_bytes() == b"USER-EXISTING-FILE"
+
+
+def case_unknown_xml_encoding_wrapped_and_cli_clean() -> None:
+    """OPF 未知编码：read_epub_with_report 抛 EpubReadError，CLI reflow exit=2 无 Traceback。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        opf = _opf(
+            spine=["c1"],
+            manifest=[("c1", "Text/c1.xhtml", "application/xhtml+xml", "")],
+        ).replace('encoding="UTF-8"', 'encoding="x-nonexistent"', 1)
+        src = _epub(tmp, {
+            "OEBPS/content.opf": opf.encode("utf-8"),
+            "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第一章</h2><p>正文。</p>"),
+        })
+        try:
+            read_epub_with_report(src)
+        except EpubReadError:
+            pass
+        except Exception as exc:
+            raise AssertionError(f"期望 EpubReadError，实际漏出 {type(exc).__name__}: {exc}") from exc
+        else:
+            raise AssertionError("未知编码 OPF 没有报错")
+
+        code, so, se = _run_cli(["reflow", str(src), "-o", str(tmp / "out")])
+        both = so + se
+        assert code == 2, (code, both)
+        assert "Traceback" not in both, both
+        assert "LookupError" not in both, both
+
+        ncx = _ncx(_navpoint("第一章", "Text/c1.xhtml")).replace(
+            'encoding="UTF-8"', 'encoding="x-nonexistent"', 1,
+        )
+        src2 = _epub(tmp, {
+            "OEBPS/content.opf": _opf(
+                spine=["c1"],
+                manifest=[
+                    ("c1", "Text/c1.xhtml", "application/xhtml+xml", ""),
+                    ("ncx", "toc.ncx", "application/x-dtbncx+xml", ""),
+                ],
+            ),
+            "OEBPS/toc.ncx": ncx,
+            "OEBPS/Text/c1.xhtml": XHTML.format(body="<h2>第一章</h2><p>正文。</p>"),
+        }, name="ncx-bad-enc.epub")
+        imp2 = read_epub_with_report(src2)
+        assert imp2.book.chapters, "NCX 降级后应仍能按 spine 导入正文"
+
+
+def case_reflow_images_in_input_dir_is_rejected() -> None:
+    """--images 指到输入 EPUB 所在目录：按 cli 注释承诺拒绝，exit 2、无 Traceback、不留输出目录。"""
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = tmp / "input-book.epub"
+        src.write_bytes(_fake_epub_bytes())
+        before = src.read_bytes()
+        outdir = tmp / "out-reflow"
+        code, so, se = _run_cli(["reflow", str(src), "-o", str(outdir), "--images", str(tmp)])
+        both = so + se
+        assert code == 2, (code, both)
+        assert "Traceback" not in both, both
+        assert not outdir.exists(), "拒绝 --images 时不应已创建输出目录"
+        assert src.read_bytes() == before
+
+
 def main() -> int:
     cases = [
         case_epub2_basic_split,
@@ -2433,6 +2597,10 @@ def main() -> int:
         case_percent_encoded_container_path_is_resolved,
         case_container_without_full_path_is_a_readable_error,
         case_two_imports_into_one_dir_keep_both_covers,
+        case_many_paragraphs_parse_fast_and_keep_semantics,
+        case_body_images_avoid_existing_and_keep_shared_dir,
+        case_unknown_xml_encoding_wrapped_and_cli_clean,
+        case_reflow_images_in_input_dir_is_rejected,
     ]
     failed = 0
     for c in cases:

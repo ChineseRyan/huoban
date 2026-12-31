@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import sys
+import tempfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -439,7 +440,71 @@ def case_redact_report_recurses_into_nested_pieces() -> None:
     assert "pieces" in dumped and "line" in dumped, dumped
 
 
+def case_redact_diagnose_hides_volume_group_names():
+    """真实 diagnose() 的 numbering.groups[].name 带卷名原文，必须换成形状描述。"""
+    from huoban.diagnose import diagnose
+
+    secret_vol = "第一卷 私密卷名绝密词XYZ"
+    text = (
+        f"{secret_vol}\n第一章 起\n正文一。\n第二章 承\n正文二。\n第三章 合\n正文三。\n"
+        "第四章 转\n正文四。\n"
+    )
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "book.txt"
+        p.write_bytes(text.encode("utf-8"))
+        diag = diagnose(p)
+    assert "私密卷名绝密词XYZ" in json.dumps(diag, ensure_ascii=False), "真实 diagnose 未产生卷名分组，样本失效"
+    before_names = [g["name"] for g in diag["chapters"]["numbering"]["groups"]]
+    assert secret_vol in before_names, before_names
+
+    out = redact_diagnose(diag)
+    dumped = json.dumps(out, ensure_ascii=False)
+    assert "私密卷名绝密词XYZ" not in dumped and "绝密词XYZ" not in dumped, dumped
+    orig_groups = diag["chapters"]["numbering"]["groups"]
+    red_groups = out["chapters"]["numbering"]["groups"]
+    assert len(red_groups) == len(orig_groups) and red_groups, red_groups
+    for og, rg in zip(orig_groups, red_groups, strict=True):
+        assert isinstance(rg["name"], str) and rg["name"] == shape(og["name"]), (og, rg)
+        assert rg["numeric_titles"] == og["numeric_titles"] and isinstance(rg["range"], list), rg
+    # 入参不被就地修改
+    assert [g["name"] for g in orig_groups] == before_names
+    md = render_markdown(out)
+    assert "绝密词XYZ" not in md and "本报告已脱敏" in md, md
+
+
+def case_redact_report_hides_long_chapter_title_in_warnings():
+    """70 字章名出现在序号重复警告的「…」里（>60 字），warnings/warning_items/markdown 都要脱敏。"""
+    from huoban.clean import clean_text
+
+    secret_mark = "绝密章名XYZ"
+    long_title = "第一章 " + "密" * 70 + secret_mark
+    text = f"{long_title}\n正文一段内容。\n\n{long_title}\n正文二段内容。\n"
+    res = clean_text(text, source="私密书名XYZ.txt")
+    quoted_long = [
+        w for w in res.report["warnings"]
+        if "「" in w and len(w.split("「", 1)[1].split("」", 1)[0]) > 60
+    ]
+    assert quoted_long and secret_mark in quoted_long[0], res.report["warnings"]
+
+    out = redact_report(res.report)
+    dumped = json.dumps(out, ensure_ascii=False)
+    assert secret_mark not in dumped and "私密书名" not in dumped, out["warnings"]
+    dup_warnings = [w for w in out["warnings"] if "章节序号重复" in w]
+    assert dup_warnings and all("〔" in w for w in dup_warnings), out["warnings"]
+    dup_items = [it for it in out["warning_items"] if it.get("code") == "number_dup"]
+    assert dup_items and all(it["text"].startswith("〔") for it in dup_items), out["warning_items"]
+    md = render_clean_markdown(out)
+    assert secret_mark not in md and "「〔" in md and "## 警告" in md, md
+
+    # 多对引号各自独立替换，不能跨闭引号把中间的规则说明也吞掉
+    scrubbed = scrub_line("「短甲」与「" + "长" * 100 + secret_mark + "」说明")
+    assert "与" in scrubbed and "说明" in scrubbed and "短甲" not in scrubbed, scrubbed
+    assert secret_mark not in scrubbed and "长长" not in scrubbed, scrubbed
+
+
 _CASES = [
+    case_redact_diagnose_hides_volume_group_names,
+    case_redact_report_hides_long_chapter_title_in_warnings,
     case_shape_hides_every_original_char,
     case_shape_is_stable_and_distinguishes,
     case_shape_marks_empty_not_lost,

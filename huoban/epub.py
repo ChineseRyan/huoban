@@ -149,11 +149,14 @@ def _sanitize(text: str) -> str:
 
 
 def _esc(text: str) -> str:
-    """XML 文本转义。
+    """XML 文本转义（先剔 XML 非法字符与孤立代理项）。
 
     只转 & < > 三个：引号在文本节点里不是特殊字符，转多了会让 xhtml 读起来
     一堆 &quot;，反而难比对。属性值另有 _esc_attr。
+    统一在这里过 _sanitize：anchor/label/href 等字段从入口进来时未必清洗过，
+    在写 XML 的最后一公里兜底，id 与 href 片段也按同一规则清洗所以仍然对齐。
     """
+    text = _sanitize(text)
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 

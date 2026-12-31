@@ -345,6 +345,34 @@ def case_version_check_tool_agrees_with_repo() -> None:
     assert proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
 
 
+def case_complexity_ratchet_rejects_slack_max_exemptions() -> None:
+    tool = ROOT / "tools" / "check_complexity.py"
+    spec = importlib.util.spec_from_file_location("check_complexity_under_test", tool)
+    assert spec is not None and spec.loader is not None
+    cc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cc)
+
+    n = cc.BASELINE_TOTAL
+    entries = [
+        {"file": "a.py", "function": f"fn_{i}", "rule": "C901", "reason": "fixture"}
+        for i in range(n)
+    ]
+    reg = {"version": 1, "baseline_total": n, "max_exemptions": n, "entries": entries}
+    assert cc.registry_problems(reg) == [], cc.registry_problems(reg)
+
+    # 删掉一条豁免后只减 entries、不收紧 max_exemptions：上限留有回升空间，必须拦下
+    reg_loose = {**reg, "entries": entries[:-1]}
+    problems = cc.registry_problems(reg_loose)
+    assert problems, "max_exemptions 比实际豁免条数多（允许涨回去）却未报错"
+
+    # 仓库现行豁免表自身必须已把上限与基线收紧到当前实际条数
+    live = __import__("json").loads(
+        (ROOT / ".github" / "complexity-exemptions.json").read_text(encoding="utf-8")
+    )
+    assert live["max_exemptions"] == len(live["entries"]), live["max_exemptions"]
+    assert live["baseline_total"] == len(live["entries"]), live["baseline_total"]
+
+
 _CASES = [
     case_pyproject_declares_dependency_groups,
     case_release_licenses_and_fonts_are_mandatory,
@@ -359,6 +387,7 @@ _CASES = [
     case_version_check_can_require_a_tag,
     case_ci_workflow_runs_the_project_gates,
     case_version_check_tool_agrees_with_repo,
+    case_complexity_ratchet_rejects_slack_max_exemptions,
 ]
 
 

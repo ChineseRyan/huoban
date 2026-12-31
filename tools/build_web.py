@@ -228,7 +228,7 @@ def compute_build_id(root: Path, runtime_dir: Path) -> str:
         if path.is_file():
             h.update(label.encode("utf-8") + b"\0" + _file_digest(path).encode("ascii") + b"\n")
     for p in sorted(runtime_dir.rglob("*")):
-        if p.is_file():
+        if p.is_file() and p.suffix != ".part":
             rel = p.relative_to(runtime_dir).as_posix()
             h.update(("runtime/" + rel + "\0" + _file_digest(p)).encode("utf-8") + b"\n")
     return h.hexdigest()[:16]
@@ -299,7 +299,7 @@ def project_assets(root: Path) -> list[str]:
 
 
 def runtime_payload_files(runtime_dir: Path) -> list[Path]:
-    return sorted(p for p in runtime_dir.rglob("*") if p.is_file())
+    return sorted(p for p in runtime_dir.rglob("*") if p.is_file() and p.suffix != ".part")
 
 
 def favicon_source(root: Path) -> Path:

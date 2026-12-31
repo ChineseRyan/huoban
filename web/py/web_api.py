@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import time
 import traceback
 from pathlib import Path
@@ -25,6 +26,8 @@ from gui import review as review_mod
 from gui.jobs import Api as DesktopApi
 
 MODIFIED_DEFAULT = "2026-12-19T00:00:00Z"
+_WORK_ROOT = Path("/work")
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _SESSIONS = {}
 _SEQ = {"session": 0}
 
@@ -99,8 +102,8 @@ class _WebSession:
         self.result = None                  # TXT: CleanResult / EPUB: EpubImport
         self.adjust = None
         self.extra = {}
-        self.outdir = Path("/work/%s/out" % sid)
-        self.work = Path("/work/%s" % sid)
+        self.work = _WORK_ROOT / sid
+        self.outdir = self.work / "out"
         self.images_dir = None
         self.state = "idle"
 
@@ -171,13 +174,17 @@ def _txt_payload(sess, result, timings):
     return payload
 
 
-def _run_txt(sess):
-    """重跑 TXT 清洗（含 adjust / force_one_line）；成功后更新会话结果并返回 payload。"""
+_UNSET_ADJUST = object()
+
+
+def _run_txt(sess, adjust=_UNSET_ADJUST):
+    """重跑 TXT 清洗（含 adjust / force_one_line）；成功后原子提交 result 与 adjust 并返回 payload。"""
+    eff_adjust = sess.adjust if adjust is _UNSET_ADJUST else adjust
     try:
         raw = _read_raw(sess)
         t0 = time.perf_counter()
         _emit_stage("clean")
-        res = clean_mod.clean_bytes(raw, source=sess.logical_source, adjust=sess.adjust)
+        res = clean_mod.clean_bytes(raw, source=sess.logical_source, adjust=eff_adjust)
         t1 = time.perf_counter()
         if not sess.extra.get("force_one_line") and DesktopApi._is_one_line_book(res.book, res.report):
             return None, _err(
@@ -194,6 +201,8 @@ def _run_txt(sess):
         model_mod.to_dict(res.book)
         t2 = time.perf_counter()
         sess.result = res
+        if adjust is not _UNSET_ADJUST:
+            sess.adjust = eff_adjust or None
         timings = {"clean_ms": _ms(t0, t1), "tree_ms": _ms(t1, t2), "total_ms": _ms(t0, t2)}
         return _txt_payload(sess, res, timings), None
     except Exception as exc:  # noqa: BLE001 - 跨边界返回错误对象
@@ -251,23 +260,53 @@ def _run_epub(sess):
         return None, _err("import_failed", str(exc) or repr(exc), traceback.format_exc())
 
 
+def _validate_import_input(upload_path, safe):
+    """与桌面 gui/jobs.py 的输入校验同口径（常量取自 gui.api）：后缀、50MB 上限、0 字节。"""
+    suffix_raw = os.path.splitext(safe)[1]
+    suffix = suffix_raw.lower()
+    if suffix not in gapi.INPUT_SUFFIXES:
+        if suffix in getattr(gapi, "DOC_SUFFIXES", ()):
+            msg = "虽为书稿，活板无能为力：活板只收 TXT 与 EPUB。这个是 %s，先另存为 TXT 再拖进来。" % (suffix_raw or "无后缀")
+        else:
+            msg = "只接受 TXT 或 EPUB 文件，这个是 %s" % (suffix_raw or "无后缀")
+        return _err("bad_request", msg, "suffix=%r" % suffix_raw, error_title="这个文件不能处理")
+    size = os.path.getsize(upload_path)
+    max_bytes = int(gapi.MAX_INPUT_BYTES)
+    if size > max_bytes:
+        return _err(
+            "bad_request",
+            "文件 %.1f MB，超过 %d MB 上限" % (size / 1024 / 1024, max_bytes // 1024 // 1024),
+            "size=%d max=%d" % (size, max_bytes),
+            error_title="这个文件不能处理",
+        )
+    if size == 0:
+        return _err("bad_request", "这个文件是空的（0 字节），里面没有正文", "", error_title="这个文件不能处理")
+    return None
+
+
 def import_file(upload_path, name="", source="", expected_sha256="", session_id=""):
     try:
+        safe = _safe_name(name, "book.txt")
+        invalid = _validate_import_input(upload_path, safe)
+        if invalid:
+            return invalid
         with open(upload_path, "rb") as fh:
             raw = fh.read()
+        if not raw:
+            return _err("bad_request", "这个文件是空的（0 字节），里面没有正文", "", error_title="这个文件不能处理")
         input_sha = hashlib.sha256(raw).hexdigest()
         expected = str(expected_sha256 or "").strip().lower()
         if expected and expected != input_sha:
             return _err("sha_mismatch", "输入字节 sha256 与 expectedSha256 不一致", "expected=%s actual=%s" % (expected, input_sha))
-        safe = _safe_name(name, "book.txt")
         logical = str(source) if source else ("/books/" + safe)
         sid = _claim_session_id(session_id)
-        work = Path("/work") / sid
+        work = _WORK_ROOT / sid
         (work / "input").mkdir(parents=True, exist_ok=True)
         raw_path = str(work / "input" / safe)
         with open(raw_path, "wb") as fh:
             fh.write(raw)
-        kind = "epub" if os.path.splitext(safe)[1].lower() == ".epub" else "txt"
+        suffix = os.path.splitext(safe)[1].lower()
+        kind = "epub" if suffix in getattr(gapi, "EPUB_SUFFIXES", {".epub"}) else "txt"
         sess = _WebSession(sid, kind, safe, logical, raw_path, raw)
         _SESSIONS[sid] = sess
         payload, err = _run_epub(sess) if kind == "epub" else _run_txt(sess)
@@ -413,12 +452,21 @@ def pick_cover(session_id, upload_path="", name="cover_image"):
         sess = _SESSIONS.get(str(session_id))
         if sess is None or sess.result is None:
             return _err("no_session", "这次会话已经不在了，请重新拖一次文件", error_title="选图失败")
-        target = Path(sess.work) / "cover_custom.jpg"
+        work = Path(sess.work)
+        work.mkdir(parents=True, exist_ok=True)
+        target = work / "cover_custom.jpg"
+        ext = os.path.splitext(str(name or ""))[1].lower()
+        if not re.match(r"^\.[a-z0-9]{1,8}$", ext):
+            ext = ".img"
+        src_copy = work / ("cover_input" + ext)
         try:
             data_url = gapi._normalize_cover_image(Path(upload_path), target, protect=(Path(sess.raw_path),))
+            # 原图复制进会话工作目录统一管理：上传临时文件随 worker finally 删除后，
+            # cover_source 仍指向真实存在的同字节源图，供回退重归一化使用；discard_session 一并清理。
+            src_copy.write_bytes(Path(upload_path).read_bytes())
         except Exception as exc:  # noqa: BLE001
             return _err("cover_failed", "这张图读不了：%s: %s" % (type(exc).__name__, exc), "", error_title="这张图用不了")
-        sess.extra["cover_source"] = str(upload_path)
+        sess.extra["cover_source"] = str(src_copy)
         sess.extra["cover_custom_path"] = str(target)
         return _ok({"data_url": data_url, "name": _safe_name(name, "cover_image")})
     except Exception as exc:  # noqa: BLE001
@@ -426,8 +474,22 @@ def pick_cover(session_id, upload_path="", name="cover_image"):
 
 
 def discard_session(session_id):
-    sid = str(session_id)
+    sid = str(session_id or "")
+    if not _SESSION_ID_RE.match(sid):
+        return _err("bad_request", "会话 id 不合法，未执行清理", repr(session_id)[:200])
+    root = _WORK_ROOT.resolve()
+    target = (root / sid).resolve()
+    if target.parent != root or target == root or target.name != sid:
+        return _err("bad_request", "会话目录越界，拒绝清理", sid)
     sess = _SESSIONS.pop(sid, None)
+    if sess is not None:
+        extra = getattr(sess, "extra", None)
+        if isinstance(extra, dict):
+            extra.clear()  # 连复核/原文行缓存一起释放
+        if hasattr(sess, "result"):
+            sess.result = None
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(str(target), ignore_errors=True)
     return _ok({"ok": True, "sessionId": sid, "discarded": sess is not None})
 
 
@@ -477,8 +539,7 @@ def apply_adjust(session_id, adjust):
         _parse_adjust(payload, len(sess.result.text.splitlines()))
     except ValueError as exc:
         return _err("bad_adjust", "人工调整有问题：%s" % exc, "", error_title="改样没能开始")
-    sess.adjust = payload or None
-    out, run_err = _run_txt(sess)
+    out, run_err = _run_txt(sess, adjust=payload or None)
     if run_err:
         return run_err
     return _ok(out)
@@ -490,9 +551,11 @@ def force_import(session_id):
         return err
     if sess.kind != "txt":
         return _err("bad_request", "只有 TXT 导入支持继续清洗", "", error_title="不能继续")
+    prev_force = bool(sess.extra.get("force_one_line"))
     sess.extra["force_one_line"] = True
     out, run_err = _run_txt(sess)
     if run_err:
+        sess.extra["force_one_line"] = prev_force
         return run_err
     return _ok(out)
 
@@ -1059,7 +1122,7 @@ def build(session_id="", modified="", fonts=False, format="epub", meta=None):
         if err:
             return err
         from gui import prefs as prefs_mod
-        kinds = prefs_mod.outputs_for(fmt, None)
+        kinds = prefs_mod.outputs_for(fmt, meta.get("azw3"))
         want_epub = "epub" in kinds
         want_azw3 = "azw3" in kinds
         fonts = bool(fonts)

@@ -92,7 +92,9 @@ def scrub_line(text: object) -> str:
     """
     s = "" if text is None else str(text)
     for open_ch, close_ch in _TITLE_PAIRS:
-        pat = re.compile(re.escape(open_ch) + r"([^" + re.escape(close_ch) + r"\n]{1,60})"
+        # 清洗允许的长标题超过 60 字（警告里「第一章　…」可达 80+ 字），上限放到 200；
+        # 字符类排除闭引号与换行，跨多对引号时逐对独立替换，不误吞中间说明文字。
+        pat = re.compile(re.escape(open_ch) + r"([^" + re.escape(close_ch) + r"\n]{1,200})"
                          + re.escape(close_ch))
         s = pat.sub(lambda m, a=open_ch, b=close_ch: f"{a}{shape(m.group(1))}{b}", s)
     s = _TXT_PATH.sub(lambda m: shape(m.group(0)), s)
@@ -154,7 +156,8 @@ def redact_diagnose(result: dict, *, name_map: dict[str, str] | None = None) -> 
 
     体检结果里带正文的地方（report.py 会原样排进表格）：
     chapters.samples / chapters.first_lines / chapters.last_lines 是 (行号, 文本)
-    或纯文本；repeated_lines[].text；ads 两个样例桶的 text。
+    或纯文本；chapters.numbering.groups[].name 是卷名原文；repeated_lines[].text；
+    ads 两个样例桶的 text。
     actions 是我们自己写的建议句，可能夹了 .txt 路径，走 scrub_line。
     """
     out = dict(result)
@@ -176,6 +179,14 @@ def redact_diagnose(result: dict, *, name_map: dict[str, str] | None = None) -> 
         for key in ("first_lines", "last_lines"):
             if isinstance(nc.get(key), list):
                 nc[key] = [shape(x) for x in nc[key]]
+        numbering = nc.get("numbering")
+        if isinstance(numbering, dict) and isinstance(numbering.get("groups"), list):
+            nnum = dict(numbering)
+            nnum["groups"] = [
+                {**g, "name": shape(g.get("name"))} if isinstance(g, dict) else g
+                for g in numbering["groups"]
+            ]
+            nc["numbering"] = nnum
         out["chapters"] = nc
 
     reps = out.get("repeated_lines")

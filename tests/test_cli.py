@@ -361,6 +361,115 @@ def case_diagnose_redact_masks_output_path() -> None:
     assert "秘密书名" not in so and "秘密书名" not in se, (so, se)
 
 
+def _run_catching(argv: list[str]) -> tuple[int, str, str]:
+    try:
+        return _run(argv)
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+        return code, f"SystemExit: {exc}", ""
+    except Exception as exc:  # noqa: BLE001
+        return -1, f"{type(exc).__name__}: {exc}", "Traceback leaked from cli_main"
+
+
+def _tiny_epub_with_image(tmp: Path) -> Path:
+    opf = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<package xmlns="http://www.idpf.org/2007/opf" version="2.0">'
+        '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>t</dc:title></metadata>'
+        '<manifest>'
+        '<item id="c1" href="Text/c1.xhtml" media-type="application/xhtml+xml"/>'
+        '<item id="pic" href="Images/pic.png" media-type="image/png"/>'
+        '</manifest><spine><itemref idref="c1"/></spine></package>'
+    )
+    doc = '<html><body><p>正文一段</p><img src="../Images/pic.png"/></body></html>'
+    png = (
+        b"\x89PNG\r\n\x1a\n" b"\x00\x00\x00\x0dIHDR"
+        + (80).to_bytes(4, "big") + (60).to_bytes(4, "big")
+        + b"\x08\x06\x00\x00\x00"
+    )
+    path = tmp / "with-pic.epub"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("mimetype", "application/epub+zip")
+        zf.writestr(
+            "META-INF/container.xml",
+            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/content.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>',
+        )
+        zf.writestr("OEBPS/content.opf", opf)
+        zf.writestr("OEBPS/Text/c1.xhtml", doc)
+        zf.writestr("OEBPS/Images/pic.png", png)
+    return path
+
+
+def case_clean_symlink_preflight_leaves_everything_untouched() -> None:
+    """clean 的 book.txt 是软链接：写任何产物前整体预检，exit 2、无 Traceback、不重写 book.json。"""
+    src = _tmp_text()
+    outdir = src.parent / "out-clean-sym"
+    outdir.mkdir()
+    victim = src.parent / "victim.txt"
+    victim.write_bytes(b"VICTIM-ORIGINAL")
+    (outdir / "book.json").write_bytes(b"OLD-JSON-BYTES")
+    os.symlink(victim, outdir / "book.txt")
+    code, so, se = _run_catching(["clean", str(src), "-o", str(outdir)])
+    both = so + se
+    assert code == 2, (code, both)
+    assert "Traceback" not in both, both
+    assert (outdir / "book.json").read_bytes() == b"OLD-JSON-BYTES", "预检前就把 book.json 重写了"
+    assert victim.read_bytes() == b"VICTIM-ORIGINAL"
+    assert not (outdir / "clean-report.md").exists()
+
+
+def case_reflow_symlink_book_json_writes_no_images() -> None:
+    """reflow 的 book.json 是软链接：在图片落盘前就拦住，exit 2、无 Traceback、目标不变。"""
+    src_epub = _tiny_epub_with_image(Path(tempfile.mkdtemp(prefix="huoban-reflow-sym-")))
+    tmp = src_epub.parent
+    outdir = tmp / "out-reflow-sym"
+    outdir.mkdir()
+    victim = tmp / "victim.json"
+    victim.write_bytes(b"VICTIM-JSON-ORIGINAL")
+    os.symlink(victim, outdir / "book.json")
+    code, so, se = _run_catching(["reflow", str(src_epub), "-o", str(outdir)])
+    both = so + se
+    assert code == 2, (code, both)
+    assert "Traceback" not in both, both
+    assert victim.read_bytes() == b"VICTIM-JSON-ORIGINAL"
+    img_dir = outdir / "images"
+    assert not img_dir.exists() or not list(img_dir.iterdir()), "预检失败前图片已落盘"
+
+
+def case_clean_second_write_failure_cleans_only_new_files() -> None:
+    """预检过后第 2 个产物写失败：本次新建的 book.json 被清理，原有 book.txt 不删，exit 2。"""
+    import huoban.cli as cli_mod
+
+    src = _tmp_text()
+    outdir = src.parent / "out-partial"
+    outdir.mkdir()
+    (outdir / "book.txt").write_bytes(b"USER-OLD-TXT")
+
+    real_write = cli_mod.atomic_write_text
+    calls = []
+
+    def flaky_write(target, text, **kwargs):
+        calls.append(Path(target).name)
+        if Path(target).name == "clean-report.md":
+            raise OSError("simulated disk full")
+        return real_write(target, text, **kwargs)
+
+    cli_mod.atomic_write_text = flaky_write
+    try:
+        code, so, se = _run_catching(["clean", str(src), "-o", str(outdir)])
+    finally:
+        cli_mod.atomic_write_text = real_write
+    both = so + se
+    assert len(calls) >= 2 and calls[-1] == "clean-report.md", calls
+    assert code == 2, (code, both)
+    assert "Traceback" not in both, both
+    assert not (outdir / "book.json").exists(), "本次新建的 book.json 未在失败后清理"
+    assert not (outdir / "clean-report.md").exists()
+    assert (outdir / "book.txt").exists(), "原有用户文件 book.txt 被删除了"
+
+
 _CASES = [
     case_load_adjust_none,
     case_load_adjust_json_text,
@@ -379,6 +488,9 @@ _CASES = [
     case_clean_refuses_hardlink_alias_of_its_input,
     case_epub_azw3_refuses_hardlink_alias_of_the_source,
     case_diagnose_redact_masks_output_path,
+    case_clean_symlink_preflight_leaves_everything_untouched,
+    case_reflow_symlink_book_json_writes_no_images,
+    case_clean_second_write_failure_cleans_only_new_files,
 ]
 
 

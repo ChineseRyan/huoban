@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REGISTRY = ROOT / ".github" / "complexity-exemptions.json"
 RULES = ("C901", "PLR0912")
-BASELINE_TOTAL = 117
+BASELINE_TOTAL = 116
 
 HitKey = tuple[str, str, str]
 
@@ -94,6 +94,10 @@ def registry_problems(registry: dict) -> list[str]:
     max_exemptions = registry.get("max_exemptions", BASELINE_TOTAL)
     if not isinstance(max_exemptions, int) or max_exemptions > BASELINE_TOTAL:
         problems.append(f"MAX_EXEMPTIONS_GREW max={max_exemptions!r} baseline={BASELINE_TOTAL}")
+    if isinstance(max_exemptions, int) and max_exemptions != len(registry["entries"]):
+        problems.append(
+            f"MAX_EXEMPTIONS_SLACK max={max_exemptions} entries={len(registry['entries'])}"
+        )
     for entry in registry["entries"]:
         for field in ("file", "function", "rule", "reason"):
             if not entry.get(field):

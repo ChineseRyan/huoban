@@ -1703,6 +1703,53 @@ def case_oversized_total_images_are_refused() -> None:
             epub.MAX_CHAPTER_IMAGES_TOTAL_BYTES = original
 
 
+def case_anchor_and_label_strip_illegal_xml_chars() -> None:
+    """anchor/label 带 \\x01 与孤立代理项：章节 XML 良构、无非法字符，且 href 落点一致。"""
+    book = _book(
+        _chapter("第一章", [
+            Paragraph(
+                text="正文见注。",
+                refs=[{"at": 2, "note": "anchor\x01bad", "label": "[1]\x01\ud800"}],
+            ),
+            Paragraph(text="落点段。", anchor="anchor\x01bad"),
+            Paragraph(text="代理项锚点。", anchor="sur\ud800ogate"),
+        ]),
+        _chapter("第二章", [
+            Paragraph(
+                text="指向代理锚点。",
+                refs=[{"at": 2, "note": "sur\ud800ogate", "label": "[2]\ud800"}],
+            ),
+        ]),
+    )
+    result = _build(book)
+    ids_by_doc: dict[str, set[str]] = {}
+    links: list[tuple[str, str]] = []
+    for name in result.files:
+        if not name.endswith(".xhtml"):
+            continue
+        raw = _read(result, name).decode("utf-8")
+        assert "\x01" not in raw, f"{name} 里残留了 \\x01"
+        root = ET.fromstring(raw.encode("utf-8"))
+        ids = {el.get("id") for el in root.iter() if el.get("id")}
+        ids_by_doc[name] = ids
+        for el in root.iter():
+            if el.tag.endswith("a") and el.get("href"):
+                links.append((name, el.get("href")))
+    assert any("\x01" not in frag for _, href in links for frag in [href.split("#")[-1]]), links
+    checked = 0
+    for doc, href in links:
+        if "#" not in href:
+            continue
+        file_part, frag = href.split("#", 1)
+        if not file_part:
+            target_doc = doc
+        else:
+            target_doc = f"OEBPS/Text/{file_part}"
+        assert frag in ids_by_doc.get(target_doc, set()), (doc, href, ids_by_doc.get(target_doc))
+        checked += 1
+    assert checked >= 2, links
+
+
 def main() -> int:
     cases = [
         case_package_structure,
@@ -1764,6 +1811,7 @@ def main() -> int:
         case_nested_image_path_is_allowed_and_packed,
         case_oversized_chapter_image_is_refused,
         case_oversized_total_images_are_refused,
+        case_anchor_and_label_strip_illegal_xml_chars,
     ]
     failed = 0
     for c in cases:

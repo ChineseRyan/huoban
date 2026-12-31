@@ -1814,6 +1814,105 @@ def case_inline_ad_cut_repairs_quote() -> None:
     assert res.report["fixed"]["inline_ad_cut_lines"] == 1, res.report["fixed"]
 
 
+def case_inline_ad_exclaim_fragment_then_body_kept() -> None:
+    """广告小句以感叹号收尾、后面紧粘正文分句：只切广告片段，正文全留下。"""
+    for raw, want_body in (
+        ("他点头。求收藏！推门进屋坐下喝茶", "他点头。推门进屋坐下喝茶"),
+        ("他点头。求收藏！推门进屋坐下喝茶。", "他点头。推门进屋坐下喝茶。"),
+    ):
+        res = clean_text(_text("第一章 开始", "", raw), source="x")
+        body = _bodies(res.book.chapters[0])
+        assert body == [want_body], (raw, body)
+        assert res.report["fixed"]["inline_ad_cut_lines"] == 1, res.report["fixed"]
+        assert res.report["dropped"]["ad"] == 0, res.report["dropped"]
+
+
+def case_inline_ad_unpunctuated_fragment_then_body_kept() -> None:
+    """广告段（网址结尾、自身无句末点）后隔空白接正文小句：只去广告段，不吞正文。"""
+    raw = "他点头。求收藏 www.x.com 他推门进屋坐下喝茶"
+    res = clean_text(_text("第一章 开始", "", raw), source="x")
+    body = _bodies(res.book.chapters[0])
+    assert body == ["他点头。他推门进屋坐下喝茶"], body
+    assert res.report["dropped"]["ad"] == 0, res.report["dropped"]
+
+
+def case_inline_ad_pure_ad_lines_still_dropped() -> None:
+    """纯广告行仍按整行广告删掉，不因缩小切除范围而残留半截。"""
+    res = clean_text(
+        _text("第一章 开始", "", "求收藏 www.x.com", "求推荐！求月票！", "正文一句。"),
+        source="x",
+    )
+    assert _bodies(res.book.chapters[0]) == ["正文一句。"], _bodies(res.book.chapters[0])
+    assert res.report["dropped"]["ad"] == 2, res.report["dropped"]
+
+
+def case_adjust_partial_range_ignored_no_duplicate_lines() -> None:
+    """protect_ranges 部分越界：钳制内行生效，ignored 只记一条范围级提示，不重复记行号。
+
+    [[0,3]] 的产品口径同样取「1 条范围级钳制提示」：0 行不存在已如实说明，
+    1-3 行全部在 applied 里，ignored 中不再出现行号 0 或 1-3 的逐行未生效项。
+    完全落在文件外的区间才整段记 ignored 且不产生 applied。
+    """
+    lines = ["第一章 开始"] + [f"第{i}行正文内容。" for i in range(2, 12)]
+    text = _text(*lines)
+
+    hi = clean_text(text, source="x", adjust={"protect_ranges": [[3, 99]]})
+    adj = hi.report["adjust"]
+    assert all(n in adj["applied"]["protect_lines"] for n in range(3, 12)), adj["applied"]
+    assert adj["requested"]["protect"] == 9, adj["requested"]
+    assert len(adj["ignored"]) == 1, adj["ignored"]
+    only = adj["ignored"][0]
+    assert only["line"] == "3-99" and "只保留第 3-11 行" in only["reason"], only
+    assert all(i["line"] not in (99, "99") and i["line"] not in range(3, 12) for i in adj["ignored"]), adj["ignored"]
+
+    lo = clean_text(text, source="x", adjust={"protect_ranges": [[0, 3]]})
+    ladj = lo.report["adjust"]
+    assert all(n in ladj["applied"]["protect_lines"] for n in (1, 2, 3)), ladj["applied"]
+    assert ladj["requested"]["protect"] == 3, ladj["requested"]
+    assert len(ladj["ignored"]) == 1, ladj["ignored"]
+    assert ladj["ignored"][0]["line"] == "0-3" and "只保留第 1-3 行" in ladj["ignored"][0]["reason"], ladj["ignored"]
+    assert all(i["line"] not in (0, "0") for i in ladj["ignored"]), ladj["ignored"]
+
+    out = clean_text(text, source="x", adjust={"protect_ranges": [[99, 120]]})
+    oadj = out.report["adjust"]
+    assert not any(n >= 99 for n in oadj["applied"]["protect_lines"]), oadj["applied"]
+    assert oadj["requested"]["protect"] == 0 and len(oadj["ignored"]) == 1, oadj
+
+
+def case_adjust_merge_breaks_leading_punct_hit_counted() -> None:
+    """禁则跨空行强制并段被人工 merge_breaks 否决：合并结果不变（2 段），命中账要记上。"""
+    text = "第一章 开始\n上一句没写完\n\n，下一句接上了。"
+    base = clean_text(text, source="x")
+    assert _bodies(base.book.chapters[0]) == ["上一句没写完，下一句接上了。"], _bodies(base.book.chapters[0])
+
+    res = clean_text(text, source="x", adjust={"merge_breaks": [4]})
+    assert _bodies(res.book.chapters[0]) == ["上一句没写完", "，下一句接上了。"], _bodies(res.book.chapters[0])
+    adj = res.report["adjust"]
+    assert adj["merge_breaks_hit"] == 1, adj
+    assert adj["unmatched"]["merge_breaks"] == [], adj
+
+
+def case_clean_text_lone_surrogate_replaced() -> None:
+    """孤立代理项 U+D800 清洗后替换为 U+FFFD，字节估算与正文 UTF-8 编码都不再崩。"""
+    from huoban.render import render_txt
+
+    res = clean_text("正常正文\ud800结尾", source="x")
+    assert "正常正文" in res.text and "结尾" in res.text, repr(res.text)
+    assert "\ud800" not in res.text and "\ufffd" in res.text, repr(res.text)
+    assert res.report["size_bytes"] == len(res.text.encode("utf-8")), res.report["size_bytes"]
+
+    # 带章节正文里的孤立代理项同样清理；非 BMP 正常字符（emoji / 生僻字）不受影响
+    text = "第一章 开始\n\n正常正文\udfff段。\n\n表情😀与𠀀字。\n"
+    ch_res = clean_text(text, source="x")
+    bodies = [p.text for ch in ch_res.book.chapters for p in ch.paragraphs]
+    joined = "".join(bodies)
+    assert "正常正文" in joined and "段。" in joined and "\udfff" not in joined, bodies
+    assert "表情😀与𠀀字。" in joined, bodies
+    rendered = render_txt(ch_res.book)
+    assert "\udfff" not in rendered and "\ufffd" in rendered
+    rendered.encode("utf-8")
+
+
 def case_verse_narrative_after_poem_not_marked() -> None:
     """诗后面紧跟的短叙述句不许标成 verse。
 
@@ -5121,6 +5220,12 @@ _CASES = [
     case_inline_ad_body_after_url_kept,
     case_inline_ad_head_kept_body_kept,
     case_inline_ad_cut_repairs_quote,
+    case_inline_ad_exclaim_fragment_then_body_kept,
+    case_inline_ad_unpunctuated_fragment_then_body_kept,
+    case_inline_ad_pure_ad_lines_still_dropped,
+    case_adjust_partial_range_ignored_no_duplicate_lines,
+    case_adjust_merge_breaks_leading_punct_hit_counted,
+    case_clean_text_lone_surrogate_replaced,
     case_verse_narrative_after_poem_not_marked,
     case_verse_with_le_at_head_marked,
     case_lead_line_kept_separate_without_indent,
