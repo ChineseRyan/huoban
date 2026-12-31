@@ -3776,7 +3776,7 @@
 <script>
 (function () {
   var base = "/huoban/";
-  var buildId = "72ef77c6a42be0ef";
+  var buildId = "e2901bd967bd3b44";
   var secure = (window.isSecureContext === true) || /^https:$/i.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var online = (typeof navigator.onLine !== "boolean") || navigator.onLine;
   window.__HUOBAN_WEB_ENTRY__ = { secure: secure, online: online, base: base, buildId: buildId };
@@ -3786,7 +3786,7 @@
       workerUrl: base + "web/worker.js?v=" + buildId,
       pyodideBase: base + "pyodide/",
       manifestUrl: base + "web/manifest.json?v=" + buildId,
-      about: {"version":"0.7.2","maxInputMb":50,"azw3":true,"azw3Ticks":{"epub":{"checked":false,"locked":false},"epub+azw3":{"checked":true,"locked":false},"azw3":{"checked":true,"locked":true}},"links":{"xiaohongshu":"https://www.xiaohongshu.com/user/profile/63c200200000000027028222","github":"https://github.com/ChineseRyan/huoban","ifdian":"https://ifdian.net/a/ChineseRyan"}}
+      about: {"version":"0.7.3","maxInputMb":50,"azw3":true,"azw3Ticks":{"epub":{"checked":false,"locked":false},"epub+azw3":{"checked":true,"locked":false},"azw3":{"checked":true,"locked":true}},"links":{"xiaohongshu":"https://www.xiaohongshu.com/user/profile/63c200200000000027028222","github":"https://github.com/ChineseRyan/huoban","ifdian":"https://ifdian.net/a/ChineseRyan"}}
     };
     document.write('<script src="' + base + 'web/cover_canvas.js?v=' + buildId + '"><\/script>');
     document.write('<script src="' + base + 'web/boot.js?v=' + buildId + '"><\/script>');
@@ -3911,6 +3911,12 @@
   function setView(name) {
     // 离开这一屏就把它的定时器全掐掉，否则轮换文案会一直在后台跑。
     if (name !== "busy") { busyLeave(); }
+    // 换屏时作废校定 330ms 转场定时器并复位按钮 .go，回来后不许再被强切走。
+    if (state.rvGoTimer) { clearTimeout(state.rvGoTimer); state.rvGoTimer = null; }
+    var rvGoBtn = state.el("btn-accept");
+    if (rvGoBtn) { rvGoBtn.classList.remove("go"); }
+    // 离开 ④ 页时作废在途封面预览与书名防抖，晚到的响应不许落地。
+    if (name !== "meta") { invalidateCoverRequests(); }
     // 手机档下载选择单只在完成页出现：离开完成页就收起。
     if (name !== "done") { closeMobileDownloadSheet(); }
     // 手机档长按二维码只在关于页出现：离开关于页就收起。
@@ -4728,7 +4734,14 @@
     var imp = payload.import || {};
 
     text(state.el("r-title"), titleOf(payload));
-    state.el("r-title").title = payload.file || "";
+    // 网页版 payload.file 是对象 {name, source, ...}，直接赋给 title 会显示 [object Object]。
+    var fileTip = payload.file;
+    if (fileTip && typeof fileTip !== "string") {
+      fileTip = payload.sourcePath || fileTip.source || fileTip.name || "";
+    } else if (!fileTip && payload.sourcePath) {
+      fileTip = payload.sourcePath;
+    }
+    state.el("r-title").title = typeof fileTip === "string" ? fileTip : "";
 
     // 先说"这本书打开有没有东西读"，再给账单：0 字 0 章的版面跟成功一模一样，
     // 是 docs/gui-design.md 的「验收」一节第 5 条实测六种异常路径后剩下的唯一文案缺口。
@@ -4829,15 +4842,24 @@
     job: "", name: "", groups: [], byKey: {}, key: "",
     sel: -1, detail: {}, seen: {}, picked: {}, base: {}, loading: false
   };
+  state.rvGoTimer = null;
 
   function rvPickKey(key, row) {
     return key === "merge" ? "merge:" + row.cut : key + ":" + row.ln;
   }
 
-  // 后端行里的 kept / brk 就是"当前已经是别删 / 已断开"。进页面先把它落进
-  // 勾选态，同时记一份 base —— 判断"用户改过没有"要跟 base 比，不能跟"空"
-  // 比：重跑一次之后所有勾都还在，那时没动过也不该再跑一遍。
+  // 后端分组上的 picked 是全量当前勾选键（与 keys 同口径）。只在进复核播种新结果
+  // 时用一次；翻页（rvMore）绝不重跑播种。无 picked 的老后端才退回 rows 的 kept/brk。
+  // picked/base 同时落，判断"用户改过没有"要跟 base 比，不能跟"空"比。
   function rvSeed(g) {
+    if (Array.isArray(g.picked)) {
+      g.picked.forEach(function (n) {
+        var pk = g.key + ":" + n;
+        state.rv.picked[pk] = true;
+        state.rv.base[pk] = true;
+      });
+      return;
+    }
     g.rows.forEach(function (r) {
       var on = g.key === "merge" ? r.brk : r.kept;
       if (!on) { return; }
@@ -5180,7 +5202,7 @@
       if (!res || res.error) { return; }
       (res.rows || []).forEach(function (r) { g.rows.push(r); });
       g.more = !!res.more;
-      rvSeed(g);
+      // 只追加展示行：不调用 rvSeed，绝不覆盖用户未提交的 picked / base。
       if (state.rv.key === g.key) { rvDrawList(); rvDrawBar(); }
     }).catch(function () { state.rv.loading = false; });
   }
@@ -5298,6 +5320,7 @@
     // 不满意再点「换一个」或「不要封面」，比"什么都没选"少一步。
     // 原书自带封面（EPUB 导入那条路）优先：那本来就是这本书的封面，
     // 丢掉它才需要理由（试用反馈：「输入 EPUB 时该自动用原始封面」）。
+    invalidateCoverRequests();
     state.coverState.mode = "none";
     state.coverState.look = null;
     state.coverState.lookKey = "";
@@ -5350,6 +5373,7 @@
   // `seen` 记这次会话里给过哪些，让「换一个」优先给没见过的；
   // 全都看过了后端按队列顺序接着转，不会卡在原地。
   state.coverState = { mode: "none", look: null, lookKey: "", seen: [] };
+  state.coverReqSeq = 0;
 
   // 版式名压在画面下沿（贴着画，不另起一行自报家门）。右下角那个「3 / 45」
   // 按试用反馈删了：知道一共有 45 种只会让人想去数还剩几种，对选封面没帮助。
@@ -5442,8 +5466,21 @@
   // step=true 是"换一个"，false 是"在当前这张上重画"（改书名/作者触发）。
   // 两种都要把屏幕上当前那张一起发给后端：不带的话后端只认队列第一项，
   // 用户换了几个封面再改书名，画面就跳回第一张（试用反馈第 1 条）。
+  // 作废旧封面请求与书名防抖：单调递增序号一变，所有在途响应一律作废。
+  function invalidateCoverRequests() {
+    state.coverReqSeq = (state.coverReqSeq || 0) + 1;
+    if (state.titlePreviewTimer) {
+      clearTimeout(state.titlePreviewTimer);
+      state.titlePreviewTimer = null;
+    }
+  }
+
   function requestCoverPreview(step) {
     var a = api();
+    if (!a) { return; }
+    var seq = (state.coverReqSeq || 0) + 1;
+    state.coverReqSeq = seq;
+    var jobId = state.currentJob;
     var opts = {
       title: state.el("m-title").value.trim(),
       author: state.el("m-author").value.trim()
@@ -5455,7 +5492,9 @@
       opts.seen = state.coverState.seen;
     }
     var sent = opts;
-    a.preview_cover(state.currentJob, opts).then(function (res) {
+    Promise.resolve(a.preview_cover(jobId, opts)).then(function (res) {
+      // 只认最新一次请求，且人还在 ④ 页：乱序返回、点过不要封面、离页都不落地。
+      if (seq !== state.coverReqSeq || document.body.getAttribute("data-view") !== "meta") { return; }
       if (!res || res.error) {
         showCoverEmpty();
         coverCap("");
@@ -5474,13 +5513,19 @@
       coverNote("");
       markCoverButtons();
     }).catch(function (err) {
+      if (seq !== state.coverReqSeq || document.body.getAttribute("data-view") !== "meta") { return; }
       coverNote("封面预览没刷新出来：" + String(err || ""));
     });
   }
 
   function requestSourceCover() {
     var a = api();
-    a.preview_cover(state.currentJob, { source: true }).then(function (res) {
+    if (!a) { return; }
+    var seq = (state.coverReqSeq || 0) + 1;
+    state.coverReqSeq = seq;
+    var jobId = state.currentJob;
+    Promise.resolve(a.preview_cover(jobId, { source: true })).then(function (res) {
+      if (seq !== state.coverReqSeq || document.body.getAttribute("data-view") !== "meta") { return; }
       if (!res || res.error) {
         showCoverEmpty();
         coverCap("");
@@ -5494,6 +5539,10 @@
       coverCap("原书封面");
       coverNote("");
       markCoverButtons();
+    }).catch(function () {
+      // 过期/已取消的请求 reject 静默吞掉，不许冒成未处理异常。
+      if (seq !== state.coverReqSeq) { return; }
+      coverNote("原书封面读不出来");
     });
   }
 
@@ -6263,6 +6312,7 @@
           { step: 4, stepName: "确认书名与封面", back: { view: "meta", label: "回上一步" } });
         return;
       }
+      invalidateCoverRequests();
       state.coverState.mode = "image";
       state.coverState.look = null;
       state.coverState.lookKey = "";
@@ -6278,6 +6328,7 @@
   });
 
   state.el("btn-cover-none").addEventListener("click", function () {
+    invalidateCoverRequests();
     state.coverState.mode = "none";
     state.coverState.look = null;
     state.coverState.lookKey = "";
@@ -6616,18 +6667,25 @@
   // 「装帧」从下面顶上来，翻完自己往下走，不需要再点第二次。
   state.el("btn-accept").addEventListener("click", function () {
     var go = state.el("btn-accept");
-    if (go.classList.contains("go")) { return; }
+    if (go.classList.contains("go") || state.rvGoTimer) { return; }
     go.classList.add("go");
     var adjust = rvAdjust();
     var dirty = rvDirty();
-    setTimeout(function () {
+    state.rvGoTimer = setTimeout(function () {
+      state.rvGoTimer = null;
+      // 定时器到点时人已经离开复核页：只复位按钮，绝不抢屏或发重洗。
+      if (document.body.getAttribute("data-view") !== "review") {
+        go.classList.remove("go");
+        return;
+      }
       if (!dirty) {
         // 没改过就不用重跑：几十秒的等待换不来任何变化。
+        go.classList.remove("go");
         renderMeta(state.currentPayload);
         return;
       }
       var a = api();
-      if (!a || !state.currentJob) { renderMeta(state.currentPayload); return; }
+      if (!a || !state.currentJob) { go.classList.remove("go"); renderMeta(state.currentPayload); return; }
       busyEnter("rerun", state.rv.name || metaTitle(), "review");
       Promise.resolve(a.apply_adjust(state.currentJob, adjust)).then(function (res) {
         if (!res || !res.job_id) {

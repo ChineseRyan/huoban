@@ -11,11 +11,13 @@
 
 from __future__ import annotations
 
+import struct
 import time
 import zipfile
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 __all__ = [
     "Azw3Error",
@@ -81,11 +83,14 @@ def convert(epub_path: Path | str, out_path: Path | str) -> Azw3Result:
         got = kf8.build(src, dst)
     except kf8.Kf8Error as exc:
         raise Azw3Error(str(exc)) from exc
-    except (zipfile.BadZipFile, zlib.error) as exc:
-        # 兜底：`_read_epub` 已经把这两种收成 Kf8Error 了；万一将来有别的读法
-        # 绕过它，这一层也不许把 `BadZipFile` / `zlib.error` 漏给界面。
+    except (
+        zipfile.BadZipFile, zlib.error, LookupError, struct.error, RuntimeError,
+        EOFError, ValueError, ET.ParseError,
+    ) as exc:
+        # 兜底：kf8.build 已统一收 Kf8Error；万一有未包装路径漏出底层异常，
+        # 这一层也保证「失败一律 Azw3Error」，不把 LookupError/struct.error 交给界面。
         raise Azw3Error(
-            f"这个 EPUB 的压缩数据坏了（{exc.__class__.__name__}）：{src.name}",
+            f"这个 EPUB 无法转成 AZW3（{exc.__class__.__name__}）：{src.name}",
         ) from exc
     except OSError as exc:
         raise Azw3Error(f"写不出 AZW3：{exc.strerror or exc}") from exc

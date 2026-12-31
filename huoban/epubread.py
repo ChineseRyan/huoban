@@ -88,6 +88,12 @@ _PIECE_SUFFIX = re.compile(
 
 # 章节树里 title 可能带零宽字符（网上下载的 txt 常见），比标题前一律清掉。
 _ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u2028\u2029\ufeff\u2060]")
+# HTML id/锚点里的 XML 非法字符与代理项：重打包写 XML 时会炸良构性或 UTF-8 编码。
+_ANCHOR_ILLEGAL = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
+
+
+def _clean_anchor(value: str | None) -> str:
+    return _ANCHOR_ILLEGAL.sub("", value or "").strip()
 
 
 class EpubReadError(ValueError):
@@ -295,7 +301,7 @@ def _find_opf(zf: zipfile.ZipFile, names: list[str], warnings: list[str]) -> str
     if "META-INF/container.xml" in names:
         try:
             root = ET.fromstring(zf.read("META-INF/container.xml"))
-        except ET.ParseError:
+        except (ET.ParseError, LookupError):
             root = None
         if root is not None:
             for el in root.iter():
@@ -319,7 +325,7 @@ def _find_opf(zf: zipfile.ZipFile, names: list[str], warnings: list[str]) -> str
 def _parse_opf(zf: zipfile.ZipFile, opf_path: str) -> _Opf:
     try:
         root = ET.fromstring(zf.read(opf_path))
-    except ET.ParseError as exc:
+    except (ET.ParseError, LookupError) as exc:
         raise EpubReadError(f"OPF 不是合法的 XML（{opf_path}）：{exc}") from exc
 
     def local(tag: str) -> str:
@@ -449,7 +455,7 @@ def _check_drm(
         return []
     try:
         root = ET.fromstring(zf.read("META-INF/encryption.xml"))
-    except ET.ParseError:
+    except (ET.ParseError, LookupError):
         warnings.append("META-INF/encryption.xml 不是合法 XML，按没有加密处理")
         return []
     encrypted: list[str] = []
@@ -507,7 +513,7 @@ def _local(tag: str) -> str:
 def _parse_ncx(zf: zipfile.ZipFile, name: str, base: str, resolve, warnings: list[str]) -> list[_NavNode]:
     try:
         root = ET.fromstring(zf.read(name))
-    except ET.ParseError:
+    except (ET.ParseError, LookupError):
         warnings.append(f"{posixpath.basename(name)} 不是合法 XML：当作没有 NCX 目录")
         return []
     navmap = None
@@ -894,25 +900,35 @@ class _DocParser(html.parser.HTMLParser):
         self._body_refs = []
         if not text:
             return
+        new_items: list[list] = []
         if self._pending_anchor:
-            self.items.append(["anchor", self._pending_anchor])
+            new_items.append(["anchor", self._pending_anchor])
             self._pending_anchor = ""
         item = ["text", text, "body"]
         if refs:
             item.append(refs)
-        self.items.append(item)
-        self.text_since_image = True
+        new_items.append(item)
+        self._extend_items(new_items)
+
+    def _extend_items(self, items: list[list]) -> None:
+        """往顶层 self.items 追加，并增量同步 last_image_idx / text_since_image。
+
+        语义与「每次全表重算」精确等价：image 更新 last_image_idx 并清空
+        text_since_image，text 置 True，anchor/marker 不动这两项。
+        """
+        for item in items:
+            self.items.append(item)
+            if item[0] == "image":
+                self.last_image_idx = len(self.items) - 1
+                self.text_since_image = False
+            elif item[0] == "text":
+                self.text_since_image = True
 
     def _emit_item(self, item: list) -> None:
         if self._frames:
             self._frames[-1][7].append(["item", item])
             return
-        self.items.append(item)
-        if item[0] == "image":
-            self.last_image_idx = len(self.items) - 1
-            self.text_since_image = False
-        elif item[0] == "text":
-            self.text_since_image = True
+        self._extend_items([item])
 
     def _append(self, data: str) -> None:
         if self._skip is not None or not data:
@@ -1016,13 +1032,7 @@ class _DocParser(html.parser.HTMLParser):
         if self._frames:
             self._frames[-1][7].append(["items", rendered])
         else:
-            self.items.extend(rendered)
-            for index, item in enumerate(self.items):
-                if item[0] == "image":
-                    self.last_image_idx = index
-                    self.text_since_image = False
-                elif item[0] == "text":
-                    self.text_since_image = True
+            self._extend_items(rendered)
 
     @staticmethod
     def _kind_of(tag: str, attrs: dict, text: str) -> str:
@@ -1077,7 +1087,7 @@ class _DocParser(html.parser.HTMLParser):
         # 没有落点，交给 _resolve_refs 还原成纯文字，不硬造死链接。
         if tag == "a":
             href = (a.get("href") or "").strip()
-            frag = href.split("#", 1)[1].strip() if "#" in href else ""
+            frag = _clean_anchor(href.split("#", 1)[1]) if "#" in href else ""
             words = _semantic_words(a)
             if "noteref" in words or any(word in words for word in _NOTE_WORDS):
                 self._ref = {"frag": self._note_id(frag, href), "buf": [], "cand": False}
@@ -1086,7 +1096,7 @@ class _DocParser(html.parser.HTMLParser):
                 # 可能是"没有 type 属性的注释引用"（见 _NOTE_MARKER）：先把
                 # 显示文字收进候选缓冲，结束标签时看它是不是注码再定。
                 # 不是注码就把文字原样放回正文 —— 目录链接走的正是这条路。
-                aid = a.get("id") or a.get("name")
+                aid = _clean_anchor(a.get("id") or a.get("name"))
                 self._ref = {"frag": frag, "buf": [], "cand": True, "aid": aid}
                 # 注释条目自己的 id 也挂在这类 <a> 上（<a id="pnote1">〚1〛</a>
                 # 注文…）。注释正文要靠它才能被正文里的注码指到，所以先登记
@@ -1095,7 +1105,7 @@ class _DocParser(html.parser.HTMLParser):
                 if aid and not self._pending_anchor:
                     self._pending_anchor = aid
                 return
-        anchor_id = a.get("id") or a.get("name")
+        anchor_id = _clean_anchor(a.get("id") or a.get("name"))
         if anchor_id and tag not in _BLOCK_TAGS:
             # 段内的 id（脚注锚点几乎都在段内的 <a>/<sup> 上）：挂到待认领，
             # 由这一段的收尾认领。直接往 items 里插 ["anchor", id]
@@ -1675,7 +1685,10 @@ def read_epub_with_report(path, image_dir=None) -> EpubImport:
                 f"读不下去 {src.name}：包里缺一个它自己声明过的文件（{exc}）"
                 "——文件可能没下完整，或者被别的工具改过",
             ) from exc
-        except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as exc:
+        except (
+            zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError,
+            EOFError, LookupError, ET.ParseError,
+        ) as exc:
             # 这些不是"文件不够规范"而是"文件已损坏/不支持"：章节条目 CRC 坏、
             # 压缩流被截断、加密 zip 需要口令、EPUB3 声明了我们不实现的压缩算法。
             #
@@ -1698,6 +1711,7 @@ _EXC_HINTS: dict[str, str] = {
     "RuntimeError": "包里有加密或需要口令的内容",
     "NotImplementedError": "用了我们还不支持的压缩算法",
     "EOFError": "文件被截断了",
+    "LookupError": "声明了不认识的字符编码",
 }
 
 
@@ -1960,18 +1974,8 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
             if ext is None:
                 _warn_once(warnings, f"图片 {posixpath.basename(target)} 的格式不认识（只支持 jpg/png/gif），已跳过")
                 return
-            out_name = f"img{len(name_map) + 1:03d}{ext}"
+            out_name = _body_image_name(out_dir, len(name_map) + 1, ext, src)
             dest = out_dir / out_name
-            # 输入永远只读：图片按序列名落盘，用户目录里恰好有同名文件、而它
-            # 又是输入 EPUB 的硬链接时，原书会被一张 PNG 覆盖（返回码仍是 0）。
-            if same_file(dest, src):
-                # 不是「跳过这一张、其它继续」：那样命令会报成功，用户拿到
-                # 一本缺图的书还以为没事（2026-11-30 管家定：一律判失败）。
-                raise EpubReadError(
-                    f"插图 {out_name} 的落点就是你要导入的这本 EPUB 本身"
-                    f"（{src.name} 的硬链接）：拒绝覆盖原稿。"
-                    "请换一个图片目录，或先删掉那个硬链接。",
-                )
             atomic_write(dest, data, inputs=(src,))
             name_map[target] = out_name
             size_cache[target] = _image_size(data)
@@ -2215,6 +2219,28 @@ def _import(zf: zipfile.ZipFile, src: Path, image_dir) -> EpubImport:
         "warnings": warnings,
     }
     return EpubImport(book=book, report=report)
+
+
+def _body_image_name(out_dir: Path, seq_start: int, ext: str, src: Path) -> str:
+    """给正文新源图挑一个不覆盖磁盘已有文件的名字。
+
+    - 撞普通已存在文件（含上次导入或别的书留下的）：顺延序号避让，绝不覆盖；
+    - 撞输入 EPUB 本身的硬链接：判失败而不是避让（R1-04：用户必须知道目录里
+      有指向原稿的链接，不能装作没事悄悄跳过）。
+    """
+    seq = seq_start
+    while True:
+        out_name = f"img{seq:03d}{ext}"
+        dest = out_dir / out_name
+        if same_file(dest, src):
+            raise EpubReadError(
+                f"插图 {out_name} 的落点就是你要导入的这本 EPUB 本身"
+                f"（{src.name} 的硬链接）：拒绝覆盖原稿。"
+                "请换一个图片目录，或先删掉那个硬链接。",
+            )
+        if not dest.exists() and not dest.is_symlink():
+            return out_name
+        seq += 1
 
 
 def _cover_filename(src: Path, ext: str) -> str:

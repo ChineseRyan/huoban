@@ -156,7 +156,25 @@
     }
   }
 
+  function bytesToDataUrl(bytes) {
+    var bin = '';
+    var chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return 'data:image/png;base64,' + btoa(bin);
+  }
+
+  function dataUrlToBytes(dataUrl) {
+    var bin = atob(String(dataUrl || '').split(',')[1] || '');
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
   /* 先画 Pillow 底图，再用系统字体栈按 textOps 绘字。
+     只编码一次 PNG：优先 toBlob 拿字节再转 base64 dataUrl（保证两者同源同字节）；
+     仅在 toBlob 不可用或返回空时退回一次 toDataURL 再解出字节。
      返回 Promise<{dataUrl, bytes, width, height}>。 */
   function composeCoverText(basePng, textOps, width, height) {
     return loadImage(basePng).then(function (img) {
@@ -169,15 +187,15 @@
       if (!ctx) throw new Error('Canvas 2D 不可用');
       ctx.drawImage(img, 0, 0, w, h);
       drawOps(ctx, textOps);
-      var dataUrl = canvas.toDataURL('image/png');
-      return canvasToBytes(canvas).then(function (bytes) {
-        if (!bytes) {
-          var bin = atob(dataUrl.split(',')[1] || '');
-          bytes = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        }
-        return { dataUrl: dataUrl, bytes: bytes, width: w, height: h };
-      });
+      if (typeof canvas.toBlob === 'function') {
+        return canvasToBytes(canvas).then(function (bytes) {
+          if (bytes && bytes.length) return { dataUrl: bytesToDataUrl(bytes), bytes: bytes, width: w, height: h };
+          var fallbackUrl = canvas.toDataURL('image/png');
+          return { dataUrl: fallbackUrl, bytes: dataUrlToBytes(fallbackUrl), width: w, height: h };
+        });
+      }
+      var onlyUrl = canvas.toDataURL('image/png');
+      return Promise.resolve({ dataUrl: onlyUrl, bytes: dataUrlToBytes(onlyUrl), width: w, height: h });
     });
   }
 

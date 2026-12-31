@@ -205,19 +205,32 @@ def strip_frame(line: str) -> str:
     分隔线。体检（match_chapter / _numbering）和清洗（model.parse_heading /
     标题取值）都走这一份，避免报告说有 197 章、清洗切出 0 章。
     """
-    # 预检：_FRAME_RE 的 ^\s* 与 str.lstrip() 剥的空白集合逐码位一致（零宽
-    # 字符不在 \s 里，也不剥）；第一个非空白字符不在装饰字符表里就不可能匹配。
+    # 预检：第一个非空白字符不在装饰字符表里就不可能匹配。
+    # 全程只做三次线性扫描（左装饰串、右装饰串、中间内容判空），不再跑
+    # 「贪婪 + 懒惰」嵌套正则 —— 旧写法在「长 = 串 + 无右收尾正文」上每次
+    # 回溯都让 .*? 重新扩张，n 个装饰符退化到 O(n^2) 甚至数秒卡死。
     _s = line.lstrip()
     if not _s or _s[0] not in _FRAME_CHARS:
         return line
-    m = _FRAME_RE.match(line)
-    if m is None:
+    left_start = len(line) - len(_s)
+    left_end = left_start
+    while left_end < len(line) and line[left_end] in _FRAME_CHARS:
+        left_end += 1
+    left = line[left_start:left_end]
+    if len(left) < 3 or len(set(left)) != 1:
         return line
-    left, right = m.group(1), m.group(3)
-    # 两侧必须是同一个装饰字符连写（=== 第1章 --- 不算对称边框）。
-    if len(set(left)) != 1 or len(set(right)) != 1 or left[0] != right[0]:
+    right_end = len(line.rstrip())
+    right_start = right_end
+    while right_start > left_end and line[right_start - 1] in _FRAME_CHARS:
+        right_start -= 1
+    right = line[right_start:right_end]
+    # 两侧必须是同一个装饰字符各连写 >=3（=== 第1章 --- 不算对称边框）。
+    if len(right) < 3 or right[0] != left[0]:
         return line
-    core = m.group(2).strip()
+    body_slice = line[left_end:right_start]
+    if "\n" in body_slice:
+        return line
+    core = body_slice.strip()
     # 中间得剩点像样的内容；纯装饰线、剥完只剩符号的原样保留。
     if not core or not core.strip(_FRAME_CHARS + " \u3000\t"):
         return line
@@ -801,6 +814,24 @@ def _body_hits(hits: list[str]) -> list[str]:
     return [k for k in hits if k not in _URL_HINTS]
 
 
+# 「手打」「校对」同时是日常用词（手打柠檬茶、手打牛肉丸、仔细校对一遍、
+# 这份校对稿）。只有当正文里除它们之外没有别的真广告词时，才要求命中下面
+# 这些固定广告搭配才走⑤⑥放行；混着「求收藏」等强广告词的维持原判据。
+_DAILY_AD_WORDS = ("手打", "校对")
+_DAILY_AD_PHRASES = (
+    "手打更新", "手打首发", "手打版", "全文手打", "手打校对",
+    "校对版", "校对完成", "校对完毕", "人工校对", "手动校对", "精心校对", "已校对",
+)
+
+
+def _everyday_ad_allowed(text: str, body_hits: list[str]) -> bool:
+    """⑤⑥ 只靠手打/校对命中时，必须是固定广告搭配才放行。"""
+    if not body_hits or any(w not in _DAILY_AD_WORDS for w in body_hits):
+        return True
+    lowered = text.lower()
+    return any(p in lowered for p in _DAILY_AD_PHRASES)
+
+
 # 行首广告后面还跟着正文句时，用来判断"后面那句是不是叙述"。刻意只收代词：
 # 这张表越宽越容易把广告文案（"更优质的阅读体验"里的"的"）也当成叙述，
 # 真广告就漏删了。收窄到"代词开头"只是漏掉一部分该删的广告，方向是对的。
@@ -929,12 +960,22 @@ def _judge_whole_line(
     # ⑤ 带链接 + 至少一个真的广告词 + 残留不成句。要求 body_hits 非空是关键：
     #    只看"有链接"会把 "他把 Mr.Lee 的信折好放进口袋"（Mr.Lee 被 _URL 当成
     #    域名）、"我打开 readme.md 看了眼" 这类正文当广告删掉。
-    if has_url and body_hits and residual_real <= 12 and len(stripped) <= 80:
+    #    整行带句末标点（。！？…）说明已有完整句子收尾（"她手打了 www.x.com
+    #    就关上电脑。"），不按广告整行删。
+    if (
+        has_url and body_hits and residual_real <= 12 and len(stripped) <= 80
+        and not any(ch in _SENTENCE_END for ch in stripped)
+        and _everyday_ad_allowed(stripped, body_hits)
+    ):
         return True
     # ⑥ 命中广告词、残留极短、而且残留里没有叙述性用字。
     #    "更多精彩内容"（残留"内容"）、"微信：abc123" 走这条。
     #    残留一出现"了/他/就"这类字就说明还成句（"微信响了"→"响了"），不能删。
-    if hits and residual_real <= 8 and not _has_narrative(residual):
+    #    只命中手打/校对这类日常词时另需固定广告搭配，保护菜品与短句。
+    if (
+        hits and residual_real <= 8 and not _has_narrative(residual)
+        and _everyday_ad_allowed(stripped, body_hits)
+    ):
         return True
     # ⑦ 两个以上真的广告词叠在一起，残留不成句。
     #    只数 body_hits：链接一次性能带出三四个网址片段，混着数会把单词命中

@@ -14,6 +14,7 @@
     pyodideBase: '/pyodide/',
     manifestUrl: '/web/manifest.json',
     modifiedDefault: '2026-12-19T00:00:00Z',
+    rpcTimeoutMs: 120000,
     phase: '1f'
   };
   var userCfg = (window.HUOBAN_WEB_CONFIG && typeof window.HUOBAN_WEB_CONFIG === 'object') ? window.HUOBAN_WEB_CONFIG : {};
@@ -220,11 +221,16 @@
     }
   }
 
+  function clearEntryTimer(entry) {
+    if (entry && entry.timer) { try { clearTimeout(entry.timer); } catch (e) { /* ignore */ } entry.timer = null; }
+  }
+
   function rejectAllPending(err) {
     var list = [];
     state.pending.forEach(function (entry) { list.push(entry); });
     state.pending.clear();
     for (var i = 0; i < list.length; i++) {
+      clearEntryTimer(list[i]);
       try { list[i].reject(err); } catch (e) { /* 调用方的 catch 负责收尾 */ }
     }
   }
@@ -245,6 +251,8 @@
     if (!first) state.workerRestarts += 1;
     var w = new Worker(buildWorkerUrl(), { type: 'module', name: 'huoban-web-' + state.workerEpoch });
     w.onmessage = function (ev) {
+      // 旧 worker 实例（取消/报错重建前的）迟到消息一律忽略，不污染新会话状态。
+      if (w !== state.worker) return;
       var m = ev.data || {};
       if (!m || m.v !== 1) return;
       if (m.event) {
@@ -272,10 +280,12 @@
       var entry = state.pending.get(m.id);
       if (!entry) return;
       state.pending.delete(m.id);
+      clearEntryTimer(entry);
       if (m.ok) entry.resolve(m.result);
       else entry.reject(m.error || { code: 'internal', message: '未知错误', detail: '' });
     };
     w.onerror = function (ev) {
+      if (w !== state.worker) return;
       var er = { code: 'worker_error', message: String((ev && ev.message) || 'worker 运行出错'), detail: '' };
       state.lastError = er;
       if (state.worker === w) { state.worker = null; state.readyInfo = null; }
@@ -284,6 +294,7 @@
       try { if (ev && ev.preventDefault) ev.preventDefault(); } catch (e) { /* ignore */ }
     };
     w.onmessageerror = function () {
+      if (w !== state.worker) return;
       var er = { code: 'worker_error', message: 'worker 消息无法反序列化', detail: '' };
       state.lastError = er;
       rejectAllPending(er);
@@ -292,15 +303,34 @@
     return w;
   }
 
-  function rpc(method, params, transfer) {
+  function rpcTimeoutFor(method, override) {
+    var direct = Number(override);
+    if (override !== undefined && override !== null && isFinite(direct) && direct > 0) return direct;
+    var per = (cfg.rpcTimeouts && typeof cfg.rpcTimeouts === 'object') ? Number(cfg.rpcTimeouts[method]) : NaN;
+    if (isFinite(per) && per > 0) return per;
+    var def = Number(cfg.rpcTimeoutMs);
+    return (isFinite(def) && def > 0) ? def : 120000;
+  }
+
+  function rpc(method, params, transfer, timeoutMs) {
     return new Promise(function (resolve, reject) {
       var w;
       try { w = spawnWorker(); }
       catch (e) { reject({ code: 'worker_start_failed', message: String((e && e.message) || e), detail: '' }); return; }
       var id = ++state.reqSeq;
-      state.pending.set(id, { resolve: resolve, reject: reject, method: method });
+      var ms = rpcTimeoutFor(method, timeoutMs);
+      var entry = { resolve: resolve, reject: reject, method: method, timer: null };
+      entry.timer = setTimeout(function () {
+        if (!state.pending.has(id)) return;
+        state.pending.delete(id);
+        entry.timer = null;
+        reject({ code: 'rpc_timeout', message: '请求超时：' + method + '（超过 ' + Math.round(ms / 1000) + ' 秒未响应）', detail: 'timeoutMs=' + ms });
+      }, ms);
+      if (entry.timer && typeof entry.timer.unref === 'function') entry.timer.unref();
+      state.pending.set(id, entry);
       try { w.postMessage({ v: 1, id: id, method: method, params: params || {} }, transfer || []); }
       catch (e) {
+        clearEntryTimer(entry);
         state.pending.delete(id);
         reject({ code: 'post_failed', message: String((e && e.message) || e), detail: '' });
       }
@@ -317,6 +347,34 @@
   function isBlobLike(x) { return typeof Blob !== 'undefined' && x instanceof Blob; }
   function isBinary(x) { return x instanceof ArrayBuffer || ArrayBuffer.isView(x); }
 
+  // 对齐桌面 gui.api._modified_from：'YYYY-MM-DDTHH:MM:SSZ'（不带毫秒）。
+  function modifiedIsoFromMs(lm) {
+    if (lm === undefined || lm === null || lm === '') return '';
+    var n = Number(lm);
+    if (!isFinite(n) || n <= 0) return '';
+    try { return new Date(n).toISOString().replace(/\.\d+Z$/, 'Z'); } catch (e) { return ''; }
+  }
+
+  var MAX_IDLE_FILE_TOKENS = 8;
+
+  function protectedFileTokens() {
+    var keep = new Set();
+    state.jobs.forEach(function (j) {
+      if (j && j.fileToken && (j.status === 'running' || j.sessionId)) keep.add(j.fileToken);
+    });
+    return keep;
+  }
+
+  function pruneFileCache(extraKeep) {
+    var keep = protectedFileTokens();
+    if (extraKeep) keep.add(extraKeep);
+    var idle = [];
+    state.files.forEach(function (rec, token) { if (!keep.has(token)) idle.push(token); });
+    // Map 保持插入序：保留最近 MAX_IDLE_FILE_TOKENS 个空闲令牌，其余旧字节释放。
+    var overflow = idle.length - MAX_IDLE_FILE_TOKENS;
+    for (var i = 0; i < overflow; i++) state.files.delete(idle[i]);
+  }
+
   function registerFile(data, opts) {
     if (typeof opts === 'string') opts = { name: opts };
     opts = opts || {};
@@ -324,10 +382,12 @@
       throw new TypeError('registerFile 需要 Blob/File/ArrayBuffer/TypedArray');
     }
     var name = normalizeName(opts.name || (data && data.name) || 'book.txt');
+    var lm = (opts.lastModified !== undefined && opts.lastModified !== null) ? opts.lastModified : (data && data.lastModified);
     // 令牌带原文件名（web:序号/文件名）：ui.html 的 bookNameOf(path) 按最后一个斜杠
     // 取基名去扩展名，欢迎屏/忙碌屏能直接显示书名而不是 web:1 这种内部号。
     var token = 'web:' + (++state.fileSeq) + '/' + name;
-    state.files.set(token, { data: data, name: name, source: String(opts.source || '') });
+    state.files.set(token, { data: data, name: name, source: String(opts.source || ''), modified: modifiedIsoFromMs(lm) });
+    pruneFileCache(token);
     return token;
   }
 
@@ -338,17 +398,17 @@
       rec = state.files.get(input);
       if (!rec) return { error: '文件令牌不存在或已失效：' + input, error_code: 'unknown_file' };
     } else if (isBlobLike(input) || isBinary(input)) {
-      rec = { data: input, name: normalizeName((input && input.name) || 'book.txt'), source: '' };
+      rec = { data: input, name: normalizeName((input && input.name) || 'book.txt'), source: '', modified: modifiedIsoFromMs(input && input.lastModified) };
     } else if (input && typeof input === 'object' && (input.bytes !== undefined || input.buffer !== undefined)) {
       var data = input.bytes !== undefined ? input.bytes : input.buffer;
       if (!isBlobLike(data) && !isBinary(data)) return { error: '输入对象里的 bytes 不是二进制数据', error_code: 'bad_request' };
-      rec = { data: data, name: normalizeName(input.name || 'book.txt'), source: String(input.source || '') };
+      rec = { data: data, name: normalizeName(input.name || 'book.txt'), source: String(input.source || ''), modified: modifiedIsoFromMs(input.lastModified) };
     } else {
       return { error: '缺少输入文件（需要文件令牌、Blob/File、ArrayBuffer 或 {bytes,name}）', error_code: 'bad_request' };
     }
     var name = normalizeName(options.name || rec.name || 'book.txt');
     var source = String(options.source || rec.source || ('/books/' + name));
-    return { rec: rec, name: name, source: source, expectedSha256: String(options.expectedSha256 || '') };
+    return { rec: rec, name: name, source: source, modified: rec.modified || '', expectedSha256: String(options.expectedSha256 || '') };
   }
 
   async function inputBytes(rec) {
@@ -364,7 +424,7 @@
     var jobStage = kind === 'build' ? 3 : ((kind === 'import' || kind === 'adjust' || kind === 'force') ? 0 : null);
     var job = {
       id: id, kind: kind, status: 'running', createdAt: new Date().toISOString(),
-      sessionId: null, payload: null, error: null, error_title: '', error_detail: '',
+      sessionId: null, fileToken: null, modified: '', payload: null, error: null, error_title: '', error_detail: '',
       error_code: '', can_continue: false, cancelled: false,
       stage: jobStage, stageKey: jobStage === 3 ? 'build' : (jobStage === 0 ? 'read' : '')
     };
@@ -413,7 +473,7 @@
     if (r.error) return { error: r.error, error_code: 'no_session' };
     if (r.job.status === 'running') return { error: '清洗还没完成，稍等一下', error_code: 'no_session' };
     if (r.job.status !== 'done') return { error: '这次导入没有成功，不能打包', error_code: 'no_session' };
-    return { sessionId: r.sessionId };
+    return { sessionId: r.sessionId, job: r.job };
   }
 
   var api = {};
@@ -580,7 +640,7 @@
     } catch (e) { return ''; }
   }
 
-  // 选书：真实 <input type=file accept=".txt,.epub">（插进 document.body、change 读字节注册令牌）。
+  // 选书：真实 <input type=file accept=".txt,.text,.epub">（插进 document.body、change 读字节注册令牌）。
   // 返回与桌面 pick_file 同形：{paths:[令牌]}；取消 {paths:[]}；读不了 {paths:[], error}。
   // 令牌可直接交给 import_file（startImport(paths[0]) 的既有流程）。
   api.pick_file = function () {
@@ -591,7 +651,7 @@
       try { input = document.createElement('input'); }
       catch (e) { resolve({ paths: [], error: '打不开文件选择框' }); return; }
       input.type = 'file';
-      input.accept = '.txt,.epub';
+      input.accept = '.txt,.text,.epub';
       input.id = 'huoban-web-file-input';
       input.setAttribute('data-huoban-web', 'pick-file');
       input.style.position = 'fixed';
@@ -627,7 +687,7 @@
           try {
             var buf = await file.arrayBuffer();
             var name = normalizeName(file.name || 'book.txt');
-            var token = registerFile(buf, { name: name });
+            var token = registerFile(buf, { name: name, lastModified: file.lastModified });
             var sha = await sha256Hex(buf);
             var out = { paths: [token], token: token, name: name, bytes: buf.byteLength };
             if (sha) out.sha256 = sha;
@@ -718,6 +778,8 @@
     var job = newJob('import');
     var sid = 's' + (++state.sessionSeq);
     job.sessionId = sid; // 失败(如整本糊行)后 force_import 仍能找回同一会话
+    job.fileToken = (typeof input === 'string') ? input : null;
+    job.modified = pre.modified || '';
     runJob(job, async function (jobRef) {
       var bytes = await inputBytes(pre.rec);
       var params = { name: pre.name, source: pre.source, bytes: bytes, sessionId: sid };
@@ -756,9 +818,10 @@
     if (coverMode !== undefined && coverMode !== null && coverMode !== '' && ['auto', 'image', 'source'].indexOf(String(coverMode)) < 0) {
       return Promise.resolve({ error: '不支持的封面模式：' + coverMode, error_title: '无法打包', error_detail: '', error_code: 'unsupported', can_continue: false });
     }
-    var modified = options.modified || cfg.modifiedDefault;
+    var modified = options.modified || (sess.job && sess.job.modified) || cfg.modifiedDefault;
     var job = newJob('build');
     job.sessionId = sess.sessionId;
+    job.modified = modified;
     var rpcParams = { sessionId: sess.sessionId, modified: modified, fonts: !!options.fonts, format: fmt };
     ['title', 'author', 'language'].forEach(function (k) { if (options[k] !== undefined) rpcParams[k] = options[k]; });
     if (coverMode !== undefined && coverMode !== null && coverMode !== '') rpcParams.coverMode = String(coverMode);
@@ -884,10 +947,32 @@
     });
   };
 
+  function releaseSessionCaches(sessionId) {
+    var tokens = new Set();
+    state.jobs.forEach(function (j) {
+      if (!j || j.sessionId !== sessionId) return;
+      if (j.fileToken) tokens.add(j.fileToken);
+      // 只释放已完成构建产物里的大 ArrayBuffer，保留 job 元信息与 payload 摘要字段，
+      // 避免仍在轮询/查询 job_poll 的前端拿到 unknown_job 或 render(null) 崩溃。
+      if (j.kind === 'build' && j.status !== 'running' && j.payload) {
+        var pl = j.payload;
+        if (pl.product) pl.product.data = null;
+        if (Array.isArray(pl.products)) pl.products.forEach(function (p) { if (p) p.data = null; });
+      }
+    });
+    tokens.forEach(function (t) {
+      var stillUsed = false;
+      state.jobs.forEach(function (j) { if (j && j.status === 'running' && j.fileToken === t) stillUsed = true; });
+      if (!stillUsed) state.files.delete(t);
+    });
+  }
+
   api.discard = function (jobId) {
     var r = sessionFromJob(jobId);
     if (r.error) return Promise.resolve({ ok: false, error: r.error });
-    return rpc('discard_session', { sessionId: r.sessionId }).then(function (res) {
+    var sessionId = r.sessionId;
+    return rpc('discard_session', { sessionId: sessionId }).then(function (res) {
+      if (!res || res.ok !== false) releaseSessionCaches(sessionId);
       return res || { ok: true };
     }).catch(function (e) {
       var er = normalizeError(e);
@@ -909,6 +994,8 @@
       if (state.activeJobId) return { job_id: '', error: '这本书正在处理，请等它完成' };
       var job = newJob('adjust');
       job.sessionId = sessionId;
+      job.modified = r.job.modified || '';
+      job.fileToken = r.job.fileToken || null;
       runJob(job, async function (jobRef) {
         var res = await rpc('apply_adjust', { sessionId: sessionId, adjust: sentAdjust });
         if (jobRef.status !== 'running') return res;
@@ -932,6 +1019,8 @@
     var sessionId = r.sessionId;
     var job = newJob('force');
     job.sessionId = sessionId;
+    job.modified = r.job.modified || '';
+    job.fileToken = r.job.fileToken || null;
     runJob(job, async function (jobRef) {
       var res = await rpc('force_import', { sessionId: sessionId });
       if (jobRef.status !== 'running') return res;
@@ -1024,7 +1113,7 @@
       (async function () {
         try {
           var buf = await file.arrayBuffer();
-          var token = registerFile(buf, { name: normalizeName(file.name || 'book.txt') });
+          var token = registerFile(buf, { name: normalizeName(file.name || 'book.txt'), lastModified: file.lastModified });
           var cb = window.__onDropPath;
           if (typeof cb === 'function') {
             try { cb(token); } catch (eCb) { state.lastError = normalizeError(eCb); }

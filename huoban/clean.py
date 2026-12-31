@@ -185,27 +185,6 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
             return None
         return no
 
-    def _clamp_low(no: object) -> int | None:
-        """区间起点越界时往文件内钳制；猜不出范围就返回 None（整段作废）。
-
-        只处理"是整数、但小于 1"这一种：起点 0 / -5 显然是想从开头勾，钳到第 1 行。
-        起点大于末尾（如 [[9999,10005]]）整段都在文件外，钳不动也不该钳。
-        非整数（"abc"、None、dict）不猜。
-        """
-        if isinstance(no, bool) or not isinstance(no, int):
-            return None
-        if no < 1:
-            return 1
-        return None
-
-    def _clamp_high(no: object) -> int | None:
-        """区间终点越界时往文件内钳制；同 _clamp_low，只钳不扩。"""
-        if isinstance(no, bool) or not isinstance(no, int):
-            return None
-        if no > total_lines:
-            return total_lines
-        return None
-
     def _list_field(key: str) -> list:
         """取一个"行号列表"字段；结构错就抛 ValueError。
 
@@ -239,55 +218,50 @@ def _parse_adjust(adjust: dict | None, total_lines: int) -> _Adjust:
             raise ValueError(
                 f"adjust['protect_ranges'] 的每一项必须是 [起, 止]，实际是 {rng!r}",
             )
-        lo_v = _check(rng[0], "protect_ranges")
-        hi_v = _check(rng[1], "protect_ranges")
-        if lo_v is None and hi_v is None:
-            # 两端都不是有效行号：_check 已各记一笔 ignored，整段作废。
+        lo_raw, hi_raw = rng[0], rng[1]
+        lo_ok = isinstance(lo_raw, int) and not isinstance(lo_raw, bool)
+        hi_ok = isinstance(hi_raw, int) and not isinstance(hi_raw, bool)
+        if not lo_ok:
+            ignored.append({"field": "protect_ranges", "line": str(lo_raw), "reason": "不是整数行号"})
+        if not hi_ok:
+            ignored.append({"field": "protect_ranges", "line": str(hi_raw), "reason": "不是整数行号"})
+        if not (lo_ok and hi_ok):
+            # 非整数端点猜不出范围，宁可整段作废也不凭空多保护几行（与旧口径一致）。
             continue
-        if lo_v is None or hi_v is None:
-            # **只有一端有效**：早先写法是 `continue`（整段作废），实测共 10 行时
-            # `[[7,11]]` 把第 7~10 行的保护静默丢掉、`requested` 也不累计 —— 本函数
-            # 上面自述的不变式（"requested 与 applied 之差 = 没生效的勾选数"）因此
-            # 破了：差值是 0，用户以为勾上了。改成"往文件内钳制"：落在文件里的那
-            # 半截仍然有效。钳制**绝不往外扩** —— 起点是"不是整数"这类猜不出范围的
-            # 无效值时宁可整段作废，也不凭空多保护几行。
-            lo_c = lo_v if lo_v is not None else _clamp_low(rng[0])
-            hi_c = hi_v if hi_v is not None else _clamp_high(rng[1])
-            if lo_c is None or hi_c is None:
-                continue
-            if lo_c > hi_c:
-                ignored.append(
-                    {
-                        "field": "protect_ranges",
-                        "line": f"{rng[0]}-{rng[1]}",
-                        "reason": "钳制后起点仍大于终点",
-                    },
-                )
-                continue
+        if lo_raw > hi_raw:
             ignored.append(
                 {
                     "field": "protect_ranges",
-                    "line": f"{rng[0]}-{rng[1]}",
-                    "reason": f"区间有一端不在本次输入里（共 {total_lines} 行），"
-                              f"只保留第 {lo_c}-{hi_c} 行",
-                },
-            )
-            requested_protect += hi_c - lo_c + 1
-            protect.update(range(lo_c, hi_c + 1))
-            continue
-        if lo_v > hi_v:
-            ignored.append(
-                {
-                    "field": "protect_ranges",
-                    "line": f"{lo_v}-{hi_v}",
+                    "line": f"{lo_raw}-{hi_raw}",
                     "reason": "起点大于终点",
                 },
             )
             continue
-        # 闭区间：两头都算。计数按"用户勾了多少行"记，重复勾选也算，
-        # 这样 requested 与 applied 的差就是"没生效的勾选数"。
-        requested_protect += hi_v - lo_v + 1
-        protect.update(range(lo_v, hi_v + 1))
+        # 往文件内钳制（只收不扩）：钳后仍有有效行的部分照常保护；ignored 只记
+        # 一条范围级钳制提示，不再把已生效的行号或越界端点重复记成"没生效"。
+        lo_c = lo_raw if lo_raw >= 1 else 1
+        hi_c = hi_raw if hi_raw <= total_lines else total_lines
+        if lo_c > hi_c:
+            ignored.append(
+                {
+                    "field": "protect_ranges",
+                    "line": f"{lo_raw}-{hi_raw}",
+                    "reason": f"整段不在本次输入里（共 {total_lines} 行）",
+                },
+            )
+            continue
+        # 闭区间：两头都算。计数按"实际保护多少行"记（部分越界时只数钳后行数）。
+        requested_protect += hi_c - lo_c + 1
+        protect.update(range(lo_c, hi_c + 1))
+        if lo_c != lo_raw or hi_c != hi_raw:
+            ignored.append(
+                {
+                    "field": "protect_ranges",
+                    "line": f"{lo_raw}-{hi_raw}",
+                    "reason": f"区间有一端不在本次输入里（共 {total_lines} 行），"
+                              f"只保留第 {lo_c}-{hi_c} 行",
+                },
+            )
 
     raw_breaks = _list_field("merge_breaks")
     for no in raw_breaks:
@@ -2250,6 +2224,68 @@ def _balance_cut(kept: str, tail: str) -> tuple[str, str] | None:
     return kept, tail
 
 
+# 窄切兜底判「广告段后粘着的是正文小句」用的叙述特征字（与 diagnose 强叙述字同源：
+# 只收人称代词与助词，避免把广告套话自己的用字当正文）。
+_AD_SPAN_STORY_CHARS = "他她它我你您咱的了着过"
+
+
+def _quotes_balanced(s: str) -> bool:
+    """成对引号数量相等（窄切横跨行中一段广告时，不许劈开跨段引号）。"""
+    return all(
+        left == right or s.count(left) == s.count(right)
+        for left, right in _QUOTE_PAIRS_FULL
+    )
+
+
+def _is_whole_ad_piece(s: str) -> bool:
+    # 必须带广告词表里的词（keywords 非空），不能只是网址片段（如 Mr.Lee 被 _URL 误认）。
+    ev = judge_ad_line(s)
+    return bool(ev and ev["whole_line"] and ev["keywords"])
+
+
+def _narrow_cut_after_ad_clause(text: str, k: int) -> tuple[str, str] | None:
+    """尾巴形如「求收藏！推门进屋坐下喝茶」时，只切句末点前的广告小句，留下后面的正文。"""
+    tail = text[k:]
+    for j, ch in enumerate(tail[:-1]):
+        if ch not in _SENTENCE_TAIL:
+            continue
+        ad_seg = tail[:j + 1]
+        rest_start = j + 1
+        while rest_start < len(tail) and tail[rest_start] in " \u3000\t":
+            rest_start += 1
+        rest = tail[rest_start:]
+        if not rest or judge_ad_line(rest) is not None:
+            continue
+        if not _is_whole_ad_piece(ad_seg) or not _quotes_balanced(ad_seg):
+            continue
+        kept = text[:k] + rest
+        if not _quotes_balanced(kept):
+            return None
+        return kept, tail[:rest_start]
+    return None
+
+
+def _narrow_cut_before_spaced_body(text: str, k: int) -> tuple[str, str] | None:
+    """无句末点的广告段与正文小句之间隔了空白时，只切广告段（如「求收藏 www.x.com 他推门进屋」）。"""
+    tail = text[k:]
+    for sp in range(len(tail) - 1, -1, -1):
+        if tail[sp] not in " \u3000\t":
+            continue
+        ad_part = tail[:sp].strip()
+        rest = tail[sp:].lstrip(" \u3000\t")
+        if not ad_part or len(rest) < 5 or not any(c in _AD_SPAN_STORY_CHARS for c in rest):
+            continue
+        if judge_ad_line(rest) is not None or not _is_whole_ad_piece(ad_part):
+            continue
+        if not _quotes_balanced(ad_part):
+            return None
+        kept = text[:k] + rest
+        if not _quotes_balanced(kept):
+            return None
+        return kept, tail[:len(tail) - len(rest)]
+    return None
+
+
 def cut_inline_ad(text: str) -> tuple[str, str] | None:
     """尝试切掉一行尾巴上的广告，返回 (保留正文, 切掉的尾巴)；不敢切返回 None。
 
@@ -2274,6 +2310,11 @@ def cut_inline_ad(text: str) -> tuple[str, str] | None:
     k = _inline_cut_point(text)
     if k is None:
         return None
+    # 先判「广告小句在前、正文小句在后」：若尾巴里句末点/空白之后已经脱离了
+    # 广告信号，就按具体广告片段边界窄切，不能从正文句末一刀切到底把正文吞掉。
+    narrowed = _narrow_cut_after_ad_clause(text, k) or _narrow_cut_before_spaced_body(text, k)
+    if narrowed is not None:
+        return narrowed
     kept, tail = text[:k], text[k:]
     if not squeeze(kept) or not _has_real_word(kept):
         # squeeze 去掉空白与标点后什么都不剩 → 保留部分只有标点（'……。'），
@@ -3541,6 +3582,25 @@ def _join(a: str, b: str) -> str:
     return a + b
 
 
+def _blocked_manual_break(
+    out: list[_Line],
+    it: _Line,
+    merge_breaks: frozenset[int],
+    can_merge: bool,
+) -> bool:
+    """人工 merge_breaks 是否真拦下了一次合并（含禁则跨空行强制并段路径）。
+
+    禁则跨空行并段时 prev 是空行、can_merge 本来为 False，而 _leading_punct_carrier
+    又因 `it.no in merge_breaks` 直接返回 None —— 用空集合重算一次可分辨它是否
+    仅仅被人工断开否决；若确实被否决，就记一次命中（不改动合并结果本身）。
+    """
+    if it.no not in merge_breaks:
+        return False
+    if can_merge:
+        return True
+    return _leading_punct_carrier(out, it, frozenset()) is not None
+
+
 def _merge_fragments(
     items: list[_Line],
     *,
@@ -3671,10 +3731,9 @@ def _merge_fragments(
                 or len(prev.content) + len(it.content) <= MERGE_MAX_CHARS
             )
         )
-        if can_merge and it.no in merge_breaks:
-            # 人工否决：这一行是用户指定的段落起点。只统计"真的拦住了一次
-            # 本来会发生的合并"，别把"给了个行号但它本来就不合并"也算进去 ——
-            # 那样报告里的数就不可信了。
+        if _blocked_manual_break(out, it, merge_breaks, can_merge):
+            # 人工否决：这一行是用户指定的段落起点（含禁则跨空行并段被否决）。
+            # 只统计"真的拦住了一次本来会发生的合并"，不把本来就不合并的行算进去。
             can_merge = False
             breaks_hit_lines.add(it.no)
         if punct_target is not None and not can_merge:
@@ -5027,6 +5086,12 @@ class CleanResult:
     merges: list[dict] = field(default_factory=list, repr=False)
 
 
+# Python str 里的孤立代理项（U+D800–U+DFFF，常见于 surrogatepass 解码残留或外部拼接）
+# 无法 UTF-8 编码；在清洗入口统一换成 U+FFFD。正常非 BMP 字符（emoji、生僻字）是完整
+# 码位，不在代理区间，不会受影响。
+_SURROGATE_TO_FFFD = str.maketrans({code: "\ufffd" for code in range(0xD800, 0xE000)})
+
+
 def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
                confidence: float = 0.0, size_bytes: int | None = None,
                adjust: dict | None = None,
@@ -5044,6 +5109,7 @@ def clean_text(text: str, *, source: str = "", encoding: str = "utf-8",
     on_step 是可选的检查点（见 _scan 的同名参数）：逐行扫描报 "scan"、
     段落重组报 "merge"。不传时一个决定都不变，界面也仍然不显示进度。
     """
+    text = text.translate(_SURROGATE_TO_FFFD)
     lines = text.splitlines()
     adj = _parse_adjust(adjust, len(lines))
     # 括号分节（「（一）」）要先在全书上判一次身份，再逐行扫。

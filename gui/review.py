@@ -367,6 +367,14 @@ def _groups_of(session) -> list[dict]:
     return groups
 
 
+def _picked_keys(key: str, act: bool, rows: list[dict]) -> list[int]:
+    """当前已勾选的全量身份键（与 keys 同口径）：del 取 kept 的 ln，merge 取 brk 的 cut。"""
+    if not act:
+        return []
+    field = "brk" if key == "merge" else "kept"
+    return [r["cut"] if key == "merge" else r["ln"] for r in rows if r.get(field)]
+
+
 def _review_payload(session) -> dict:
     """③ 复核页要的那一份数据。
 
@@ -399,6 +407,8 @@ def _review_payload(session) -> dict:
                 "note": g["note"],
                 "rows": rows[:REVIEW_PAGE],
                 "keys": keys,
+                # 全量已勾选键：前端只用它播种一次，翻页不再拿前 40 行重种。
+                "picked": _picked_keys(g["key"], g["act"], rows),
                 "more": len(rows) > REVIEW_PAGE,
             },
         )

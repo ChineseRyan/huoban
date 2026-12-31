@@ -23,7 +23,13 @@ from .model import validate
 from .redact import load_name_map, redact_diagnose, redact_report, scrub_line, shape
 from .render import render_txt
 from .report import render_markdown
-from .writes import WriteConflict, atomic_write_text, conflicts, same_file
+from .writes import (
+    WriteConflict,
+    atomic_write_text,
+    conflicts,
+    ensure_safe_target,
+    same_file,
+)
 
 # clean 子命令的产物文件名。固定名字而不是拼输入文件名：
 # 输出目录本来就是按书分的（默认 <书名>_clean/），在里面再用书名当前缀，
@@ -103,6 +109,32 @@ def _load_adjust(value: str | None) -> dict | None:
     return data
 
 
+def _preflight_file_targets(targets, inputs) -> list[Path]:
+    """写任何产物前一次性预检全部文件目标：不跟链接、不撞输入、不占目录名。
+
+    返回写盘前已存在的目标列表（含断链软链接，用 lexists 判目录项是否存在）。
+    """
+    target_list = [Path(t) for t in targets]
+    for target in target_list:
+        ensure_safe_target(target, inputs)
+        if target.is_dir():
+            raise WriteConflict(f"输出目标已是一个目录，无法写成文件：{target}")
+    return [t for t in target_list if os.path.lexists(t)]
+
+
+def _cleanup_new_files(paths, preexisting: list[Path]) -> None:
+    """多产物中途失败时只删本次新建的文件；写入前已存在的目标绝不删、不回滚覆盖。"""
+    keep = set(preexisting)
+    for path in paths:
+        if path in keep:
+            continue
+        try:
+            if path.is_file() or path.is_symlink():
+                path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _write_clean_outputs(
     result: CleanResult,
     outdir: Path,
@@ -112,31 +144,48 @@ def _write_clean_outputs(
 ) -> dict[str, Path]:
     """把三个产物写进 outdir，返回 {名字: 路径}。
 
-    这里集中做一次"绝不覆盖输入"的检查。检查放在写盘这一层而不是上游：
-    上游只负责算，算完了路径才存在，路径存在了才谈得上撞车。
+    这里集中做一次"绝不覆盖输入"与链接的检查，并且**先整体预检再写第一个文件**。
+    检查放在写盘这一层而不是上游：上游只负责算，算完了路径才存在，路径存在了才谈得上撞车。
 
     report 可传脱敏后的那份：--redact 时 clean-report.md 也要能整份贴进
     AI 会话，所以 markdown 必须由同一份脱敏数据渲染，不能在渲染层再判一次。
     book.txt / book.json 照旧是原文 —— 那是给人看的交付物，AI 一律不读。
     """
-    outdir.mkdir(parents=True, exist_ok=True)
     targets = {
         "book_json": outdir / BOOK_JSON,
         "book_txt": outdir / BOOK_TXT,
         "clean_report": outdir / CLEAN_REPORT,
     }
-    hit = conflicts(targets.values(), src)
-    if hit:
-        raise SystemExit(f"输出路径与输入文件相同，拒绝写入：{hit[0]}")
-
-    save_book(result.book, targets["book_json"], protect=(src,))
-    atomic_write_text(targets["book_txt"], render_txt(result.book), inputs=(src,))
-    atomic_write_text(
-        targets["clean_report"],
-        render_clean_markdown(report if report is not None else result.report),
-        inputs=(src,),
-    )
+    preexisting = _preflight_file_targets(targets.values(), (src,))
+    outdir.mkdir(parents=True, exist_ok=True)
+    try:
+        save_book(result.book, targets["book_json"], protect=(src,))
+        atomic_write_text(targets["book_txt"], render_txt(result.book), inputs=(src,))
+        atomic_write_text(
+            targets["clean_report"],
+            render_clean_markdown(report if report is not None else result.report),
+            inputs=(src,),
+        )
+    except BaseException:
+        _cleanup_new_files(list(targets.values()), preexisting)
+        raise
     return targets
+
+
+def _cleanup_new_images(img_dir: Path, before_names: set[str]) -> None:
+    """reflow 在章节树写失败时清理本次新增的图片文件；原有图片与目录不动。"""
+    try:
+        entries = list(img_dir.iterdir())
+    except OSError:
+        return
+    for path in entries:
+        if path.name in before_names:
+            continue
+        try:
+            if path.is_file() or path.is_symlink():
+                path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _write_epub_output(
@@ -679,7 +728,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 try:
                     azw3_result = convert_azw3(outpath, azw3_out)
-                except Azw3Error as exc:
+                except (Azw3Error, OSError, ValueError) as exc:
                     azw3_error = _mask_error(exc, names, args.redact)
         if args.json:
             _print_epub_summary(result, outpath, book, stream=sys.stderr,
@@ -779,17 +828,32 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{label}的输出路径与输入文件相同，拒绝写入："
                       f"{_mask_path(out_path, args.redact)}")
                 return 2
+        # --images 直接指到输入 EPUB 所在的目录：同样拒绝（见上面注释承诺），
+        # 不把图片撒进用户的原始书库。
+        if same_file(img_dir, target.parent):
+            print(f"图片目录与输入文件所在目录相同，拒绝写入："
+                  f"{_mask_path(img_dir, args.redact)}")
+            return 2
         # 图片目录指到已存在的普通文件：写盘时才炸（mkdir 抛 FileExistsError），
         # 那时已经建了章节树、留了半套产物。提前一句话说清，不留垃圾。
         if img_dir.exists() and not img_dir.is_dir():
             print(f"图片目录已存在且不是目录：{_mask_path(img_dir, args.redact)}")
             return 2
         try:
+            # book.json 软链接等冲突必须在导图片落盘之前就拦住。
+            _preflight_file_targets((book_json,), (target,))
+            ensure_safe_target(img_dir, (target,))
             outdir.mkdir(parents=True, exist_ok=True)
+        except WriteConflict as exc:
+            print(f"拒绝写入：{_mask_error(exc, (target.name,), args.redact)}", file=sys.stderr)
+            return 2
         except OSError as exc:
             reason = exc.strerror or exc.__class__.__name__
             print(f"建不了输出目录：{reason}（目标：{_mask_path(outdir, args.redact)}）")
             return 2
+        before_imgs = (
+            {p.name for p in img_dir.iterdir()} if img_dir.is_dir() else set()
+        )
         try:
             result = read_epub_with_report(target, image_dir=img_dir)
         except ValueError as exc:
@@ -801,13 +865,19 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as exc:
             # 落图片时的写盘错误（目录被占、磁盘满、路径过长）：同样给一句人话。
             # 异常自带的文件名可能带书名，只取 strerror。
+            _cleanup_new_images(img_dir, before_imgs)
             reason = exc.strerror or exc.__class__.__name__
             print(f"导入失败：写不了图片文件（{reason}），检查图片目录是否可写："
                   f"{_mask_path(img_dir, args.redact)}")
             return 2
         book = result.book
         report = result.report
-        save_book(book, book_json, protect=(target,))
+        try:
+            save_book(book, book_json, protect=(target,))
+        except (WriteConflict, OSError) as exc:
+            _cleanup_new_images(img_dir, before_imgs)
+            print(f"章节树写出失败：{_mask_error(exc, (target.name,), args.redact)}", file=sys.stderr)
+            return 2
         problems = validate(book)
         if args.json:
             _print_reflow_summary(report, book_json, img_dir, problems,
@@ -872,7 +942,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"人工调整有问题：{exc}")
             return 2
         shown = redact_report(result.report, name_map=name_map) if args.redact else result.report
-        targets = _write_clean_outputs(result, outdir, target, report=shown)
+        try:
+            targets = _write_clean_outputs(result, outdir, target, report=shown)
+        except WriteConflict as exc:
+            print(f"拒绝写入：{_mask_error(exc, (target.name,), args.redact)}", file=sys.stderr)
+            return 2
+        except OSError as exc:
+            reason = exc.strerror or exc.__class__.__name__
+            print(f"写出失败：{reason}（输出目录：{_mask_path(outdir, args.redact)}）", file=sys.stderr)
+            return 2
         if args.json:
             _print_clean_summary(result, outdir, targets, stream=sys.stderr,
                                  report=shown)

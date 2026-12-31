@@ -88,6 +88,7 @@ AZW3 不是逐字节可复现的（`docs/notes/azw3-not-byte-reproducible.md`）
 
 from __future__ import annotations
 
+import functools
 import html.parser
 import io
 import posixpath
@@ -123,6 +124,10 @@ PALMDB_HEADER_LEN = 78
 RECORD_ENTRY_LEN = 8
 # 记录表后面还有 2 字节填充（报告引 `pdb/pdb.go:61`、`:88`）。
 RECORD_TABLE_PAD = 2
+# PalmDB 16 位字段上限：记录表 UniqueID 写「下标 * 2」且字段宽 2 字节，
+# 最大下标只能是 32767（UID=65534），因此总记录数最多 32768 条；
+# 它同时低于 NumRecords（>H）与 PalmDoc TextRecordCount（>H）的 65535 上限。
+MAX_TOTAL_RECORDS = 32768
 
 # PalmDoc 头长度（16 字节）。
 PALMDOC_HEADER_LEN = 16
@@ -339,6 +344,10 @@ def _palmdb_header(name: bytes, num_records: int, stamp: int) -> bytes:
     """78 字节的 PalmDB 头。字段顺序照报告「PalmDB 头」一节的表。"""
     if len(name) != 32:
         raise Kf8Error(f"PalmDB 名字必须是 32 字节，实际 {len(name)}")
+    if num_records > MAX_TOTAL_RECORDS:
+        raise Kf8Error(
+            f"总记录数 {num_records} 超出 PalmDB 上限（最多 {MAX_TOTAL_RECORDS} 条），这本书太大了",
+        )
     return (
         name                                   # Name[32]
         + struct.pack(">H", 0)                 # FileAttributes
@@ -363,6 +372,11 @@ def _record_table(offsets: list[int]) -> bytes:
     `Attribute` / `Skip` 一律 0，`UniqueID` 写「下标 * 2」——
     两者都是报告「记录表」一节明确的做法（跟随 Calibre）。
     """
+    if len(offsets) > MAX_TOTAL_RECORDS:
+        raise Kf8Error(
+            f"记录表共 {len(offsets)} 条，超出 PalmDB 上限 {MAX_TOTAL_RECORDS} 条"
+            "（UniqueID = 下标 × 2 会超出 16 位字段）",
+        )
     out = bytearray()
     for index, offset in enumerate(offsets):
         out += struct.pack(">I", offset)
@@ -428,6 +442,8 @@ def _record0(
 
     依据：报告「记录 0：PalmDoc 头 + MOBI 头 + EXTH + 书名 + 填充」一节。
     """
+    if text_record_count > 0xFFFF:
+        raise Kf8Error(f"文本记录数 {text_record_count} 超出 16 位字段上限（65535）")
     title_bytes = title.encode("utf-8") if title else b""
     is_kf8 = file_version == FILE_VERSION_KF8
     header_len = MOBI_HEADER_LEN if is_kf8 else MOBI_HEADER_LEN_MOBI7
@@ -796,7 +812,9 @@ def _split_text_kf8(html_bytes: bytes) -> list[tuple[bytes, bytes]]:
     while pos < total:
         data = html_bytes[pos:pos + TEXT_RECORD_SIZE]
         pos += len(data)
-        pieces.append((data, _overlap_of(data, html_bytes[pos:])))
+        # overlap 最多取 3 个后续字节（UTF-8 最长 4 字节减去本段末尾已有的 1 字节），
+        # 只切 4 字节窗口，不再每次复制 pos 之后的全文（否则长书是 O(N²) 内存搬运）。
+        pieces.append((data, _overlap_of(data, html_bytes[pos:pos + 4])))
     return pieces
 
 
@@ -1557,7 +1575,7 @@ def _read_toc(
         return []
     try:
         root = ET.fromstring(budget.read(ncx_path))
-    except (ET.ParseError, KeyError):
+    except (ET.ParseError, KeyError, LookupError):
         return []
 
     out: list[tuple[str, int]] = []
@@ -2220,6 +2238,28 @@ def _esc(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _wrap_kf8_errors(fn):
+    """公开入口兜底：zip/XML/编码/struct 等底层异常一律翻成 Kf8Error。
+
+    只接 Exception 分支，不碰 KeyboardInterrupt / SystemExit；已包装的 Kf8Error 原样放行。
+    """
+    @functools.wraps(fn)
+    def wrapped(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except Kf8Error:
+            raise
+        except (
+            OSError, zipfile.BadZipFile, zlib.error, ET.ParseError, LookupError,
+            struct.error, RuntimeError, EOFError, ValueError,
+        ) as exc:
+            raise Kf8Error(
+                f"KF8 打包失败：内容损坏、编码不支持或写盘出错（{exc.__class__.__name__}：{exc}）",
+            ) from exc
+    return wrapped
+
+
+@_wrap_kf8_errors
 def build(
     epub_path: Path | str,
     out_path: Path | str,

@@ -1001,6 +1001,8 @@ class JsApi:
 
     def export_kf8(self, epub_path: str, out_path: str = "", *, file_version: int = 8) -> dict:
         src, dst = Path(epub_path), Path(out_path) if out_path else Path(epub_path).with_suffix(".azw3")
+        if dst.suffix.lower() != ".azw3":
+            return {"error": "AZW3 输出文件名必须以 .azw3 结尾"}
         if not self._allowed_file(src) or not self._allowed_dir(dst.parent):
             return {"error": "只能在本次会话的产物目录内转换 EPUB"}
         return self._api.export_kf8(epub_path, out_path, file_version=file_version)

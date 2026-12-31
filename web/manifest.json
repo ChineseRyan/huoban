@@ -1,6 +1,6 @@
 {
   "apiVersion": 1,
-  "buildId": "72ef77c6a42be0ef",
+  "buildId": "e2901bd967bd3b44",
   "files": [
     {
       "bytes": 81924,
@@ -13,9 +13,9 @@
       "sha256": "db21aa47bccfafce201b65ec61f3045bae3601f8253b59f5923a3d3260a1ca25"
     },
     {
-      "bytes": 47856,
+      "bytes": 47973,
       "path": "gui/api.py",
-      "sha256": "d8b4239fe4197eff875f8b4fdac0af8077c353e7fe55e73e8640a14b5add620a"
+      "sha256": "4ab4649b4130d11410d75d763c0a09f99335b85078cf6df1e010e29fade58ae2"
     },
     {
       "bytes": 146775,
@@ -118,9 +118,9 @@
       "sha256": "0497fd6fb56ef7228bb6545ba8fcc159151e4b66c11ae109d918ee1bd3d5fe26"
     },
     {
-      "bytes": 80822,
+      "bytes": 84499,
       "path": "gui/jobs.py",
-      "sha256": "68c95a9086300d4787e69110e52f157dc7277c5cd332cda1e5b5e9759fa788ee"
+      "sha256": "d79f23987fe482a07c2ca8f8c6b6e2da2d6a376dab4b6cf8789d92e6df5b23e2"
     },
     {
       "bytes": 16738,
@@ -128,9 +128,9 @@
       "sha256": "e11868874fd29dd30ac5486afebfa4802b33ae7d0779ff491e0a8c7b51eef18e"
     },
     {
-      "bytes": 27015,
+      "bytes": 27539,
       "path": "gui/review.py",
-      "sha256": "911233862ffc52615811b0202092aeb09bdffacd7cfc14296ebdd4ba886d52ed"
+      "sha256": "65a86854610e6f681537a0d24e59f36517a5be38ed99c6a7d24e7b112468a3fc"
     },
     {
       "bytes": 7087,
@@ -145,7 +145,7 @@
     {
       "bytes": 80,
       "path": "huoban/__init__.py",
-      "sha256": "cfc415a44f185d79b6c8c33c14f26baa7383b86d57d81cc2acf8fab5c5c0d70b"
+      "sha256": "b47dc5dfcf7235f6bdeaacb70885ed2a388de0f088c2f82af85f2645ffc83187"
     },
     {
       "bytes": 79,
@@ -153,14 +153,14 @@
       "sha256": "307299fda7b77d22c64cb51430ec75e5f59d78e9c948786afb3b2544fe45e4b7"
     },
     {
-      "bytes": 3336,
+      "bytes": 3505,
       "path": "huoban/azw3.py",
-      "sha256": "e6a887a2d811ee56775780c63daa76a2f6fe502f4c45bb1919316414d7a0f106"
+      "sha256": "36458629057fe3ab3150c8d9a2c4a6845529e11e3b5e177e670be1f670aad08f"
     },
     {
-      "bytes": 282886,
+      "bytes": 285675,
       "path": "huoban/clean.py",
-      "sha256": "1760db796ec43bd3fc9be11df406b16035efd46f80dfdc361dd814bae7f373ab"
+      "sha256": "181b4818a7a21b9706e54eb352e1ad92abbd00f74799fd25b1c10e886a23da3e"
     },
     {
       "bytes": 20759,
@@ -168,14 +168,14 @@
       "sha256": "312dc551468a826d119607e9886a009082b3b8c18b57a27e6b86aa8260faeb0c"
     },
     {
-      "bytes": 41492,
+      "bytes": 44763,
       "path": "huoban/cli.py",
-      "sha256": "4494e6b99ec20577e9db575421142173a686cc6c350f6753ac752e3f18b03be0"
+      "sha256": "ca16b414fb3a17dfb076f6c3d624b5d74bf770bb8a00e1f25b889d2f3168b609"
     },
     {
-      "bytes": 61599,
+      "bytes": 63570,
       "path": "huoban/diagnose.py",
-      "sha256": "ee5426aebc4c1faf8c94a4dfd8a65d3d8db37c191f28c1b7657b8bec2e468865"
+      "sha256": "5688cf490b6cf3082160268f7ed59c12ecffb50ed5741494e650141192f4bb55"
     },
     {
       "bytes": 12024,
@@ -183,14 +183,14 @@
       "sha256": "04d6a156cb4ffbcb0b6d2cb9634687b89c47bb37ff4d7981c0516723e8e3f98c"
     },
     {
-      "bytes": 108992,
+      "bytes": 109271,
       "path": "huoban/epub.py",
-      "sha256": "8dbd43505a8e9067e659e7670bbb77619a659c49dce1f8c2f82794a6ee33f77b"
+      "sha256": "437c7bc49058af7bd5210c7bd50319bb7dfcbe64a1bd00145b8f9ad26e7bc95c"
     },
     {
-      "bytes": 99306,
+      "bytes": 100227,
       "path": "huoban/epubread.py",
-      "sha256": "45759c306b49bb764ca181b0440ebf71962a94a91906785f9bcdda0b23049d25"
+      "sha256": "853a6564fbc0f5c2537e5d2f2db22e8046d6349c49dd8bac9e59e88372b74052"
     },
     {
       "bytes": 18676,
@@ -203,9 +203,9 @@
       "sha256": "ffd8e770e2a4d189397b1273cdf31d87ae2996bb0b5512f6f676118a6c1948e4"
     },
     {
-      "bytes": 126725,
+      "bytes": 128630,
       "path": "huoban/kf8.py",
-      "sha256": "5cdd243281a13281e351ce6ce5d96de599c70806de59b7922a182277194125f2"
+      "sha256": "7e7ff2df7325a09f225aff2628bdcb690f12f82e864072ab1f9a717f5cc287c9"
     },
     {
       "bytes": 39453,
@@ -228,9 +228,9 @@
       "sha256": "827f1e4c05f6a84d0ce0746e318879dad0fc1ba84729323f29cf3dbd28123673"
     },
     {
-      "bytes": 15211,
+      "bytes": 15872,
       "path": "huoban/redact.py",
-      "sha256": "ae816f8d19bd8d2e4e484b0cf4f3dbe6772ea35cba9b3bc710d442e13099c8c2"
+      "sha256": "3224751ff10c3ada09e2d3967e2a8caaa4a6af0714c14d0c836ce3ea6e61b2bf"
     },
     {
       "bytes": 9081,
@@ -248,9 +248,9 @@
       "sha256": "7dbe1d11cfb3f2fb25164e77cbaf531af490fe3bf595bcd74b5caa4748e24479"
     },
     {
-      "bytes": 398496,
+      "bytes": 401365,
       "path": "index.html",
-      "sha256": "25860586a6c64ccce1457f1f61c6454a89797646e106d14969a780ed2e75e90c"
+      "sha256": "7c3c2d33977ae660247912855de86b7c980f5ac66dcaacae78222d64d30f3b74"
     },
     {
       "bytes": 5322,
@@ -313,19 +313,19 @@
       "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
     },
     {
-      "bytes": 50508,
+      "bytes": 54847,
       "path": "web/boot.js",
-      "sha256": "4a46257db4471e756630cbe23a64002ed41dbd0e52a526736120a5dd64bc9108"
+      "sha256": "6443cb3c861b9a5098ff3837b83bbc76e3d564bb00662f37f9948e2936ae0cfa"
     },
     {
-      "bytes": 7053,
+      "bytes": 7907,
       "path": "web/cover_canvas.js",
-      "sha256": "6f4662031330a285f278dbd0255e3711bf813e461cf66d2788b1ecc65fb1c5e8"
+      "sha256": "2d023d478971f695d9e3ca7134c79f9f7c9b21c4ecef4c90664a8c72b484e254"
     },
     {
-      "bytes": 49881,
+      "bytes": 53132,
       "path": "web/py/web_api.py",
-      "sha256": "52f90beab9c197d646bbec5184934c9b6aee8c9c3b1e0fe2623ebf0f1ffa5607"
+      "sha256": "f57fc65d11f655cb5bb6806f5a9c9e986191623adad6bc934fe8ddd1efb244c2"
     },
     {
       "bytes": 3742,
@@ -333,9 +333,9 @@
       "sha256": "8f025634f43eaec59f08bc4cd836b4b4b410ebadae08a5541ac5c7c8802dc04a"
     },
     {
-      "bytes": 29285,
+      "bytes": 30878,
       "path": "web/worker.js",
-      "sha256": "2b4f79ff2cf90da8c79a9d1e8a331115fd442d242e59cd7f994f1bfc9cd16adb"
+      "sha256": "e9e6eb998ebe6fa51dc649644ace502b16fa8daefbaa6fdea873506ef9a5d089"
     }
   ],
   "guiAssets": [
