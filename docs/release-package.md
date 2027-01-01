@@ -96,6 +96,7 @@ CI 红了先修，不许带着红打 tag，也不许带着红手动发 Release�
 下载的人也会把旧包当新版本。
 
 **发版前核对**：上面「发版时版本号一致」逐项对过；`git status` 干净（除忽略项）。
+建 tag 唯一入口 `python -B tools/cut_tag.py` 在查远端 CI 前先跑本机硬门禁：设计资产登记对照（`tools/check_design_assets.py`）、现行文档硬格式（`tools/check_doc_format.py`）、`todo/` 版本文件未关闭核对（`tools/todo_state.py`）。任何 `x.y.z.md` 版本文件仍有未关闭条目即拒绝建 tag；确需豁免时加 `--allow-open-todo`，并在发版记录写明豁免文件、未关闭条数与开发者原话。
 
 **`todo/` 不进 git**：整个目录被 `.gitignore` 忽略（`/todo/`），所以 todo 下的改动**不会**出现在
 公开仓库的 `git status` 里；要判断 todo 的改动有没有落盘，**直接看文件本身**，不要看 `git status`。

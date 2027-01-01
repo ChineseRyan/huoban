@@ -26,18 +26,18 @@
 | 参考实现可以读，代码行不能抄 | 发版只查许可文件齐不齐（`tools/check_package_assets.py`、`tests/test_project_meta.py`） | 文档 | 没有抄袭检测；靠人眼与自律 |
 | 逐个脚本直跑，看末行 `N/M passed`，不用 pytest | CI workflow 的逐脚本循环；`tests/test_project_meta.py` 的 `case_ci_workflow_runs_the_project_gates` 断言命令里无 pytest | 检查 | 本地跑 pytest 不会报错，只有 CI 拦 |
 | 新增判定规则必须配套用例，先红后绿 | 无（红证据只有报告自述） | 文档 | 没人复跑红证据；可要求交差附「注释掉实现再跑一次」的输出 |
-| 不写会失效的值（行号、章节序号、测试条数、旧控件名） | 无 | 文档 | 可加脚本扫 `docs/`（行号、`§`、固定条数）进 CI |
-| 标题只写文字，不写序号 | 无 | 文档 | 同上，可脚本扫标题行 |
-| 引用章节写标题名，不写 `§N` / 「第 X 节」 | 无 | 文档 | 同上 |
+| 不写会失效的值（行号、章节序号、测试条数、旧控件名） | 代码行号定位（文件名加 `:行号`）与 `§N` 由 `tools/check_doc_format.py` 扫现行规则文档 + `tests/test_check_doc_format.py`（CI 直跑） | 部分检查 | 测试条数与旧控件名属语义类仍靠人眼与定期审计；代码围栏、`docs/gui-design.md`、历史快照豁免 |
+| 标题只写文字，不写序号 | `tools/check_doc_format.py` 扫标题行（豁免版本号标题与 `S1` 类代码键名）+ `tests/test_check_doc_format.py`（CI） | 检查（现行规则文档） | 历史快照与 `docs/gui-design.md` 不在清单内；其它文档标题仍靠人眼 |
+| 引用章节写标题名，不写 `§N` / 「第 X 节」 | `tools/check_doc_format.py` 正则匹配 `§` 加数字与「第 N 节」（「第 N 步」不误拦）+ `tests/test_check_doc_format.py`（CI） | 检查（现行规则文档） | 其它非清单文档仍靠人眼 |
 | 不按体积审计（20 KB 只属 DSH 契约层与知识层） | 无 | 文档 | 与 DSH 的边界靠人记 |
 | 版本号四原则（x.y.z 语义、第三位可内部、第二位要用户可感知、第一位开发者定；只说发版未指版本号时仅 bug 修复可递增 z 位） | `tools/check_version.py`（与 CHANGELOG、tag 一致）；CI 的 tag 硬门禁；`tests/test_project_meta.py` | 检查 | 只查一致性；x/y/z 的语义与 z 位例外场景没有机器判据 |
 | 改代码 / 跑测试前读 `docs/project-framework.md` | 无 | 没人拦 | 无法观测；无机器可判，已判靠人 |
 | 「为什么这么定」先查 `docs/notes/`，查不到问开发者、不推断；代码里的「决定N」要指回对应笔记 | 待写 `tools/check_decision_refs.py`：扫 `huoban/`、`gui/`、`tools/`、`tests/` 里的 `决定N` → 对 `docs/notes/ui-round2-decisions.md` 编号表；缺号或笔记缺失时打印引用点并退出 1（本单只登记，脚本未写） | 检查（部分） | 只覆盖引用完整性；「先查不推断」仍靠人 |
 | BUG 管理办法（定位→商定→写 todo→测试→验收→归档；没验收不算修完） | 部分：测试与冒烟可跑；流程本身无检查 | 文档 | `todo/` 不进 git，「没验收」没有机器判据 |
 | 设计管理办法（三稿、评判、定稿、落地验收、资产同步） | 无 | 文档 | 自审清单与三稿靠人看 |
-| `todo/` 当前版本条目全部解决后主动打包测试包 | `python -B tools/todo_state.py`：输出每个 todo 文件的 mtime / 行数 / SHA256 / 未关闭条目数，交差贴输出 | 检查 | 2026-12-02 已落地 |
+| `todo/` 当前版本条目全部解决后主动打包测试包 | `python -B tools/todo_state.py` 报未关闭条目；`tools/cut_tag.py` 本机预检强制所有 `x.y.z.md` 版本文件未关闭条目为 0（`--allow-open-todo` 开发者豁免除外） | 检查 | 2026-12-02 落地状态工具；2027-01-01 接入打 tag 前阻断，豁免须写进 `docs/release-record-<版本>.md` |
 | GitHub release 必须与仓库代码版本一致（tag 指向相符提交、错位立刻收口） | `tools/check_version.py --require-tag` + CI tag 门禁 + `tests/test_project_meta.py`；远程 release 比对靠人 | 检查 | 最新 release 在远端，CI 不查；靠发版人比对页面 |
-| 新增 / 替换设计资产必须登记、有母版的一并入库 | 无 | 文档 | 漏登记不会被发现；可加「`gui/assets/` 文件 ↔ `docs/design-assets.md` 行」对照检查 |
+| 新增 / 替换设计资产必须登记、有母版的一并入库 | 登记有无由 `tools/check_design_assets.py` 对照 `gui/assets/` 与清单（根文件 / 底纹族表 / 背景主干 / 排除名单）+ `tests/test_check_design_assets.py`（CI）+ `cut_tag.py` 预检 | 部分检查 | 2027-01-01 落地漏登记阻断；母版是否入库与派生关系仍靠人眼 |
 | 宣传资产规矩（私有库 `promo/`，成品不进任何仓库） | 无 | 文档 | 把成品放进公开仓库也不会红 |
 
 ## 「没人拦」清单（3 条：2 条纯靠人 + 1 条部分可查）
@@ -77,15 +77,15 @@
 
 > 首轮审计注记（2026-12-01 历史说明）：首轮只读 `AGENTS.md`、新增本台账；后续复核与 2027-01-01 同步更新已修订本台账。
 
-## 下一步门禁化候选
+## 门禁化进度与后续候选
 
-> 2027-01-01 整理。以下只是候选方案清单，**当前尚未写进任何工具脚本**；落地实现需另经开发者确认。
+> 2027-01-01 更新。第一批三项已落地为工具与门禁（依据私有库决策笔记 `release-gates-from-doc-rules.md`）：
+> 设计资产登记对照（`tools/check_design_assets.py` + CI 测试 + `cut_tag.py` 预检）、现行文档硬格式（`tools/check_doc_format.py` + CI 测试 + `cut_tag.py` 预检）、
+> `todo/` 版本文件未关闭阻断（`tools/todo_state.py` + `cut_tag.py` 预检，含 `--allow-open-todo` 显式豁免）。
+> 下列是尚未落地的后续候选，**当前尚未写进工具脚本**；实现需另经开发者确认。
 
 | 规矩（出处） | 可机器判的条件与建议落点 | 建议档位 | 不能机器判的部分 |
 |---|---|---|---|
-| `todo/` 验收后移除与关闭归档（`docs/bugfix-workflow.md`「什么算修完」、`todo/README.md`） | `tools/todo_state.py` 已改为只认目录真实版本文件、不读 README 状态句，单列 `other_version_files`（未对应当前 `__version__` 的版本文件及各自未关闭数）并提供只汇总 `x.y.z.md` 的 `version_open_entries`（自动排除 README、`长期计划.md`、路线文件）；**待做**：把 `todo_state.py` 接进发版前门禁，按设定口径拦截未关闭残留或显式豁免 | 检查（部分已落地：工具与行为测试已有；接进发版门禁待做） | 「开发者是否真验收」机器判不了，只能核对状态与归档文件 |
-| 新增或替换设计资产必须登记（`AGENTS.md`「设计资产管理」、`docs/design-assets.md`） | 脚本对照 `gui/assets/` 实际文件与 `docs/design-assets.md` 中出现的文件名：有文件未在清单出现即非零退出；反向检查登记行指向的文件仍存在 | 检查（独立脚本或 `tests/test_project_meta.py` 用例） | 母版与派生关系是否写对、设计好坏仍靠人眼 |
-| 标题不写序号、引用写标题名、不写易失效行号（`AGENTS.md`「文档约定」） | 扫描 `AGENTS.md`、`docs/README.md` 及现役流程文档、`todo/README.md` 的标题行（豁免版本号标题与代码键名）及 `§`、`第 X 节`、常见 `文件:行号` 写法；历史快照与 `docs/archive/` 按白名单排除 | 检查（脚本或测试） | 「旧控件名」「测试条数」等语义类易失效内容只能部分机扫、部分靠人眼 |
 | 八尺寸回归防假绿（`docs/design-workflow.md`「落地与验收」） | 包装 `tools/ui_resize_check.js`：必传 URL、退出码为 0、末行报 8 个尺寸全过，且每档括号内地标数大于 0，缺一非零退出；仅在 `gui/ui.html` 有改动的发版核对触发 | 检查 | 「什么时候算改动界面」可由 `git diff` 路径判，审美仍靠开发者逐屏验收 |
 | 先红后绿、同一份代码两次结果不同不当绿（`AGENTS.md`「测试约定」） | 提供一个统一的循环复跑入口：连跑指定脚本直到失败、每次保存完整输出到本机忽略目录并在汇报里给路径，替代各会话临时手写循环 | 检查（工具辅助；证据是否齐仍靠汇报与定期审计抽查） | 跨会话「先写用例还是先写实现」的次序不能靠单次绿证，仍需审计抽查 |
 | 定稿、三稿豁免、视觉方向、版本号、开发者验收与发版授权 | 不做自动放行脚本；发版前核对清单显式列出这些人工确认项，缺确认即停 | 人眼（开发者本人） | 拍板权本身属于开发者，不交给脚本 |
