@@ -3,10 +3,16 @@ r"""建 tag 的唯一入口：远端 CI 绿 + 版本对得上，两道都过才�
 
 用法：
     python -B tools/cut_tag.py --dry-run      # 只检查，不建
-    python -B tools/cut_tag.py                # 两道都过才建
+    python -B tools/cut_tag.py                # 全部门过了才建
+    python -B tools/cut_tag.py --allow-open-todo   # 开发者明确豁免 todo 未关闭条目时
 
 门（顺序执行，任一道没过就退出，什么都不建）：
 
+  0. **本机规则门禁**（先于远端检查，本地秒级失败）：
+     - `tools/check_design_assets.py`：`gui/assets/` 与 `docs/design-assets.md` 登记对照；
+     - `tools/check_doc_format.py`：现行制度文档硬格式；
+     - `todo/` 版本文件未关闭核对（本机存在 `todo/` 时才查）：任何 `x.y.z.md` 仍有未关闭
+       条目都拒绝建 tag；开发者确认豁免须显式传 `--allow-open-todo` 并在汇报中说明。
   1. **远端 CI**：跑 `tools/check_remote_ci.py --branch <branch>`（默认 main）。
      红、还在跑、查不到都算没过 —— 别拿本地绿当远端绿（台账里「CI 红了 48
      小时没人看」那一条就是靠这一步从文档档抬到检查档）。
@@ -33,6 +39,7 @@ r"""建 tag 的唯一入口：远端 CI 绿 + 版本对得上，两道都过才�
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -81,7 +88,10 @@ def _require_tools() -> tuple[dict[str, str], str]:
 
 
 def _missing_scripts() -> list[str]:
-    names = ("check_remote_ci.py", "check_version.py", "check_release_links.py")
+    names = (
+        "check_remote_ci.py", "check_version.py", "check_release_links.py",
+        "check_design_assets.py", "check_doc_format.py", "todo_state.py",
+    )
     return [str(TOOLS / name) for name in names if not (TOOLS / name).is_file()]
 
 
@@ -100,12 +110,57 @@ def _remote_branch_sha(gh_path: str, branch: str) -> tuple[str, str]:
     return sha, ""
 
 
+def local_gate_errors(
+    allow_open_todo: bool = False,
+    root: Path = ROOT,
+    tools_dir: Path = TOOLS,
+) -> tuple[int, str]:
+    """本机规则门禁：设计资产登记、现行文档硬格式、todo 版本文件未关闭核对。
+
+    返回 (退出码, 输出文本)：0 通过（或显式豁免给警告），1 规则门禁未过，2 检查工具自身出错。
+    `todo/` 不存在时跳过 todo 项；前置检查失败立即返回，不再往下跑。
+    """
+    logs: list[str] = []
+    for name in ("check_design_assets.py", "check_doc_format.py"):
+        proc = _run([sys.executable, "-B", str(tools_dir / name), "--root", str(root)])
+        out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        if out:
+            logs.append(out)
+        if proc.returncode != 0:
+            return (1 if proc.returncode == 1 else 2), "\n".join(logs)
+
+    todo_dir = Path(root) / "todo"
+    if todo_dir.is_dir():
+        proc = _run([
+            sys.executable, "-B", str(tools_dir / "todo_state.py"),
+            "--todo-dir", str(todo_dir), "--json",
+        ])
+        if proc.returncode != 0:
+            logs.append((proc.stderr or proc.stdout or "todo_state.py 执行失败").strip())
+            return 2, "\n".join(logs)
+        data = json.loads(proc.stdout)
+        bad = [f for f in data.get("files", []) if f.get("is_versioned") and f.get("open_entries", 0) > 0]
+        if bad:
+            detail = "、".join(f"{f['name']}（未关闭 {f['open_entries']} 条）" for f in bad)
+            if not allow_open_todo:
+                logs.append(f"本机 todo 门禁未过：版本文件仍有未关闭条目：{detail}；"
+                            "先验收归档，或开发者确认豁免时加 --allow-open-todo。")
+                return 1, "\n".join(logs)
+            logs.append(f"警告：--allow-open-todo 已豁免未关闭版本文件：{detail}")
+    return 0, "\n".join(logs)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="建 tag 的唯一入口：远端 CI 绿 + 版本一致，两道都过才建",
+        description="建 tag 的唯一入口：本机规则门禁 + 远端 CI 绿 + 版本一致，全过才建",
     )
     parser.add_argument("--branch", default="main", help="查远端 CI 用的分支（默认 main）")
     parser.add_argument("--dry-run", action="store_true", help="只检查，不建 tag")
+    parser.add_argument(
+        "--allow-open-todo",
+        action="store_true",
+        help="开发者明确豁免 todo 版本文件未关闭条目（仅本次检查放行，需人工记录）",
+    )
     parser.add_argument(
         "--message",
         default="",
@@ -114,15 +169,20 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     tool_paths, tool_error = _require_tools()
-    if tool_error:
-        print(tool_error, file=sys.stderr)
-        return 2
     missing_scripts = _missing_scripts()
-    if missing_scripts:
-        print("缺少检查脚本：" + "、".join(missing_scripts), file=sys.stderr)
+    if tool_error or missing_scripts:
+        msg = tool_error or ("缺少检查脚本：" + "、".join(missing_scripts))
+        print(msg, file=sys.stderr)
         return 2
     git_path = tool_paths["git"]
     gh_path = tool_paths["gh"]
+
+    # ---- 第零道：本机规则门禁（资产登记、文档格式、todo 未关闭核对） ----
+    gate_code, gate_msg = local_gate_errors(args.allow_open_todo)
+    print(gate_msg)
+    if gate_code:
+        print(f"拒绝建 tag：本机规则门禁未过（退出码 {gate_code}）", file=sys.stderr)
+        return gate_code
 
     # ---- 第一道：远端 CI ----
     ci = _run(
