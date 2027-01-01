@@ -11,7 +11,7 @@
 - **参考实现可以读，代码行不能抄**（2026-11-28 开发者定）：研发时可以直接读参考实现的源码——**包括 GPL 的 Calibre**——看懂它的逻辑后自己重写；**但代码行不许复制进本项目**（本仓以 MIT 发布，GPL 代码进来就是许可证污染）。「读做法、不整段搬」说的就是这个。
 
 ## 测试约定
-- **逐个脚本直跑**，看末行 `N/M passed`；端到端冒烟是 `python -B tools/smoke_test.py`。别指望 `pytest`：它只认 `test_*` 函数，而这套用例是 `main()` 里按序调用的 `case_*`，它一个都收集不到。本机全量可用 `python -B tools/run_tests_parallel.py` 把脚本之间并行直跑（每个脚本仍单独 `python -B` 起进程、内部串行、沙箱隔离，不用 pytest）；`check_release_links.py` 在同源码指纹的本机全绿缓存有效时复用 `test_gui.py` 结果并明示来源，强制重跑加 `--no-cache`。
+- **逐个脚本直跑**，看末行 `N/M passed`；端到端冒烟是 `python -B tools/smoke_test.py`。别指望 `pytest`：它只认 `test_*` 函数，而这套用例是 `main()` 里按序调用的 `case_*`，它一个都收集不到。**跑什么按场景定**：日常改单模块直跑对应 `tests/test_<模块>.py` 加冒烟快速反馈；本机全量验收（发版前全量测试）**默认跑** `python -B tools/run_tests_parallel.py --jobs 2`（脚本间并行直跑、沙箱隔离，`test_gui.py` 全绿自动写缓存）。随后打 tag 走 `tools/cut_tag.py`，`check_release_links.py` 在同源码指纹缓存有效时复用 `test_gui.py` 结果并明示来源；未改代码但要强制重跑界面测试时加 `--no-cache`。
 - **新增一条判定规则，同时在对应的 `tests/test_<模块>.py` 里加一条用例。** 加完先在没实现的情况下跑一次，确认它真的会失败——只会通过的用例不算证据。
 - **同一份代码两次结果不同，不许当绿**：必须连跑到失败为止、每次存完整输出，抓到那次红再修。
 
