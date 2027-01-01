@@ -24,3 +24,4 @@
 - 标「机器」的没跑，不许打 tag。
 - 标「人」的没跑，必须明说「这条没验」，不许当成验过。
 - 一条命令跑自动半段：`python -B tools/check_release_links.py`（`--json` 可选）；任何自动项红退出非零，人工项列出不拦，第 7 条没找到发行包报「跳过」不当通过；建 tag 前 `tools/cut_tag.py` 会先跑它。
+- 本机全量可先跑 `python -B tools/run_tests_parallel.py`（脚本间并行直跑、沙箱隔离，`test_gui.py` 全绿自动写缓存），随后 `check_release_links.py` / `cut_tag.py` 在同源码指纹且未超缓存时限时复用该结果并在输出注明「复用缓存」；要强制重跑 `test_gui.py` 用 `python -B tools/check_release_links.py --no-cache`。

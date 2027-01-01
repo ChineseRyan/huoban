@@ -31,12 +31,15 @@ r"""发版前七条链路检查：`docs/release-link-checklist.md` 变成可执�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -134,15 +137,115 @@ def _today() -> str:
     return datetime.date.today().strftime("%Y%m%d")
 
 
-def _run_gui_suite() -> dict[str, bool]:
-    """跑 `tests/test_gui.py` 一次，解析每个 `case_*` 的 ok/FAIL。"""
-    proc = _run([sys.executable, "-B", str(TESTS / "test_gui.py")])
+def gui_fingerprint(root: Path) -> str:
+    """相关源码/界面/测试/工具文件的内容指纹（SHA256）；任一字节变化指纹即变。"""
+    root = Path(root)
+    fixed = [
+        root / "tests" / "test_gui.py",
+        root / "gui" / "ui.html",
+        root / "platform_layer.py",
+        root / "tools" / "e2e_ui.py",
+        root / "tools" / "e2e_ink.py",
+        root / "tools" / "ui_resize_check.js",
+        root / "tools" / "dom_session.js",
+    ]
+    paths = list(fixed)
+    for sub in ("gui", "huoban"):
+        if (root / sub).is_dir():
+            paths.extend(p for p in sorted((root / sub).rglob("*.py")) if "__pycache__" not in p.parts)
+    h = hashlib.sha256()
+    h.update((sys.executable + "|" + os.environ.get("CHROME", "")).encode("utf-8"))
+    for p in sorted(set(paths), key=lambda x: x.as_posix()):
+        h.update(str(p.relative_to(root)).encode("utf-8") if p.is_relative_to(root) else str(p).encode("utf-8"))
+        h.update(p.read_bytes() if p.is_file() else b"<missing>")
+    return h.hexdigest()
+
+
+def parse_gui_output(stdout: str, exit_ok: bool) -> dict:
+    """把 `test_gui.py` 的逐条输出解析成 case -> bool 字典（与原解析规则一致）。"""
     results: dict[str, bool] = {}
-    for line in (proc.stdout or "").splitlines():
+    for line in (stdout or "").splitlines():
         m = re.match(r"^(ok|FAIL|ERROR)\s+(case_\w+)", line.strip())
         if m:
             results[m.group(2)] = m.group(1) == "ok"
-    results["__exit__"] = proc.returncode == 0
+    results["__exit__"] = exit_ok
+    return results
+
+
+def _cache_worthy(results: dict) -> bool:
+    """只有整本绿、无失败且解析到用例的结果才允许写入或读出缓存。"""
+    case_vals = [v for k, v in results.items() if k.startswith("case_") and isinstance(v, bool)]
+    return bool(results.get("__exit__")) and bool(case_vals) and all(case_vals)
+
+
+def _write_gui_cache(cache_file: Path, fp: str, results: dict) -> None:
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"fingerprint": fp, "created_at": time.time(), "results": results}
+    with open(cache_file, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(payload, f, ensure_ascii=False)
+
+
+def store_gui_cache(stdout: str, root: Path = ROOT, cache_file: Path | None = None) -> bool:
+    """供并行 runner 在 `test_gui.py` 实跑全绿后登记缓存；不合格不写入。"""
+    results = parse_gui_output(stdout, True)
+    results.pop("__source__", None)
+    if not _cache_worthy(results):
+        return False
+    target = Path(cache_file) if cache_file is not None else Path(root) / "backups" / "gui-test-cache.json"
+    try:
+        _write_gui_cache(target, gui_fingerprint(root), results)
+    except OSError:
+        return False
+    return True
+
+
+def _read_gui_cache(cache_file: Path, fp: str, max_age_s: float = 2 * 3600) -> dict | None:
+    try:
+        if not cache_file.is_file():
+            return None
+        with open(cache_file, encoding="utf-8") as f:
+            entry = json.load(f)
+        if entry.get("fingerprint") != fp:
+            return None
+        if time.time() - float(entry.get("created_at", 0)) > max_age_s:
+            return None
+        results = entry.get("results")
+        if not isinstance(results, dict) or not _cache_worthy(results):
+            return None
+        out = dict(results)
+        out["__source__"] = "cache"
+        return out
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _run_gui_suite(
+    use_cache: bool = True,
+    runner=None,
+    cache_file: Path | None = None,
+    root: Path | None = None,
+    tests_dir: Path | None = None,
+) -> dict:
+    """跑 `test_gui.py` 一次；同指纹本机全绿缓存（2 小时内）可复用，失败与指纹变动绝不复用。"""
+    root_p = Path(root) if root is not None else ROOT
+    tdir = Path(tests_dir) if tests_dir is not None else root_p / "tests"
+    cfile = Path(cache_file) if cache_file is not None else root_p / "backups" / "gui-test-cache.json"
+    run = runner if runner is not None else _run
+    fp = gui_fingerprint(root_p)
+
+    if use_cache:
+        cached = _read_gui_cache(cfile, fp)
+        if cached is not None:
+            return cached
+
+    proc = run([sys.executable, "-B", str(tdir / "test_gui.py")])
+    results = parse_gui_output(proc.stdout or "", proc.returncode == 0)
+    results["__source__"] = "run"
+    if use_cache and _cache_worthy(results):
+        try:
+            _write_gui_cache(cfile, fp, {k: v for k, v in results.items() if k != "__source__"})
+        except OSError:
+            pass
     return results
 
 
@@ -247,13 +350,14 @@ def _check_doc_matches_mapping() -> list[str]:
     return problems
 
 
-def run_checks() -> dict:
+def run_checks(use_cache: bool = True) -> dict:
     doc_problems = _check_doc_matches_mapping()
-    gui = _run_gui_suite()
+    gui = _run_gui_suite(use_cache=use_cache)
     links = [_check_link(link, gui) for link in _LINKS]
     red = [x for x in links if x["result"] == RED]
     return {
         "ok": not red and not doc_problems,
+        "gui_source": gui.get("__source__", "run"),
         "doc_problems": doc_problems,
         "red_links": [x["n"] for x in red],
         "manual_links": [x["n"] for x in links if x["result"] == MANUAL],
@@ -274,6 +378,8 @@ def _print_table(result: dict) -> None:
             if detail:
                 print(f"|   | ↳ {c['check']} | {mark} | {detail} |")
     print()
+    src_label = "复用同源码指纹的通过缓存（未重跑）" if result.get("gui_source") == "cache" else "本次实跑"
+    print(f"`test_gui.py` 结果来源：{src_label}")
     print(f"总结：红 {result['red_links'] or '无'}；"
           f"人工待人工 {[x['n'] for x in result['links'] if x['result'] == MANUAL]}；"
           f"跳过 {result['skipped_links'] or '无'}；ok={result['ok']}")
@@ -285,10 +391,11 @@ def _print_table(result: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="发版前七条链路可执行检查（docs/release-link-checklist.md）")
     ap.add_argument("--json", action="store_true", help="机器可读输出")
+    ap.add_argument("--no-cache", action="store_true", help="强制重跑 test_gui.py，不复用同指纹本机通过缓存")
     ns = ap.parse_args(argv)
 
     try:
-        result = run_checks()
+        result = run_checks(use_cache=not ns.no_cache)
     except subprocess.TimeoutExpired as exc:
         print(f"环境或用法错误：检查超时 {exc}", file=sys.stderr)
         return 2
