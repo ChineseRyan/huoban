@@ -2560,6 +2560,169 @@ def _run_resize_check(url: str, sizes: str = "720x520"):
     )
 
 
+DOM_SESSION_SCRIPT = ROOT / "tools" / "dom_session.js"
+
+
+def _render_args(
+    source: Path | None, render_call: str, evaluate: str, hover: str | None,
+    viewport: tuple[int, int] | None, unhover: bool, needs_fonts: bool, color_scheme: str | None,
+) -> dict:
+    return {
+        "sourcePath": str(source or (ROOT / "gui" / "ui.html")),
+        "renderCall": render_call,
+        "check": evaluate,
+        "hover": hover or "",
+        "viewport": "x".join(str(part) for part in viewport) if viewport else "",
+        "unhover": bool(unhover),
+        "needsFonts": bool(needs_fonts),
+        "scheme": color_scheme or "",
+    }
+
+
+def _finish_render(proc) -> dict:
+    if "SKIP_FONT:" in proc.stdout:
+        raise _SkippedCase("缺字体，无法精确量测")
+    assert proc.returncode == 0, (proc.stdout + "\n" + proc.stderr)[-4000:]
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def _rendered_dom_oneshot(render_call: str, evaluate: str, source: Path | None = None, hover: str | None = None,
+                         viewport: tuple[int, int] | None = None, unhover: bool = False,
+                         needs_fonts: bool = True, color_scheme: str | None = None) -> dict:
+    """原单次模式：每次起新 Node 与 Chrome，跑完即杀（调试与回退兜底用）。"""
+    import subprocess
+    page_source = source or (ROOT / "gui" / "ui.html")
+    proc = subprocess.run(
+        [_resolve_node(), str(DOM_SESSION_SCRIPT), "--once", str(page_source), render_call, evaluate,
+         _browser_path(), hover or "", "x".join(str(part) for part in viewport) if viewport else "",
+         "1" if unhover else "", "1" if needs_fonts else "0", color_scheme or ""],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+    )
+    return _finish_render(proc)
+
+
+import atexit as _atexit  # noqa: E402
+import queue as _queue  # noqa: E402
+import threading as _threading  # noqa: E402
+from types import SimpleNamespace as _SimpleNamespace  # noqa: E402
+
+
+class _DomSession:
+    """常驻 Node+Chrome 会话：stdin/stdout JSON 行通信，每次请求在服务端开新标签页。"""
+
+    def __init__(self) -> None:
+        import subprocess
+        self._err_log = tempfile.NamedTemporaryFile(prefix="dom-session-err-", suffix=".log", delete=False)
+        self._err_handle = open(self._err_log.name, "w", encoding="utf-8")
+        self.proc = subprocess.Popen(
+            [_resolve_node(), str(DOM_SESSION_SCRIPT), "--server", _browser_path()],
+            cwd=str(ROOT), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=self._err_handle, text=True, encoding="utf-8", errors="replace", bufsize=1,
+        )
+        self._q: _queue.Queue = _queue.Queue()
+        self._id = 0
+        self._lock = _threading.Lock()
+        self._reader = _threading.Thread(target=self._pump, daemon=True)
+        self._reader.start()
+
+    def _pump(self) -> None:
+        try:
+            for line in self.proc.stdout:
+                self._q.put(line)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            self._q.put(None)
+
+    def call(self, params: dict, timeout: float = 120.0):
+        import json as _json
+        with self._lock:
+            self._id += 1
+            rid = self._id
+            payload = dict(params)
+            payload["id"] = rid
+            self.proc.stdin.write(_json.dumps(payload, ensure_ascii=False) + "\n")
+            self.proc.stdin.flush()
+            while True:
+                line = self._q.get(timeout=timeout)
+                if line is None:
+                    raise RuntimeError("dom_session 子进程意外退出")
+                try:
+                    data = _json.loads(line)
+                except ValueError:
+                    continue
+                if data.get("id") != rid:
+                    continue
+                return _SimpleNamespace(
+                    returncode=int(data.get("code", 1)),
+                    stdout=data.get("stdout", "") or "",
+                    stderr=data.get("stderr", "") or "",
+                )
+
+    def close(self) -> None:
+        try:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except Exception:  # noqa: BLE001
+                self.proc.kill()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self._err_handle.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_DOM_SESSION = None
+_DOM_SESSION_LOCK = _threading.Lock()
+
+
+def _close_dom_session() -> None:
+    global _DOM_SESSION
+    with _DOM_SESSION_LOCK:
+        old = _DOM_SESSION
+        _DOM_SESSION = None
+    if old is not None:
+        old.close()
+
+
+_atexit.register(_close_dom_session)
+
+
+def _get_dom_session():
+    global _DOM_SESSION
+    with _DOM_SESSION_LOCK:
+        if _DOM_SESSION is not None and _DOM_SESSION.proc.poll() is not None:
+            _DOM_SESSION.close()
+            _DOM_SESSION = None
+        if _DOM_SESSION is None:
+            _DOM_SESSION = _DomSession()
+        return _DOM_SESSION
+
+
+def _rendered_dom_session(params: dict):
+    """会话优先；进程断/超时等基础设施错误重启会话重试，仍不行回退一次性模式。测试断言错误不在此重试。"""
+    last_exc: Exception | None = None
+    for _attempt in range(2):
+        try:
+            s = _get_dom_session()
+            return s.call(params)
+        except (RuntimeError, _queue.Empty, TimeoutError, BrokenPipeError, OSError, ValueError) as exc:
+            last_exc = exc
+            _close_dom_session()
+    try:
+        return _rendered_dom_oneshot(
+            params["renderCall"], params["check"], Path(params["sourcePath"]),
+            params["hover"], tuple(int(x) for x in params["viewport"].split("x")) if params["viewport"] else None,
+            params["unhover"], params["needsFonts"], params["scheme"] or None,
+        )
+    except AssertionError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise (last_exc or exc) from exc
+
+
 def _rendered_dom(
     render_call: str, evaluate: str, source: Path | None = None, hover: str | None = None,
     viewport: tuple[int, int] | None = None, unhover: bool = False, needs_fonts: bool = True,
@@ -2573,184 +2736,10 @@ def _rendered_dom(
     `prefers-color-scheme`。断言具体色值的用例必须指定 —— 否则结果取决于本机
     系统主题（2026-12-14 实测：系统切到深色后 5 条浅色断言全红）。
     """
-    import subprocess
-
-    page_source = source or (ROOT / "gui" / "ui.html")
-    script = r"""
-const fs = require('fs');
-const path = require('path');
-const net = require('net');
-const { spawn } = require('child_process');
-const { pathToFileURL } = require('url');
-const sourcePath = process.argv[1];
-const renderCall = process.argv[2];
-const check = process.argv[3];
-const chrome = process.argv[4];
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-let html = fs.readFileSync(sourcePath, 'utf8');
-html = html.replace('<head>', '<head><base href="file:///G:/wish_project/txt2epub/gui/">');
-html = html.replace('function stopPolling() {', `
-  window.__setView=setView;
-  window.__render=render;
-  window.__renderReview=renderReview;
-  window.__renderMeta=renderMeta;
-  window.__renderDone=renderDone;
-  window.__showError=showError;
-  window.__coverCap=coverCap;
-  window.__requestCoverPreview=requestCoverPreview;
-  window.__getCoverState=function(){ return state.coverState; };
-  window.__getRv=function(){ return state.rv; };
-  window.__getDropVars=function(){ return {bloomSeated: state.bloomSeated, dropClearTimer: state.dropClearTimer}; };
-  window.__setAzw3Tick=function (value) { state.azw3Tick = value; };
-  window.__openOverwrite=openOverwrite;
-  window.__closeOverwrite=closeOverwrite;
-  window.__setCurrentJob=function (value) { state.currentJob = value; };
-  window.__setActiveJobId=function (value) { state.activeJobId = value; };
-  window.__startBuild=startBuild;
-  window.__poll=poll;
-  window.__startImport=startImport;
-  window.__getBgVars=function () { return {bgFeed: state.bgFeed, bgFeedSeq: state.bgFeedSeq}; };
-  window.__setPrefOutdir=function (value) { state.prefState.outdir = value; drawPrefOutdir(); };
-  window.__setPrefChk=setPrefChk;
-  function stopPolling() {`);
-const tmp = path.join(process.env.TEMP || process.env.TMP || '.', 'w222-dom-page-' + process.pid + '.html');
-fs.writeFileSync(tmp, html);
-(async () => {
-  const freePort = () => new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const port = server.address().port;
-      server.close(() => resolve(port));
-    });
-  });
-  let child = null;
-  let profile = null;
-  let list = null;
-  for (let attempt = 0; attempt < 3 && !list; attempt++) {
-    const port = await freePort();
-    profile = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMP || '.', 'w222-chrome-'));
-    child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, 'about:blank'], {stdio:'ignore'});
-    for (let i=0; i<150; i++) {
-      try { list=await (await fetch('http://127.0.0.1:' + port + '/json/list')).json(); if (list.length) break; } catch (_) {}
-      await sleep(100);
-    }
-    if (!list) { child.kill(); child = null; }
-  }
-  const errors = [];
-  try {
-    if (!list) throw new Error('chrome 没起来');
-    const ws = new WebSocket(list.find(item => item.type==='page').webSocketDebuggerUrl);
-    await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-    let id=0; const pending=new Map();
-    ws.onmessage=event=>{
-      const message=JSON.parse(event.data);
-      if (message.id && pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
-      else if (message.method==='Runtime.exceptionThrown') errors.push(message.params.exceptionDetails);
-      else if (message.method==='Runtime.consoleAPICalled' && message.params.type==='error') errors.push(message.params.args);
-    };
-    const send=(method,params)=>new Promise(resolve=>{const callId=++id;pending.set(callId,resolve);ws.send(JSON.stringify({id:callId,method,params:params||{}}));});
-    const js=async expression=>{
-      const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
-      if (result.result && result.result.exceptionDetails) throw new Error(JSON.stringify(result.result.exceptionDetails));
-      return result.result && result.result.result ? result.result.result.value : undefined;
-    };
-    await send('Page.enable'); await send('Runtime.enable');
-    const schemeArg=process.argv[9];
-    if (schemeArg) {
-      // 固定 prefers-color-scheme：断言具体色值的用例不能跟着本机系统主题走。
-      await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:schemeArg}]});
-    }
-    const viewportArg=process.argv[6];
-    if (viewportArg) {
-      const parts=viewportArg.split('x').map(Number);
-      await send('Emulation.setDeviceMetricsOverride',{width:parts[0],height:parts[1],deviceScaleFactor:1,mobile:false});
-    }
-    await send('Page.addScriptToEvaluateOnNewDocument',{source:`
-      window.__calls=[];
-      window.__registeredListeners=[];
-      (function () {
-        var origAdd = EventTarget.prototype.addEventListener;
-        EventTarget.prototype.addEventListener = function (type, fn, options) {
-          if (this && this.id) { window.__registeredListeners.push({id: this.id, type: type}); }
-          return origAdd.call(this, type, fn, options);
-        };
-      })();
-      window.pywebview={api:{
-        app_info:async()=>window.__appInfo||{}, prefs_load:async()=>({prefs:{}}), prefs_save:async p=>{window.__calls.push({method:'prefs_save',args:[p]});if(window.__prefsSaveReject){throw new Error('disk full');}return{ok:true};},
-        preview_cover:async(job,opts)=>{window.__calls.push({method:'preview_cover',args:[job,opts]});return{};},
-        pick_dir:async(...a)=>{window.__calls.push({method:'pick_dir',args:a});return{path:''};}, pick_file:async()=>{window.__calls.push({method:'pick_file'});return{path:''};},
-        paste_text:async()=>({text:window.__pasteText||""}),
-        import_excerpt:async ()=> {
-          const result = window.__excerptResult || {drop: [], merge: []};
-          const delay = window.__excerptDelay || 0;
-          if (delay) { await new Promise(resolve => setTimeout(resolve, delay)); }
-          return result;
-        },
-        review_detail:async()=>({left:[],right:[]}), review_more:async()=>({rows:[],more:false}),
-        about_links:async()=>({links:{}}),
-        job_poll:async(...a)=>{window.__calls.push({method:'job_poll',args:a});return window.__jobPollResult||{done:true,payload:{}};},
-        force_import:async(...a)=>{window.__calls.push({method:'force_import',args:a});return{job_id:'x'};},
-        build_epub:async(...a)=>{window.__calls.push({method:'build_epub',args:a});return{job_id:'x'};},
-        import_file:async()=>({job_id:'x'})
-      }};
-    `});
-    await send('Page.navigate',{url:pathToFileURL(tmp).href});
-    for (let i=0;i<100;i++) {
-      if (await js('document.readyState') === 'complete') break;
-      await sleep(50);
-    }
-    await js('document.fonts.ready');
-    const fontOk = true;  // 0.7.0 起界面走系统字体栈，不再要求包内 Noto @font-face
-    await js(renderCall);
-    for (let i=0;i<60;i++) {
-      const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running" && (!a.effect || a.effect.getTiming().iterations !== Infinity);}).length : 0');
-      if (!running) break;
-      await sleep(25);
-    }
-    const hoverSelector=process.argv[5];
-    if (hoverSelector) {
-      const target=await js('(function(){var e=document.querySelector(' + JSON.stringify(hoverSelector) + ');if(!e)return null;var r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
-      if (target) {
-        await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:target.x,y:target.y});
-        if (process.argv[7] === '1') {
-          // 等悬停过渡真的开始（有运行中的动画）再移开，复现"中途离开"。
-          for (let i=0;i<30;i++) {
-            const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running";}).length : 0');
-            if (running) break;
-            await sleep(10);
-          }
-          await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
-        }
-        for (let i=0;i<60;i++) {
-          const running=await js('document.getAnimations ? document.getAnimations().filter(function(a){return a.playState==="running";}).length : 0');
-          if (!running) break;
-          await sleep(25);
-        }
-      }
-    }
-    const value=await js('(function(){' + check + '})()');
-    if (errors.length) { console.error(JSON.stringify(errors)); process.exitCode=1; return; }
-    process.stdout.write(JSON.stringify(value || {}));
-    ws.close();
-  } finally {
-    if (child) { child.kill(); }
-    if (profile) { try { fs.rmSync(profile, {recursive: true, force: true}); } catch (_) {} }
-  }
-})().catch(error=>{console.error(error);process.exitCode=1;});
-"""
-    script = script.replace("await send('Page.navigate',{url:pathToFileURL(sourcePath === '__rendered__' ? tmp : sourcePath === tmp ? tmp : tmp).href});\n    // Navigate the prepared in-memory-rendered source written to tmp.\n    ", "")
-    proc = subprocess.run(
-        [_resolve_node(), "-e", script, str(page_source), render_call, evaluate, _browser_path(), hover or "",
-         "x".join(str(part) for part in viewport) if viewport else "", "1" if unhover else "",
-         "1" if needs_fonts else "0", color_scheme or ""],
-        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
-    )
-    if "SKIP_FONT:" in proc.stdout:
-        # 前置条件不满足：缺字体，无法精确量测。不算通过、不算失败。
-        raise _SkippedCase("缺字体，无法精确量测")
-    assert proc.returncode == 0, (proc.stdout + "\n" + proc.stderr)[-4000:]
-    return json.loads(proc.stdout.strip().splitlines()[-1])
+    params = _render_args(source, render_call, evaluate, hover, viewport, unhover, needs_fonts, color_scheme)
+    if os.environ.get("HUOBAN_NO_DOM_SESSION") == "1":
+        return _rendered_dom_oneshot(render_call, evaluate, source, hover, viewport, unhover, needs_fonts, color_scheme)
+    return _finish_render(_rendered_dom_session(params))
 
 
 # 界面行为用例用的真浏览器：先看 CHROME，再找本机装的那两个。

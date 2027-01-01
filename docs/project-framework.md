@@ -53,6 +53,9 @@ GUI 是第五条入口，设计权威是 `docs/gui-design.md`（视图数、js_a
 
 ### 测试怎么跑
 **逐个脚本直跑**，看末行 `N/M passed`；端到端冒烟：`python -B tools/smoke_test.py`。
+**本机全量并行直跑**：`python -B tools/run_tests_parallel.py --jobs 2` —— `test_gui.py` 走独立车道，其余脚本在并行池同时以 `python -B` 独立直跑（每个脚本内部除已显式多进程化的独立真书用例外照旧按序执行，各拿独立 `TEMP` 与 `LOCALAPPDATA` 沙箱，不设 `HUOBAN_*` 覆盖变量），每个脚本完整输出落在 `backups/parallel-tests/`。GitHub 云端 runner 核数少，CI 仍用原串行循环。
+`tools/check_release_links.py`（`cut_tag.py` 会调用）对 `test_gui.py` 复用 2 小时内、相关源码与测试文件内容指纹完全一致的本机全绿结果，并在输出注明「本次实跑 / 复用缓存」；失败结果不缓存，`--no-cache` 可强制重跑。
+`test_gui.py` 内的 `_rendered_dom` 默认复用常驻 Node+Chrome（驱动 `tools/dom_session.js`；每次新建独立标签页、预清 `localStorage`、用完关标签页，故障自动重启会话或回退单次模式）；调试时设 `HUOBAN_NO_DOM_SESSION=1` 强制每次开新浏览器进程。
 静态检查（阻断档，CI 第一步跑的是同一条）：`python -m ruff check --select F,E9,B .`。
 基线条数以实跑为准，不要抄进文档。
 

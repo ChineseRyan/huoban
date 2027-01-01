@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+from concurrent.futures import ProcessPoolExecutor
 import re
 import sys
 import tempfile
@@ -151,32 +152,35 @@ def real_books() -> list[Path]:
     return _require_real_books()
 
 
+def _check_one_hard_book(path_str: str) -> bool:
+    """单本真书硬断言（放模块顶层供 ProcessPool 子进程调用；判据与原串行版逐条一致）。"""
+    p = Path(path_str)
+    src = source_text(p)
+    sq_src = _norm_punct(_squash(src))
+    r = clean_file(p)
+    out = rendered(r)
+    check(_no_control_or_zw(out), f"输出残留零宽/控制字符：{p}")
+    check(out.strip() != "", f"输出空了：{p}")
+    for ch in r.book.chapters:
+        t = _norm_punct(_squash(ch.title or ""))
+        if t:
+            check(t in sq_src, f"章名不是源里逐字的：{p} :: {(ch.title or '')!r}")
+    fp = fingerprint(r)
+    check(list(fp.keys()) == FINGERPRINT_KEYS, "指纹字段不符")
+    check(fp["chapters"] == len(r.book.chapters), "章数与章节树不一致")
+    check(fp["merged_fragments"] == len(r.merges), "合并数不一致")
+    check(fp["total_chars"] > 0, "正文总字数为 0")
+    return True
+
+
 def case_hard_real_books():
     books = real_books()
     check(len(books) >= HARD_MIN_BOOKS, f"真书不足 {HARD_MIN_BOOKS}：{len(books)}")
     check(len(books) <= HARD_MAX_BOOKS, "抽过头")
-    checked = 0
-    for p in books:
-        src = source_text(p)
-        sq_src = _norm_punct(_squash(src))
-        r = clean_file(p)
-        out = rendered(r)
-        # 1) 输出无零宽/控制字符
-        check(_no_control_or_zw(out), f"输出残留零宽/控制字符：{p}")
-        # 2) 输出不空
-        check(out.strip() != "", f"输出空了：{p}")
-        # 3) 章节标题去空白后**逐字**在源里（不编造标题；不是抄当前输出）
-        for ch in r.book.chapters:
-            t = _norm_punct(_squash(ch.title or ""))
-            if t:
-                check(t in sq_src, f"章名不是源里逐字的：{p} :: {(ch.title or '')!r}")
-        # 4) 指纹字段齐全、与章节树对得上
-        fp = fingerprint(r)
-        check(list(fp.keys()) == FINGERPRINT_KEYS, "指纹字段不符")
-        check(fp["chapters"] == len(r.book.chapters), "章数与章节树不一致")
-        check(fp["merged_fragments"] == len(r.merges), "合并数不一致")
-        check(fp["total_chars"] > 0, "正文总字数为 0")
-        checked += 1
+    # 独立书之间无共享状态，用 4 个进程并行清（限制进程数避免与本机并行 runner 的界面测试抢核）；判据不变
+    with ProcessPoolExecutor(max_workers=min(4, len(books))) as ex:
+        flags = list(ex.map(_check_one_hard_book, [str(p) for p in books]))
+    checked = sum(1 for f in flags if f is True)
     check(checked == len(books), "没全部核")
 
 
